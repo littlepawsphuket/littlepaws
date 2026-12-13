@@ -295,7 +295,7 @@ def monthly_refunded_income(db, period):
     rows = db.execute("""WITH refunded AS (
             SELECT stay_id, SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents
             FROM transactions
-            WHERE kind='refund' AND stay_id IS NOT NULL AND amount>0
+            WHERE COALESCE(payment_method,'')!='advance' AND kind='refund' AND stay_id IS NOT NULL AND amount>0
             GROUP BY stay_id
         ), receipts AS (
             SELECT t.occurred_on, r.cents AS refunded_cents, CAST(ROUND(t.amount*100) AS INTEGER) AS paid_cents,
@@ -303,7 +303,7 @@ def monthly_refunded_income(db, period):
                        PARTITION BY t.stay_id ORDER BY t.occurred_on,t.id ROWS UNBOUNDED PRECEDING
                    ) AS cumulative_cents
             FROM refunded r JOIN transactions t ON t.stay_id=r.stay_id
-            WHERE t.kind='income' AND t.auto_stay=0 AND t.occurred_on<?
+            WHERE COALESCE(t.payment_method,'')!='advance' AND t.kind='income' AND t.auto_stay=0 AND t.occurred_on<?
         )
         SELECT substr(occurred_on,1,7) AS month,
                SUM(MIN(paid_cents,MAX(0,refunded_cents-(cumulative_cents-paid_cents)))) AS cents
@@ -323,7 +323,7 @@ def dashboard():
         db.execute('BEGIN')
         monthly = {}
         for row in db.execute("""SELECT substr(occurred_on,1,7) month,kind,SUM(amount) total
-                                  FROM transactions WHERE occurred_on>=? AND occurred_on<?
+                                  FROM transactions WHERE COALESCE(payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<?
                                   GROUP BY month,kind""", period):
             monthly.setdefault(row['month'], {})[row['kind']] = row['total']
         gross_income, refunds, expenses = (sum(row.get(kind, 0) for row in monthly.values())
@@ -332,7 +332,7 @@ def dashboard():
         income = round(gross_income - sum(refunded_income.values()), 2)
         tx = db.execute("""SELECT t.*,c.name customer FROM transactions t
                            LEFT JOIN customers c ON c.id=t.customer_id
-                           WHERE occurred_on>=? AND occurred_on<?
+                           WHERE COALESCE(t.payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<?
                            ORDER BY occurred_on DESC,t.id DESC LIMIT 10""", period).fetchall()
         cats = db.execute("""SELECT category,SUM(amount) amount FROM transactions
                              WHERE kind='expense' AND occurred_on>=? AND occurred_on<?
@@ -1589,7 +1589,7 @@ def care_link_active(stay, now, expiry_hours):
     if stay['status'] == 'checked_in':
         return True
     if stay['status'] == 'completed' and stay['actual_checkout_at']:
-        return (now - datetime.fromisoformat(stay['actual_checkout_at'])).total_seconds()/3600 < expiry_hours
+        return expiry_hours == 0 or (now - datetime.fromisoformat(stay['actual_checkout_at'])).total_seconds()/3600 < expiry_hours
     return False
 
 

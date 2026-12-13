@@ -776,3 +776,5 @@ QR Code สำหรับโอนเงิน	Payment QR code
 รายรับคงเหลือเทียบรายจ่าย · รายเดือน	Monthly retained income and expenses
 🟢 รายรับคงเหลือ	🟢 Retained income
 จำนวนครั้งที่เปิดไทม์ไลน์	Timeline page views
+
+ใส่ 0 เพื่อให้ลิงก์ไม่มีวันหมดอายุ	Enter 0 for a link with no expiry.

@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>{{ guest_text('ไทม์ไลน์กิจกรรม') }} · Little Paws Homestay Phuket</title>
   <link rel="stylesheet" href="{{url_for('static',filename='style.css',v=81)}}">
-  <link rel="stylesheet" href="{{url_for('static',filename='care-gallery.css',v=1)}}">
+  <link rel="stylesheet" href="{{url_for('static',filename='care-gallery.css',v=2)}}">
 </head>
 <body data-theme="{{active_theme}}" class="guest-timeline">
 <main>
@@ -58,9 +58,9 @@
   {% endfor %}
 </main>
 <footer>
-  <p>{{ guest_text('ลิงก์นี้จะหมดอายุภายใน {hours} ชั่วโมงหลังเช็กเอาต์').format(hours=expiry_hours) }}</p>
+  {% if expiry_hours != 0 %}<p>{{ guest_text('ลิงก์นี้จะหมดอายุภายใน {hours} ชั่วโมงหลังเช็กเอาต์').format(hours=expiry_hours) }}</p>{% endif %}
   <small>{{slogan_title}}</small>
 </footer>
-<script type="module" src="{{url_for('static',filename='care-gallery.js',v=1)}}"></script>
+<script type="module" src="{{url_for('static',filename='care-gallery.js',v=2)}}"></script>
 </body>
 </html>

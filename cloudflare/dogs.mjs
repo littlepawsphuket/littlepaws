@@ -1,6 +1,6 @@
 import {authorizedStaff} from "./stay_payments.mjs";
 
-const sizes = new Set(["small","medium","large"]);
+const sizes = new Set(["small","medium","large","xl"]);
 const enums = {
   gender:["male","female"], neutered:["yes","no"],
   vaccinated:["yes","no"], rabies:["yes","no"], flea_tick:["yes","no"],
@@ -48,8 +48,14 @@ function dogValues(form) {
 }
 
 export async function saveDog(db, customerId, dogId, form, actor) {
+  if(form.breed_id){
+    const breed=await db.prepare('SELECT id,name_th FROM dog_breeds WHERE id=? AND (active=1 OR EXISTS(SELECT 1 FROM dogs WHERE id=? AND customer_id=? AND json_extract(profile,\'$.breed_id\')=dog_breeds.id))').bind(form.breed_id,dogId,customerId).first();
+    if(!breed)return 'invalid';
+    form={...form,breed:breed.name_th};
+  }
   const fields = dogValues(form);
   if (!fields || fields.some((value) => value.includes("\0"))) return "invalid";
+  if(form.breed_id)fields[3]=JSON.stringify({...JSON.parse(fields[3]),breed_id:form.breed_id});
   const identity = [actor.id, actor.email];
   if (dogId !== null) {
     const {meta} = await db.prepare(`UPDATE dogs SET name=?,size=?,note=?,profile=json_patch(

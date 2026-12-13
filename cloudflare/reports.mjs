@@ -1,3 +1,4 @@
+import {stayExtrasSql} from './booking_extras.mjs';
 import { validDay } from "./bookings.mjs";
 import { stayBalance } from "./stay_payments.mjs";
 
@@ -101,7 +102,7 @@ export async function makeReport(db, name, options) {
   if (name === "finance") {
     const data = await select(
       `SELECT t.*,CAST(ROUND(t.amount*100) AS INTEGER) AS amount_cents,c.name AS customer FROM transactions t LEFT JOIN customers c ON c.id=t.customer_id
-      WHERE occurred_on BETWEEN ? AND ? AND (?='' OR kind=?) AND (?='' OR category=?)
+      WHERE COALESCE(t.payment_method,'')!='advance' AND occurred_on BETWEEN ? AND ? AND (?='' OR kind=?) AND (?='' OR category=?)
       ORDER BY occurred_on DESC,t.id DESC LIMIT ?`,
       start,
       end,
@@ -198,7 +199,7 @@ export async function makeReport(db, name, options) {
   } else if (["balances", "boarding"].includes(name)) {
     const stayStatement = db
       .prepare(
-        `SELECT s.id,s.stay_number,s.customer_id,s.status,s.agreed_total,c.name AS customer,
+        `SELECT s.id,s.stay_number,s.customer_id,s.status,(s.agreed_total+${stayExtrasSql()}/100.0) agreed_total,c.name AS customer,
       COALESCE(date(s.actual_checkin_at,'+7 hours'),s.checkin) AS arrival,
       COALESCE(date(s.actual_checkout_at,'+7 hours'),CASE WHEN s.status='checked_in' THEN ? ELSE s.checkout END) AS departure,
       COALESCE(json_extract(CASE WHEN json_valid(s.intake) THEN s.intake ELSE '{}' END,'$.service_type'),'overnight') AS service,

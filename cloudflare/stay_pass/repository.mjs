@@ -1,3 +1,4 @@
+import {packageSummaries} from './catalog_summary.mjs';
 import {pricePreview} from './pricing.mjs';
 import {fail,stamp,releaseGates} from './rules.mjs';
 export const adminGuard=`EXISTS(SELECT 1 FROM app_users u JOIN staff_access_identities a ON a.user_id=u.id WHERE u.id=? AND u.active=1 AND u.is_admin=1 AND a.email=?)`;
@@ -9,7 +10,7 @@ async function replay(db,table,key,hash,actor){
  const previous=await db.prepare(`SELECT v.* FROM ${table} v WHERE request_key=? AND ${adminGuard}`).bind(key,...actorArgs(actor)).first();
  if(!previous)return null;if(previous.request_hash!==hash)fail('idempotency_conflict');return {status:'saved',id:previous.id,version:previous.version,planId:previous.plan_id,revision:previous.plan_revision,...(previous.effective_at?{effective_at:previous.effective_at}:{}),replayed:true};
 }
-export async function catalog(db){
+export async function catalog(db,now=new Date()){
  const exists=await db.prepare("SELECT version FROM stay_pass_schema_versions WHERE version=1").bind().first();
  if(!exists)return {status:'migration_required'};
  const [plans,versions,prices,policies]=await db.batch([
@@ -19,14 +20,17 @@ export async function catalog(db){
     prices,reason,copied_from,created_at,actor_id FROM stay_pass_price_versions ORDER BY effective_at DESC`).bind(),
   db.prepare('SELECT id,version,content_th,content_en,content_hash,status,reason,created_at,actor_id FROM stay_pass_policy_versions ORDER BY created_at DESC,id').bind()
  ]);
- return {status:'ready',policies:policies.results,plans:plans.results,versions:versions.results.map(v=>({...v,config:JSON.parse(v.config)})),prices:prices.results.map(v=>({...v,prices:JSON.parse(v.prices)})),release_gates:releaseGates};
+ const tables=await db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name IN('stay_pass_payment_links','stay_pass_sale_windows','stay_pass_sale_drafts')").all(),has=name=>tables.results.some(t=>t.name===name);
+ const queries=[has('stay_pass_payment_links')?db.prepare(`SELECT pv.plan_id,COUNT(DISTINCT p.id) AS sold,COUNT(DISTINCT COALESCE(accepted.customer_id,p.customer_id)) AS buyers FROM stay_passes p JOIN stay_pass_plan_versions pv ON pv.id=p.plan_version_id LEFT JOIN stay_pass_policy_acceptances accepted ON accepted.pass_id=p.id WHERE CAST(json_extract(p.snapshot,'$.paid_cents') AS INTEGER)>0 AND (SELECT COALESCE(SUM(l.amount_cents),0) FROM stay_pass_payment_links l WHERE l.pass_id=p.id AND l.purpose='sale')>=CAST(json_extract(p.snapshot,'$.paid_cents') AS INTEGER) GROUP BY pv.plan_id`):db.prepare('SELECT NULL AS plan_id,0 AS sold,0 AS buyers WHERE 0'),has('stay_pass_sale_windows')?db.prepare('SELECT plan_id,enabled,starts_at,ends_at FROM stay_pass_sale_windows w WHERE version=(SELECT MAX(version) FROM stay_pass_sale_windows WHERE plan_id=w.plan_id)'):db.prepare('SELECT NULL AS plan_id WHERE 0'),has('stay_pass_sale_drafts')?db.prepare("SELECT plan_id,COUNT(*) AS pending FROM stay_pass_sale_drafts WHERE status='pending_payment' GROUP BY plan_id"):db.prepare('SELECT NULL AS plan_id,0 AS pending WHERE 0')];
+ const [counts,windows,pending]=await db.batch(queries),result={status:'ready',policies:policies.results,plans:plans.results,versions:versions.results.map(v=>({...v,config:JSON.parse(v.config)})),prices:prices.results.map(v=>({...v,prices:JSON.parse(v.prices)})),release_gates:releaseGates};
+ return {...result,summaries:packageSummaries(result,counts.results,windows.results,pending.results,now),as_of:now.toISOString()};
 }
 export async function savePlan(db,input,actor,now=new Date()){
  request(actor,input.key,input.reason);const config=pricePreview(input.config).config;
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'';
  if(!/^[A-Z0-9][A-Z0-9_-]{1,39}$/.test(code)||input.planId!==null&&typeof input.planId!=='string'||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)fail('invalid_request');
  const hash=await digest(input),key=actor.id+':plan:'+input.key;const prior=await replay(db,'stay_pass_plan_versions',key,hash,actor);if(prior)return prior;
- if(input.planId!==null){const previous=await db.prepare('SELECT config FROM stay_pass_plan_versions WHERE plan_id=? ORDER BY version DESC LIMIT 1').bind(input.planId).first();if(previous){const old=JSON.parse(previous.config),rights=['credit_units','validity_months','benefits_th','benefits_en'];if(old.policy_version===config.policy_version&&rights.some(k=>JSON.stringify(old[k])!==JSON.stringify(config[k])))fail('new_policy_version_required');}}
+ if(input.planId!==null){const previous=await db.prepare('SELECT config FROM stay_pass_plan_versions WHERE plan_id=? ORDER BY version DESC LIMIT 1').bind(input.planId).first();if(previous){const old=JSON.parse(previous.config),rights=['credit_units','benefits_th','benefits_en'];if(old.policy_version===config.policy_version&&rights.some(k=>JSON.stringify(old[k])!==JSON.stringify(config[k])))fail('new_policy_version_required');}}
  const id=input.planId||crypto.randomUUID(),versionId=crypto.randomUUID(),token=crypto.randomUUID(),at=now.toISOString(),next=input.expectedRevision+1;
  const primary=input.planId===null
  ?db.prepare(`INSERT INTO stay_pass_plans(id,code,revision,write_token,created_at,created_by) SELECT ?,?,1,?,?,? WHERE ?=0 AND ${adminGuard} ON CONFLICT DO NOTHING`).bind(id,code,token,at,actor.id,input.expectedRevision,...actorArgs(actor))

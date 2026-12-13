@@ -1,0 +1,10 @@
+import assert from'node:assert/strict';
+await import('./stay_pass/test_checkin.mjs');const{db,sqlite,actor}=await import('./stay_pass/test_foundation.mjs');
+import{quotePassCheckout}from'./stay_pass/checkout.mjs';import{quotePassCheckin}from'./stay_pass/checkin.mjs';
+const id=sqlite.prepare('SELECT stay_id FROM appointments WHERE id=7').get().stay_id;const input={stayId:id,actualCheckoutAt:'2027-03-03T13:00:00+07:00'};
+const before=await quotePassCheckout(db,input,actor,new Date('2027-03-03T07:00:00Z'));
+const raw=sqlite.prepare('SELECT agreed_total FROM stays WHERE id=?').get(id).agreed_total;
+sqlite.prepare('UPDATE boarding_charges SET extra_charges=? WHERE appointment_id=7').run(JSON.stringify([{id:'f'.repeat(32),name:'Transport',amount_cents:30000}]));
+const after=await quotePassCheckout(db,input,actor,new Date('2027-03-03T07:00:00Z'));
+assert.equal(after.settlement.cash_cents,before.settlement.cash_cents);assert.equal(after.settlement.extra_cents,30000);assert.equal(after.settlement.balance_cents,Math.max(0,after.settlement.cash_cents+30000-after.settlement.paid_cents));assert.equal(after.settlement.refund_review_cents,Math.max(0,after.settlement.paid_cents-after.settlement.cash_cents-30000));assert.equal(sqlite.prepare('SELECT agreed_total FROM stays WHERE id=?').get(id).agreed_total,raw);assert.notEqual(after.quote_hash,before.quote_hash);
+console.log('Pass with booking extras passed: separate boarding settlement, 300 THB additional invoice, correct combined due/refund and new quote hash; original credits and agreed boarding cash unchanged.');

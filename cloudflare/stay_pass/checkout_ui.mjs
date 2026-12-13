@@ -1,7 +1,7 @@
 // Development checkout review and independently gated atomic confirmation.
 export function passCheckoutUi({root,node,api,money,en,stayId,writes=false,onChanged}){
- const t=(th,eng)=>en?eng:th,days=n=>(n/4).toLocaleString(en?'en-GB':'th-TH',{maximumFractionDigits:2}),panel=node('details');
- panel.append(node('summary',t('ตรวจยอดเช็กเอาต์ Stay Pass','Review Stay Pass checkout')));root.append(panel);
+ const t=(th,eng)=>en?eng:th,days=n=>(n/4).toLocaleString(en?'en-GB':'th-TH',{maximumFractionDigits:2}),panel=node('section');
+ panel.append(node('h3',t('ตรวจยอดเช็กเอาต์ Stay Pass','Review Stay Pass checkout')));root.append(panel);
  const notice=node('p',t('ทดลองคำนวณก่อนยืนยัน ยังไม่คืนโควตา รับเงิน หรือปิดการเข้าพัก','Review only: credits, payments and stay status remain unchanged.'));panel.append(notice);
  const form=Object.assign(node('form'),{className:'sp-form'}),at=Object.assign(node('input'),{type:'datetime-local',required:true}),quantity=Object.assign(node('input'),{type:'number',min:1,max:365,step:1,placeholder:t('ระบบเสนออัตโนมัติ','Suggested automatically')}),submit=Object.assign(node('button',t('คำนวณยอด','Calculate')),{type:'submit'}),result=node('div');result.setAttribute('aria-live','polite');
  at.value=new Date(Date.now()+7*3600000).toISOString().slice(0,16);
@@ -18,6 +18,7 @@ export function passCheckoutUi({root,node,api,money,en,stayId,writes=false,onCha
    const grid=Object.assign(node('dl'),{className:'sp-read-metrics'});
    const entries=[[t('โควตาคืน','Credits to restore'),days(s.restored_units)+' '+t('วัน','days')],[t('ใช้โควตาเพิ่ม','Extra credits used'),days(s.extra_covered_units)+' '+t('วัน','days')],[t('คงเหลือหลังปรับ','Remaining after review'),s.blockers.length?'—':days(s.remaining_after_units)+' '+t('วัน','days')],[t('กันไว้รายการอื่น','Reserved for other bookings'),days(s.reserved_units)+' '+t('วัน','days')],[t('ค่าฝากส่วนที่ชำระเงิน','Cash boarding charge'),s.cash_cents===null?'—':money(s.cash_cents)],[t('รับเงินแล้ว','Received'),money(s.paid_cents)],[t('คงค้างชำระ','Outstanding'),s.balance_cents===null?'—':money(s.balance_cents)],[t('เงินรับเกินที่ต้องตรวจคืน','Overpayment requiring refund review'),s.refund_review_cents===null?'—':money(s.refund_review_cents)]];
    for(const [label,value] of entries){const box=node('div');box.append(node('dt',label),node('dd',value));grid.append(box);}result.append(grid);
+   if(s.extra_cents)result.append(node('p',t('ค่าใช้จ่ายเพิ่มเติม ','Additional charges ')+money(s.extra_cents)+' · '+t('ยอดรวมค่าบริการ ','Total charges ')+money(s.cash_cents+s.extra_cents)));
    for(const row of s.rows)result.append(node('p',(row.name||'#'+row.dog_id)+' · '+t('ใช้หลังปรับ ','Credit use after review ')+(row.after_covered_units===null?'—':days(row.after_covered_units))+' '+t('วัน','days')+' · '+t('เงินเพิ่ม ','Cash ')+(row.cash_cents===null?'—':money(row.cash_cents))));
    if(s.blockers.includes('per_pet_credit_allocation_required')){
     result.append(node('p',t('ราคาแต่ละตัวต่างกัน กรุณาจัดสรรโควตาเพิ่มเองให้ครบ ','Different dog rates: allocate extra credit explicitly. ')+days(s.extra_covered_units)+' '+t('วัน','days')));

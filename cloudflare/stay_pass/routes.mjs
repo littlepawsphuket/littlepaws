@@ -1,3 +1,9 @@
+import {capturePassHtml,captureImageHeaders} from './touch_image.mjs';
+import {localPassDocument} from './local_document.mjs';
+import {quotePendingPassChange,confirmPendingPassChange,quotePendingPassDelete,confirmPendingPassDelete} from './pending_changes.mjs';
+import {quotePassShortening,confirmPassShortening} from './shortening.mjs';
+import {reconcileFinancialRefunds} from '../rewards/hooks.mjs';
+import {paidPassRewards,queueServiceRewards} from '../rewards/hooks.mjs';
 import {approvePolicy} from './policy_approval.mjs';
 import {initialPolicy} from './policy_content.mjs';
 import {saleDrafts,saveSaleDraft,quoteDraftPayment,cancelSaleDraft,recordDraftPayment} from './sale_drafts.mjs';
@@ -19,7 +25,7 @@ import {quoteRenewal,recordRenewal,renewalHistory} from './renewals.mjs';
 import {quoteRefund,requestRefund,actOnRefund,refundList} from './refunds.mjs';
 import {passList,passDetail} from './read_models.mjs';
 import {quotePassCheckin} from './checkin.mjs';
-import {quotePassBooking,convertPassBooking,passBookingOptions,passOptionsForBooking} from './booking.mjs';
+import {quotePassBooking,convertPassBooking,passBookingOptions,passOptionsForBooking,passOptionsForCustomer} from './booking.mjs';
 import {quoteSale,salesCustomers,salesPets,recordPaidSale} from './sales.mjs';
 import {catalog,savePlan,savePrice,savePolicyDraft} from './repository.mjs';
 import {pricePreview} from './pricing.mjs';
@@ -75,8 +81,10 @@ export async function stayPassRoute(request,env,actor,{theme='classic',lang='th'
    if(path==='/api/stay-pass/booking-cash')return json(await bookingCashReview(env.DB,Number(url.searchParams.get('booking')),actor));
    if(path==='/api/stay-pass/cancellations')return json(await cancellationHistory(env.DB,url.searchParams.get('pass'),actor));
    if(path==='/api/stay-pass/checkout-history')return json(await checkoutHistory(env.DB,url.searchParams.get('pass'),actor));
+   if(path==='/api/stay-pass/images/capture'){const data=await localPassDocument(env,{passId:url.searchParams.get('pass'),kind:url.searchParams.get('kind'),language:url.searchParams.get('language')||'th',page:Number(url.searchParams.get('page')||0),...(url.searchParams.get('quote')?{quoteHash:url.searchParams.get('quote')}:{})},actor);if(!data.html)return json({error:'invalid_image_request'},400);return new Response(capturePassHtml(data.html),{headers:captureImageHeaders});}
+   if(path==='/api/stay-pass/images/local')return json(await localPassDocument(env,{passId:url.searchParams.get('pass'),kind:url.searchParams.get('kind'),language:url.searchParams.get('language')||'th',page:Number(url.searchParams.get('page')||0),...(url.searchParams.get('quote')?{quoteHash:url.searchParams.get('quote')}: {})},actor));
    if(path==='/api/stay-pass/images')return json(await imageHistory(env.DB,url.searchParams.get('pass'),actor));
-   if(path==='/api/stay-pass/images/preview'){const width=Number(url.searchParams.get('width')||390);if(![320,375,390,430,768,1080].includes(width))return json({status:'invalid_image_request'},400);return await previewImage(env,{passId:url.searchParams.get('pass'),kind:url.searchParams.get('kind'),language:url.searchParams.get('language')},url.searchParams.get('quote'),Number(url.searchParams.get('page')||0),width,actor);}
+   if(path==='/api/stay-pass/images/preview'){const width=Number(url.searchParams.get('width')||390);if(!Number.isSafeInteger(width)||width<200||width>1080)return json({status:'invalid_image_request'},400);return await previewImage(env,{passId:url.searchParams.get('pass'),kind:url.searchParams.get('kind'),language:url.searchParams.get('language')},url.searchParams.get('quote'),Number(url.searchParams.get('page')||0),width,actor);}
    const imageFile=/^\/api\/stay-pass\/images\/([a-f0-9-]{36})\/(\d+)\.(html|png|jpg)$/.exec(path);if(imageFile)return await storedImageFile(env,imageFile[1],Number(imageFile[2]),imageFile[3],actor,{download:url.searchParams.get('download')==='1'});
    const imageInfo=/^\/api\/stay-pass\/images\/([a-f0-9-]{36})$/.exec(path);if(imageInfo)return json(await imageRecord(env.DB,imageInfo[1],actor));
    if(path==='/api/stay-pass/renewals')return json(await renewalHistory(env.DB,url.searchParams.get('pass'),actor));
@@ -87,6 +95,7 @@ export async function stayPassRoute(request,env,actor,{theme='classic',lang='th'
    if(path==='/api/stay-pass/sales/customers')return json({customers:await salesCustomers(env.DB,actor)});
    if(path==='/api/stay-pass/sales/pets')return json({pets:await salesPets(env.DB,Number(url.searchParams.get('customer')),actor)});
    if(path==='/api/stay-pass/booking-search')return json(await passBookingOptions(env.DB,{search:url.searchParams.get('search')||''},actor));
+   if(path==='/api/stay-pass/customer-booking-options')return json(await passOptionsForCustomer(env.DB,Number(url.searchParams.get('customer')),actor));
    if(path==='/api/stay-pass/booking-options')return json(await passOptionsForBooking(env.DB,Number(url.searchParams.get('booking')),actor));
    if(path==='/api/stay-pass/booking-quote')return json(await quotePassBooking(env.DB,{passId:url.searchParams.get('pass'),bookingId:Number(url.searchParams.get('booking'))},actor));
    if(path==='/api/stay-pass/catalog')return json({...await catalog(env.DB),runtime:productionEnabled(env)?'production':'preview'});
@@ -100,7 +109,7 @@ export async function stayPassRoute(request,env,actor,{theme='classic',lang='th'
   if(['/api/stay-pass/lifecycle/confirm','/api/stay-pass/lifecycle/process-expiry'].includes(path)&&!lifecycleWritesEnabled(env))return json({error:'not_found'},404);
   if(path==='/api/stay-pass/stay-cash/record'&&!stayCashWritesEnabled(env))return json({error:'not_found'},404);
   if(path==='/api/stay-pass/booking-cash/record'&&!bookingCashWritesEnabled(env))return json({error:'not_found'},404);
-  if(['/api/stay-pass/extension-quote','/api/stay-pass/extension-confirm'].includes(path)&&!extensionWritesEnabled(env))return json({error:'not_found'},404);
+  if(['/api/stay-pass/extension-quote','/api/stay-pass/extension-confirm','/api/stay-pass/shortening-quote','/api/stay-pass/shortening-confirm'].includes(path)&&!extensionWritesEnabled(env))return json({error:'not_found'},404);
   if(path==='/api/stay-pass/cancellation-confirm'&&!cancellationWritesEnabled(env))return json({error:'not_found'},404);
   if(path==='/api/stay-pass/checkout-confirm'&&!checkoutWritesEnabled(env))return json({error:'not_found'},404);
   if(path==='/api/stay-pass/images/generate'&&!imageWritesEnabled(env))return json({error:'not_found'},404);
@@ -108,13 +117,18 @@ export async function stayPassRoute(request,env,actor,{theme='classic',lang='th'
   if(['/api/stay-pass/refunds/quote','/api/stay-pass/refunds/request','/api/stay-pass/refunds/action'].includes(path)&&!refundWritesEnabled(env))return json({error:'not_found'},404);
   if(path==='/api/stay-pass/sales/record'&&!salesWritesEnabled(env))return json({error:'not_found'},404);
   if(path==='/api/stay-pass/booking-convert'&&!bookingWritesEnabled(env))return json({error:'not_found'},404);
-  if(!['/api/stay-pass/policies/approve','/api/stay-pass/drafts/quote','/api/stay-pass/drafts/save','/api/stay-pass/drafts/cancel','/api/stay-pass/drafts/record','/api/stay-pass/pets/quote','/api/stay-pass/pets/confirm','/api/stay-pass/availability/save','/api/stay-pass/transfers/quote','/api/stay-pass/transfers/confirm','/api/stay-pass/templates/preview','/api/stay-pass/templates/save','/api/stay-pass/lifecycle/confirm','/api/stay-pass/lifecycle/process-expiry','/api/stay-pass/stay-cash/record','/api/stay-pass/booking-cash/record','/api/stay-pass/extension-quote','/api/stay-pass/extension-confirm','/api/stay-pass/cancellation-quote','/api/stay-pass/cancellation-confirm','/api/stay-pass/checkout-confirm','/api/stay-pass/checkout-quote','/api/stay-pass/images/prepare','/api/stay-pass/images/generate','/api/stay-pass/renewals/quote','/api/stay-pass/renewals/record','/api/stay-pass/refunds/quote','/api/stay-pass/refunds/request','/api/stay-pass/refunds/action','/api/stay-pass/sales/record','/api/stay-pass/booking-convert','/api/stay-pass/checkin-quote','/api/stay-pass/booking-quote','/api/stay-pass/sales/quote','/api/stay-pass/plans','/api/stay-pass/prices','/api/stay-pass/policies','/api/stay-pass/preview'].includes(path))return json({error:'not_found'},404);
+  if(path.startsWith('/api/stay-pass/pending-')&&(!bookingWritesEnabled(env)||path.includes('delete')&&!cancellationWritesEnabled(env)))return json({error:'not_found'},404);
+  if(!['/api/stay-pass/pending-change-quote','/api/stay-pass/pending-change-confirm','/api/stay-pass/pending-delete-quote','/api/stay-pass/pending-delete-confirm','/api/stay-pass/shortening-quote','/api/stay-pass/shortening-confirm','/api/stay-pass/policies/approve','/api/stay-pass/drafts/quote','/api/stay-pass/drafts/save','/api/stay-pass/drafts/cancel','/api/stay-pass/drafts/record','/api/stay-pass/pets/quote','/api/stay-pass/pets/confirm','/api/stay-pass/availability/save','/api/stay-pass/transfers/quote','/api/stay-pass/transfers/confirm','/api/stay-pass/templates/preview','/api/stay-pass/templates/save','/api/stay-pass/lifecycle/confirm','/api/stay-pass/lifecycle/process-expiry','/api/stay-pass/stay-cash/record','/api/stay-pass/booking-cash/record','/api/stay-pass/extension-quote','/api/stay-pass/extension-confirm','/api/stay-pass/cancellation-quote','/api/stay-pass/cancellation-confirm','/api/stay-pass/checkout-confirm','/api/stay-pass/checkout-quote','/api/stay-pass/images/prepare','/api/stay-pass/images/generate','/api/stay-pass/renewals/quote','/api/stay-pass/renewals/record','/api/stay-pass/refunds/quote','/api/stay-pass/refunds/request','/api/stay-pass/refunds/action','/api/stay-pass/sales/record','/api/stay-pass/booking-convert','/api/stay-pass/checkin-quote','/api/stay-pass/booking-quote','/api/stay-pass/sales/quote','/api/stay-pass/plans','/api/stay-pass/prices','/api/stay-pass/policies','/api/stay-pass/preview'].includes(path))return json({error:'not_found'},404);
   if(request.method!=='POST')return json({error:'method_not_allowed'},405);
   if(request.headers.get('Origin')!==url.origin)return json({error:'invalid_origin'},403);
   const input=await body(request);if(!input)return json({status:'invalid_request'},400);
   let result;
   if(path==='/api/stay-pass/sales/record'&&!salesWritesEnabled(env))return json({error:'not_found'},404);
-  if(path==='/api/stay-pass/policies/approve')result=await approvePolicy(env.DB,input,actor);
+  if(path==='/api/stay-pass/pending-change-quote')result=await quotePendingPassChange(env.DB,input,actor);
+  else if(path==='/api/stay-pass/pending-change-confirm')result=await confirmPendingPassChange(env.DB,input,actor);
+  else if(path==='/api/stay-pass/pending-delete-quote')result=await quotePendingPassDelete(env.DB,input,actor);
+  else if(path==='/api/stay-pass/pending-delete-confirm')result=await confirmPendingPassDelete(env.DB,input,actor);
+  else if(path==='/api/stay-pass/policies/approve')result=await approvePolicy(env.DB,input,actor);
   else if(path==='/api/stay-pass/availability/save')result=await saveAvailability(env.DB,input,actor);
   else if(path==='/api/stay-pass/drafts/save')result=await saveSaleDraft(env.DB,input,actor);
   else if(path==='/api/stay-pass/drafts/quote')result=await quoteDraftPayment(env.DB,input.draftId,actor);
@@ -130,6 +144,8 @@ export async function stayPassRoute(request,env,actor,{theme='classic',lang='th'
   else if(path==='/api/stay-pass/lifecycle/process-expiry')result=input.confirmed===true?await processExpirations(env.DB,actor):{status:'confirmation_required'};
   else if(path==='/api/stay-pass/stay-cash/record')result=await recordStayCash(env.DB,input,actor);
   else if(path==='/api/stay-pass/booking-cash/record')result=await recordBookingCash(env.DB,input,actor);
+  else if(path==='/api/stay-pass/shortening-quote')result=await quotePassShortening(env.DB,input,actor);
+  else if(path==='/api/stay-pass/shortening-confirm')result=await confirmPassShortening(env.DB,input,actor);
   else if(path==='/api/stay-pass/extension-quote')result=await quotePassExtension(env.DB,input,actor);
   else if(path==='/api/stay-pass/extension-confirm')result=await confirmPassExtension(env.DB,input,actor);
   else if(path==='/api/stay-pass/cancellation-quote')result=await quoteCancellation(env.DB,input,actor);
@@ -153,6 +169,9 @@ export async function stayPassRoute(request,env,actor,{theme='classic',lang='th'
    result={status:'ready',...pricePreview(input.config,prices)};
   }else if(path.endsWith('/policies'))result=await savePolicyDraft(env.DB,input,actor);
   else result=path.endsWith('/plans')?await savePlan(env.DB,input,actor):await savePrice(env.DB,input,actor);
+  if(result.status==='saved'&&path==='/api/stay-pass/checkout-confirm')await queueServiceRewards(env,{stayId:input.stayId},actor);
+  if(result.status==='saved'&&path==='/api/stay-pass/refunds/action')await reconcileFinancialRefunds(env,actor);
+  if(result.status==='saved'&&result.passId&&['/api/stay-pass/sales/record','/api/stay-pass/drafts/record','/api/stay-pass/renewals/record'].includes(path))await paidPassRewards(env,result.passId,actor);
   return json(result,result.status==='conflict'?409:200);
  }catch(error){
   if(/no such table.*stay_pass/i.test(String(error)))return json({status:'migration_required'},503);

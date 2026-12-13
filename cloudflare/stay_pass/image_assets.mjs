@@ -1,3 +1,4 @@
+import {warmNatural,pawsVip} from '../brand_identity.mjs';
 import {validDogPhotoKey} from '../timeline.mjs';
 import {validJpeg,photoLimit} from '../dog_photos.mjs';
 import {uiAssets} from '../ui_assets.mjs';
@@ -13,7 +14,7 @@ export const bytesHash=async bytes=>[...new Uint8Array(await crypto.subtle.diges
 export function dataUri(bytes,type){let text='';for(let i=0;i<bytes.length;i+=16384)text+=String.fromCharCode(...bytes.subarray(i,i+16384));return 'data:'+type+';base64,'+btoa(text);}
 async function objectBytes(media,key,limit){const object=await media?.get(key);if(!object)fail('image_assets_unavailable');if(object.size>limit){await object.body?.cancel?.();fail('image_assets_invalid');}const bytes=new Uint8Array(await new Response(object.body).arrayBuffer());if(bytes.length>limit)fail('image_assets_invalid');return bytes;}
 export async function imageAssets(env,snapshot=null){
- const result={};
+ const result={palette:{member:warmNatural,vip:pawsVip}};
  for(const entry of imageFontManifest){const bytes=await objectBytes(env.MEDIA,imageFontKey(entry),entry[3]);if(await bytesHash(bytes)!==entry[2])fail('image_assets_invalid');result[entry[0]]=dataUri(bytes,'font/ttf');}
  const name='little-paws-logo.png';let bytes;
  if(typeof LITTLE_PAWS_EMBED_UI_ASSETS==='undefined'||LITTLE_PAWS_EMBED_UI_ASSETS){const value=uiAssets[name]?.[1];if(value)bytes=Uint8Array.from(atob(value),c=>c.charCodeAt(0));}

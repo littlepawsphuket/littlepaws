@@ -53,6 +53,7 @@ export function accountScreen({node,resizedPhoto}) {
         }catch(error){status.textContent=error.message;}}));
         content.append(photo);
       }
+      if(account.authMethod==='google'){content.append(node('p','บัญชีนี้เข้าสู่ระบบด้วย Google จัดการรหัสผ่านที่บัญชี Google ของคุณ'));return;}
       const passwords=node('form');
       const current=field(passwords,'รหัสผ่านปัจจุบัน','password');current.autocomplete='current-password';current.minLength=0;
       const password=field(passwords,'รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)','password');
@@ -68,8 +69,8 @@ export function accountScreen({node,resizedPhoto}) {
     open('จัดการผู้ใช้งาน');forced=false;close.disabled=false;
     try{
       const response=await fetch('/api/users');if(!response.ok)throw Error('ไม่มีสิทธิ์จัดการผู้ใช้งาน');
-      const {users}=await response.json();content.append(button('+ เพิ่มผู้ใช้',()=>editor(null)));
-      content.append(node('p','ใช้อีเมลที่ได้รับอนุญาตใน Cloudflare Access เท่านั้น การเพิ่มในหน้านี้ไม่ข้ามนโยบาย Access'));
+      const {users}=await response.json();content.append(button('จัดการผู้ใช้ Google',()=>document.dispatchEvent(new CustomEvent('staff-google-manage'))));content.append(button('เพิ่มผู้ใช้ทางเข้าเดิม',()=>editor(null)));
+      content.append(node('p','เพิ่มพนักงานผ่านเมนู Google ได้ด้านบน ส่วนบัญชีทางเข้าเดิมยังต้องได้รับอนุญาตใน Cloudflare Access'));
       for(const user of users){const row=Object.assign(node('article'),{className:'card account-user-card'});row.append(node('h3',user.display_name),
         node('p',[user.username,user.email,user.is_admin?'ผู้ดูแลระบบ':'เจ้าหน้าที่',user.active?'ใช้งาน':'ปิดใช้งาน'].filter(Boolean).join(' · ')),
         button('แก้ไข',()=>editor(user)),button('ตั้งรหัสผ่านใหม่',()=>reset(user)));content.append(row);}
@@ -103,6 +104,7 @@ export function accountScreen({node,resizedPhoto}) {
   async function refreshAvatar(){
     const response=await fetch('/api/account');if(!response.ok)return;
     const account=await response.json();
+    const method=document.getElementById('account-signin-method');if(method&&account.authMethod==='google')method.textContent=document.documentElement.lang==='en'?'Signed in with Google':'เข้าสู่ระบบด้วย Google';
     if(account.has_photo){const image=node('img');image.src='/api/account/photo?v='+Date.now();image.alt='รูปผู้ใช้';
       image.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:50%';
       document.querySelector('.account-avatar').replaceChildren(image);}

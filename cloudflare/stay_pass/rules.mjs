@@ -24,6 +24,18 @@ export function oneYearExpiry(purchasedAt){
  // Exclusive next midnight expresses the approved end of the prior Thai day.
  const exclusive=new Date(next+'T00:00:00+07:00');return {expires_exclusive:exclusive.toISOString(),last_valid_day:new Date(Date.parse(next+'T00:00:00Z')-86400000).toISOString().slice(0,10)};
 }
+// Calendar-month validity for new Stay Pass sales. Purchase day counts as day one.
+// If the anniversary day is absent, include the entire last day of that month.
+export function monthExpiry(purchasedAt,months){
+ if(!Number.isSafeInteger(months)||months<1)fail('invalid_validity_months');
+ const day=thaiDay(purchasedAt),year=Number(day.slice(0,4)),month=Number(day.slice(5,7)),date=Number(day.slice(8,10)),target=year*12+month-1+months;
+ const y=Math.floor(target/12),m=target%12;
+ if(!Number.isSafeInteger(target)||y>9999)fail('invalid_validity_months');
+ const leap=y%4===0&&(y%100!==0||y%400===0),last=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][m],anniversary=String(y).padStart(4,'0')+'-'+String(m+1).padStart(2,'0')+'-'+String(Math.min(date,last)).padStart(2,'0');
+ const lastDay=new Date(Date.parse(anniversary+'T00:00:00Z')+(date>last?0:-86400000)).toISOString().slice(0,10),expires=new Date(Date.parse(lastDay+'T00:00:00+07:00')+86400000).toISOString();
+ if(!/^\d{4}-/.test(expires))fail('invalid_validity_months');
+ return {expires_exclusive:expires,last_valid_day:lastDay};
+}
 export function withinValidity(checkout,expiresExclusive){return Date.parse(stamp(checkout))<Date.parse(stamp(expiresExclusive));}
 // Confirmed: purchase day is day one (Dec 1 through Dec 7, Thai time).
 export function refundWindow(purchasedAt,requestedAt){

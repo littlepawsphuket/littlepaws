@@ -1,3 +1,4 @@
+import {presentationTier} from '../rewards/presentation_tier.mjs';
 import {currentTemplate} from './template_settings.mjs';
 import {passDetail} from './read_models.mjs';
 import {adminGuard,actorArgs,digest} from './repository.mjs';
@@ -36,7 +37,7 @@ export async function prepareImage(db,input,actor,now=new Date()){
  try{const record=await db.prepare(`SELECT t.id,o.created_at,o.reason FROM stay_pass_pet_changes t JOIN stay_pass_operations o ON o.id=t.id WHERE t.pass_id=? AND o.result IS NOT NULL AND o.expected_revision=? LIMIT 1`).bind(p.id,p.revision-1).first();if(record){checkout=null;recent={operation_id:record.id,recorded_at:record.created_at,kind:'pet_registration',reason:record.reason,delta_units:0,delta_reserved:0};group=[recent];}}
  catch(error){if(!/no such table.*stay_pass_pet_changes/i.test(String(error)))throw error;}
  const template=await currentTemplate(db);
- const s={version:1,template_version:template.version?imageTemplateVersion+'+settings-'+template.version:imageTemplateVersion,...(template.version?{template}:{}),kind:input.kind,language:input.language,as_of:view.as_of,source_revision:p.revision,
+ const s={version:1,presentation_tier:await presentationTier(db,p.customer_id,now.toISOString()),template_version:template.version?imageTemplateVersion+'+settings-'+template.version:imageTemplateVersion,...(template.version?{template}:{}),kind:input.kind,language:input.language,as_of:view.as_of,source_revision:p.revision,
   pass:{id:p.id,pass_number:p.pass_number,customer:p.customer,size:p.size,pets:p.pets.map(d=>({id:d.id,name:d.name,photo_consent:!!d.photo_consent})),status:p.status,purchase_at:p.purchase_at,expires_at_ms:Date.parse(p.expires_at),remaining_units:p.remaining_units,reserved_units:p.reserved_units,refund_held_units:p.refund_held_units,available_units:p.available_units},
   purchase:{...p.snapshot},totals:view.totals,policy:{version:view.policy.version,th:view.policy.content_th,en:view.policy.content_en},
   refunded_cents:view.payments.filter(r=>r.purpose==='refund').reduce((n,r)=>n+r.amount_cents,0),
@@ -57,7 +58,7 @@ export function imageDimensions(bytes,format){
  if(bytes[0]!==255||bytes[1]!==216)fail('image_render_failed');
  let i=2;while(i+4<bytes.length){if(bytes[i++]!==255)fail('image_render_failed');while(bytes[i]===255)i++;const marker=bytes[i++];if(marker===217||marker===218)break;if(marker===1||marker>=208&&marker<=215)continue;const n=bytes[i]*256+bytes[i+1];if(n<2||i+n>bytes.length)fail('image_render_failed');if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)){if(n<8)fail('image_render_failed');return {height:bytes[i+3]*256+bytes[i+4],width:bytes[i+5]*256+bytes[i+6]};}i+=n;}fail('image_render_failed');
 }
-async function render(env,html,format){
+export async function renderPassImage(env,html,format){
  if(!env.BROWSER||!env.MEDIA)fail('image_renderer_unavailable');
  let response;try{response=await env.BROWSER.quickAction('screenshot',{html,viewport:{width:1080,height:1350,deviceScaleFactor:1},screenshotOptions:{type:format==='jpg'?'jpeg':'png',...(format==='jpg'?{quality:95}:{}),fullPage:true},gotoOptions:{waitUntil:'networkidle0'},waitForSelector:{selector:'html[data-image-ready="1"]',timeout:15000},rejectRequestPattern:['^https?://']});}catch(error){if(error.status===429||error.code===429||/\b429\b|rate limit|time limit exceeded/i.test(String(error.message)))fail('image_quota_limit');throw error;}
  if(response.status===429){await response.body?.cancel?.();fail('image_quota_limit');}
@@ -70,7 +71,7 @@ export async function generateImage(env,input,actor,now=new Date()){
  const assets=await imageAssets(env,prepared.snapshot),id=crypto.randomUUID(),pages=[],uploaded=[];let databaseAttempted=false;
  async function cleanup(){if(uploaded.length)try{await env.MEDIA.delete(uploaded);}catch{/* Private orphan objects can be reconciled later; never delete another request's objects. */}}
  try{
-  for(const page of prepared.pages){const html=imageHtml(prepared.snapshot,assets,page.index),out=await render(env,html,input.format),htmlKey='stay-pass-images/'+id+'/'+page.index+'.html',fileKey='stay-pass-images/'+id+'/'+page.index+'.'+input.format;
+  for(const page of prepared.pages){const html=imageHtml(prepared.snapshot,assets,page.index),out=await renderPassImage(env,html,input.format),htmlKey='stay-pass-images/'+id+'/'+page.index+'.html',fileKey='stay-pass-images/'+id+'/'+page.index+'.'+input.format;
    const htmlHash=await bytesHash(new TextEncoder().encode(html)),fileHash=await bytesHash(out.bytes);
    uploaded.push(htmlKey);await env.MEDIA.put(htmlKey,html,{httpMetadata:{contentType:'text/html; charset=utf-8'},customMetadata:{sha256:htmlHash,image_id:id}});
    uploaded.push(fileKey);await env.MEDIA.put(fileKey,out.bytes,{httpMetadata:{contentType:out.type},customMetadata:{sha256:fileHash,image_id:id}});

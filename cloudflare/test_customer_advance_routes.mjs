@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {db,actor,cust,sqlite} from './test_customer_advances.mjs';
+import {customerAdvanceRoute} from './customer_advance_routes.mjs';
+const origin='https://staff.example.test',env={DB:db};
+const call=(suffix,opts={})=>customerAdvanceRoute(new Request(origin+'/api/customer-advances/'+cust+suffix,opts),env,actor);
+let r=await call('');assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'private, no-store');
+r=await customerAdvanceRoute(new Request(origin+'/api/customer-advances/'+cust),env,{id:999999,email:'nobody@example.test'});assert.equal(r.status,403);
+r=await call('/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(r.status,403);
+r=await call('/quote',{method:'POST',headers:{Origin:origin,'Content-Type':'text/plain'},body:'{}'});assert.equal(r.status,415);
+r=await call('/quote',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{'});assert.equal(r.status,400);
+r=await call('/quote',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({x:'a'.repeat(8192)})});assert.equal(r.status,413);
+assert.equal((await call('/targets')).status,200);
+const other=sqlite.prepare('SELECT id FROM customers WHERE archived=0 AND id!=? LIMIT 1').get(cust);assert(other);
+const booking=sqlite.prepare("SELECT id FROM appointments WHERE customer_id=? AND status='pending' AND agreed_total>0 LIMIT 1").get(cust);
+const {advanceQuote}=await import('./customer_advances.mjs');await assert.rejects(()=>advanceQuote(db,{kind:'apply',customerId:other.id,amountCents:1,targetKind:'booking',targetId:booking.id,purpose:'cross customer'},actor));
+console.log('Advance routes passed: staff authorization, no-store, origin, JSON, payload limits and cross-customer isolation.');

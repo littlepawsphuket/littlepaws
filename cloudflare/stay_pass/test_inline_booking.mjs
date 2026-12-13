@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';import {Script} from 'node:vm';
+import {db,sqlite,actor,staff,key} from './test_foundation.mjs';
+import {fixture,clock} from './test_shortening.mjs';
+import {passOptionsForCustomer,quotePassBooking,convertPassBooking} from './booking.mjs';
+import {bookingPassControls} from './booking_inline_ui.mjs';import {passShorteningUi} from './shortening_ui.mjs';
+import {balances} from './credits.mjs';
+const f=await fixture({quantity:5}),dog=sqlite.prepare('SELECT dog_id FROM stay_dogs WHERE stay_id=?').get(f.stayId).dog_id;
+const offers=await passOptionsForCustomer(db,1,actor,clock);assert(offers.passes.some(p=>p.id===f.passId&&p.dog_ids.includes(dog)));assert(!JSON.stringify(offers).includes('password'));assert(!JSON.stringify(offers).includes('owner_phone'));
+await assert.rejects(()=>passOptionsForCustomer(db,1,staff,clock),/forbidden/);await assert.rejects(()=>passOptionsForCustomer(db,0,actor,clock),/invalid/);assert.equal((await passOptionsForCustomer(db,999999,actor,clock)).passes.length,0);
+const bookingId=950000;sqlite.prepare("INSERT INTO appointments(id,booking_number,customer_id,checkin,checkout,charged_nights,service_type,agreed_total,cloud_revision) VALUES(?,'INLINE-TEST',1,'2027-08-10','2027-08-13',3,'overnight',1200,?)").run(bookingId,crypto.randomUUID());sqlite.prepare('INSERT INTO appointment_dogs(appointment_id,dog_id,nightly_rate_cents) VALUES(?,?,40000)').run(bookingId,dog);sqlite.prepare('INSERT INTO boarding_charges(appointment_id,details) VALUES(?,?)').run(bookingId,JSON.stringify({version:1,checkin_time:'14:00',checkout_time:'14:00'}));
+const before=await balances(db,f.passId),cash=sqlite.prepare('SELECT COUNT(*) n FROM transactions').get().n,quote=await quotePassBooking(db,{passId:f.passId,bookingId,convert:true},actor,clock);assert.equal(quote.settlement.covered_units,12);assert.deepEqual(await balances(db,f.passId),before);
+const form={passId:f.passId,bookingId,key:key(),quoteHash:quote.quote_hash,reason:'Synthetic inline booking'};assert.equal((await convertPassBooking(db,form,actor,clock)).status,'saved');assert((await convertPassBooking(db,form,actor,clock)).replayed);assert.equal((await balances(db,f.passId)).reserved_units,before.reserved_units+12);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM transactions').get().n,cash);assert.equal(sqlite.prepare('SELECT agreed_total FROM appointments WHERE id=?').get(bookingId).agreed_total,0);
+new Script('('+bookingPassControls.toString()+')');new Script('('+passShorteningUi.toString()+')');
+console.log('Inline booking passed: same-customer registered pets only, admin scope, read-only offers/quote, exact one hold, replay without extra reservation or cash, zero cash total for fully covered booking, TH/EN helper syntax.');
+export {f,bookingId,dog};

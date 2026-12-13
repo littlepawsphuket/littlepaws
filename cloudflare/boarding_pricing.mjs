@@ -18,14 +18,26 @@ export function overnightPricing(form) {
     base_cents:rows.reduce((n,row)=>n+row.base_cents,0),rows};
 }
 
-export async function savedBoardingPrice(db,kind,id) {
+export async function savedBoardingPrice(db,kind,id) {return (await boardingPriceState(db,kind,id)).price;}
+// Older extensions retain a waived late fee in their calculated breakdown.
+// Use the audited agreed-price chain to classify actual invoice components,
+// without rewriting the original stay, prices or cash transactions.
+export function grandfatheredExtensionComponents(price,source){
+ const history=price?.extensions;if(!Array.isArray(history)||!history.length||!history[0]?.before?.pricing?.grandfathered||history[0].before.pricing.fee_cents!==0)return null;
+ let previous=history[0].before;
+ for(const entry of history){if(!Number.isSafeInteger(entry.added_cents)||entry.added_cents<0||entry.before.total_cents!==previous.total_cents||entry.before.quantity!==previous.quantity||entry.before.checkout!==previous.checkout||entry.after.total_cents!==entry.before.total_cents+entry.added_cents)return null;previous=entry.after;}
+ if(previous.total_cents!==source.total_cents||previous.quantity!==source.charged_nights||previous.checkout!==source.checkout||!Number.isSafeInteger(price.base_cents))return null;
+ const gross=source.total_cents+(source.discount_cents||0)+(source.rounding_cents||0);
+ return {fee_cents:Math.max(0,gross-price.base_cents),legacy_discount_cents:Math.max(0,price.base_cents-gross)};
+}
+export async function boardingPriceState(db,kind,id) {
   try {
     const row=await db.prepare(`SELECT details FROM boarding_charges WHERE ${kind==='stay'?'stay_id':'appointment_id'}=?`).bind(id).first();
-    if(!row)return null;
-    const data=JSON.parse(row.details);return data?.version===1 ? data : null;
+    if(!row)return {price:null,state:null};
+    const data=JSON.parse(row.details);return {price:data?.version===1 ? data : null,state:row.details};
   }catch(error){
     // Older local databases and migration fixtures remain readable, without inventing charges.
-    if(/no such table.*boarding_charges/i.test(String(error)))return null;
+    if(/no such table.*boarding_charges/i.test(String(error)))return {price:null,state:null};
     throw error;
   }
 }

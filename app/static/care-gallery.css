@@ -27,9 +27,17 @@
 }
 #care-photo-viewer .care-photo-close:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 #care-photo-viewer .care-photo-full {
-  display:block; width:100%; height:auto; max-height:calc(100vh - 112px);
+  display:block; width:100%; height:auto; max-height:calc(100vh - 180px);
   object-fit:contain; border:0; border-radius:12px; margin:0;
+  touch-action:pan-y pinch-zoom;
 }
+#care-photo-viewer .care-photo-navigation { display:flex; align-items:center; justify-content:center; gap:24px; margin-top:12px; color:#fff; }
+#care-photo-viewer .care-photo-navigation[hidden] { display:none; }
+#care-photo-viewer .care-photo-step { width:48px; min-width:48px; height:44px; padding:0; margin:0; border:1px solid #ffffff70; border-radius:999px; background:#ffffff16; color:#fff; font:32px/1 sans-serif; box-shadow:none; cursor:pointer; }
+#care-photo-viewer .care-photo-step:disabled { opacity:.35; cursor:default; }
+#care-photo-viewer .care-photo-step:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+#care-photo-viewer .care-photo-counter { min-width:64px; text-align:center; color:#fff; font-variant-numeric:tabular-nums; }
+@supports(height:100dvh) { #care-photo-viewer.care-photo-viewer { max-height:calc(100dvh - 24px); } #care-photo-viewer .care-photo-full { max-height:calc(100dvh - 180px); } }
 .care-photo-error { padding:16px; margin:0; color:#fff; }
 #care-photo-viewer.care-photo-fallback[open] {
   position:fixed; inset:0; z-index:2147483647; display:grid; place-items:center;

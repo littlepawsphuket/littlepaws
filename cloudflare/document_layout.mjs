@@ -1,3 +1,7 @@
+import {customerColors} from './customer_palette.mjs';
+import {customerDocumentCss} from './customer_document_theme.mjs';
+import {depositReceiptImage} from './deposit_receipt_image.mjs';
+import {bookingConfirmationImage} from './booking_confirmation_image.mjs';
 import {customerImageCss} from "./customer_image_styles.mjs";
 import {intakeGroups,intakeGroupsEn} from "./stay_terms.mjs";
 
@@ -91,8 +95,9 @@ function intakeSection(intake,t,lang) {
 
 export function documentHtml(doc) {
   const {lang,kind,format} = doc;
-  const t = labels[lang];
-  const [accent,tint] = palette[doc.theme] || palette.classic;
+  const t = labels[lang],advanceTitle=doc.deposit?.payment_method==='advance'?(lang==='en'?'Customer deposit applied':'หลักฐานใช้เงินรับล่วงหน้า'):null;
+  const [accent,tint] = [customerColors.charcoal,customerColors.soft];
+  if(kind==="deposit" && format==="png" && doc.deposit)return depositReceiptImage(doc,{t,accent,tint,escape,picture,money});
   const dayFmt = new Intl.DateTimeFormat(lang==="en" ? "en-GB" : "th-TH",{dateStyle:"medium",timeZone:"Asia/Bangkok"});
   const timeFmt = new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Asia/Bangkok"});
   const day = (value) => Number.isFinite(Date.parse(value)) ? dayFmt.format(new Date(value)) : "—";
@@ -106,21 +111,23 @@ export function documentHtml(doc) {
   ].join("");
   const paymentRows = (doc.deposit ? [doc.deposit] : doc.payments).map((payment) => ({
     left:[day(payment.occurred_on),payment.received_time].filter(Boolean).join(" · "),
-    label:payment.description?.startsWith('กลับรายการเงินหลังเช็กเอาต์ Stay Pass')?(doc.lang==='en'?'Cash entry correction':'กลับรายการบันทึกเงิน'):{deposit:t.depositReceived,checkin:t.checkinPayment,additional:t.addPayment}[payment.payment_type],
+    label:payment.payment_method==='advance'?(lang==='en'?'Existing customer deposit applied':'ใช้เงินรับล่วงหน้าของลูกค้า'):payment.description?.startsWith('กลับรายการเงินหลังเช็กเอาต์ Stay Pass')?(doc.lang==='en'?'Cash entry correction':'กลับรายการบันทึกเงิน'):{deposit:t.depositReceived,checkin:t.checkinPayment,additional:t.addPayment}[payment.payment_type],
     amount:money(payment.amount_cents),
   }));
   for (const refund of doc.refunds) paymentRows.push({left:day(refund.date),label:refund.description?.startsWith('กลับรายการเงินหลังเช็กเอาต์ Stay Pass')?(doc.lang==='en'?'Cash entry correction':'กลับรายการบันทึกเงิน'):t.refund,amount:money(Math.round(refund.amount*100))});
   const balance = kind === "stay" ? (doc.status === "cancelled" ? null : doc.due_cents) : doc.balance_cents;
   const settled = doc.paid_cents ?? doc.payments.reduce((sum,payment) => sum+payment.amount_cents,0);
-  const paymentBlock = paymentRows.length ? `<section class="payments"><h2>${escape(doc.deposit ? t.depositReceived : t.items)}</h2>
+  const paymentBlock = paymentRows.length ? `<section class="payments"><h2>${escape(doc.deposit ? advanceTitle||t.depositReceived : t.items)}</h2>
     <div class="payrows">${paymentRows.map((row) => `<div class="payment"><span>${escape(row.left)}</span>
     <span>${escape(row.label)}</span><strong>${escape(row.amount)}</strong></div>`).join("")}</div></section>` : "";
   const signed = doc.consent && signatureImage(doc.consent.signature);
   const consent = kind === "stay" ? `<section><h2>${escape(t.consent)}</h2><p>${escape(signed
     ? [t.agreed,doc.consent.customer_name,stamp(doc.consent.signed_at)].join(" · ") : t.noConsent)}</p>${signed || ""}</section>` : "";
-  const pass=doc.stay_pass||doc.pricing?.stay_pass;
-  const totals = `<section class="facts amounts">${!doc.deposit ? cell(pass?(lang==='en'?'Cash-covered service total':'ค่าบริการส่วนที่ชำระเป็นเงิน'):t.total,balance === null && kind !== "stay" ? t.ratePending : money(doc.total_cents)) : ""}
-    ${!doc.deposit && doc.discount_cents ? cell(t.discount,money(doc.discount_cents)) : ""}
+  const pass=doc.stay_pass||doc.pricing?.stay_pass,reward=doc.pricing?.rewards_redemption;
+  const extraRows=(doc.extra_charges||[]).filter(r=>!r.voided_at),extraTotal=extraRows.reduce((n,r)=>n+r.amount_cents,0);
+  const extraBlock=!doc.deposit&&extraRows.length?`<section><h2>${lang==='en'?'Charge breakdown':'รายละเอียดค่าใช้จ่าย'}</h2><p>${lang==='en'?'Boarding and late pickup after discounts':'ค่ารับฝากและค่ารับกลับล่าช้าหลังส่วนลด'} · ${escape(money(doc.boarding_cents??doc.total_cents-extraTotal))}</p>${extraRows.map(r=>`<p>${escape(r.name)} · ${escape(money(r.amount_cents))}</p>`).join('')}<p><strong>${lang==='en'?'Additional charges total':'รวมค่าใช้จ่ายเพิ่มเติม'} · ${escape(money(extraTotal))}</strong></p><p><strong>${lang==='en'?'Booking total':'ยอดรวม'} · ${escape(money(doc.total_cents))}</strong></p></section>`:'';
+  const totals = `<section class="facts amounts">${!doc.deposit ? cell((pass||reward)?(lang==='en'?'Cash-covered service total':'ค่าบริการส่วนที่ชำระเป็นเงิน'):t.total,balance === null && kind !== "stay" ? t.ratePending : money(doc.total_cents)) : ""}
+    ${!doc.deposit && doc.discount_cents ? cell(doc.pricing?.rewards?.vip_discount_cents?(lang==='en'?'Paws VIP discount':'ส่วนลด Paws VIP'):t.discount,money(doc.discount_cents)) : ""}
     ${!doc.deposit && settled ? cell(t.paid,money(settled)) : ""}
     ${cell(doc.deposit ? t.balanceAtCheckin : t.due,balance === null ? "—" : money(balance))}</section>`;
   const pricing=doc.pricing;
@@ -135,6 +142,8 @@ export function documentHtml(doc) {
     ? `<section><h2>${lang==='en'?'Agreed price retained':'ใช้ราคาที่ตกลงเดิม'}</h2><p>${lang==='en'?'Existing booking: no additional late check-out charge.':'รายการเดิม: ไม่คิดค่ารับกลับล่าช้าเพิ่ม'}</p></section>`
     : `<section class="boarding-price-breakdown"><h2>${lang==='en'?'Boarding and late check-out charges':'ค่าฝากเลี้ยงและค่ารับกลับล่าช้า'}</h2>
       <p>${lang==='en'?'Boarding':'ค่าฝากปกติ'} ${escape(pricing.base_days)} ${lang==='en'?'day(s), 24 hours per day':'วัน รอบละ 24 ชั่วโมง'} · ${escape(money(pricing.base_cents))}</p>
+      ${reward?`<p>${lang==='en'?'Covered by free-night rewards':'ส่วนที่ใช้สิทธิ์พักฟรี'} · −${escape(money(reward.free_value_cents))}</p>`:''}
+      ${reward?.cancellation_cash_fees_cents?`<p>${lang==='en'?'Cancellation charges':'ค่าบริการยกเลิก'} · ${escape(money(reward.cancellation_cash_fees_cents))}</p>`:''}
       <p>${lang==='en'?'Time beyond the booked period':'เวลาส่วนเกินจากจำนวนวันที่ระบุ'}: ${escape(priceTime(pricing.extra_minutes))}</p>
       <p>${lang==='en'?'Up to 2 hours free; over 2–6 hours +25%; over 6–12 hours +50%; over 12 hours +1 day.':'ผ่อนผันไม่เกิน 2 ชม. ฟรี · เกิน 2–6 ชม. +25% · เกิน 6–12 ชม. +50% · เกิน 12 ชม. เพิ่ม 1 วัน'}</p>
       <p><strong>${lang==='en'?'Applied late fee':'อัตราที่ใช้'}: ${pricing.percent===100?(lang==='en'?'1 extra day':'เพิ่ม 1 วัน'):pricing.percent+'%'} · ${escape(money(pricing.fee_cents))}</strong></p>
@@ -152,11 +161,12 @@ export function documentHtml(doc) {
     <p>${lang==='en'?'Credits restored':'คืนโควตา'} ${escape(reconciliation.restored_units/4)} ${lang==='en'?'days':'วัน'} · ${lang==='en'?'Extra credits used':'ใช้โควตาเพิ่ม'} ${escape(reconciliation.extra_covered_units/4)} ${lang==='en'?'days':'วัน'}</p>
     ${reconciliation.refund_review_cents?`<p>${lang==='en'?'Overpayment at checkout':'เงินรับเกิน ณ วันรับกลับ'} ${escape(money(reconciliation.refund_review_cents))} · ${lang==='en'?'Refund handled separately; this document does not confirm a refund.':'ดำเนินการคืนเงินแยกต่างหาก เอกสารนี้ไม่ใช่หลักฐานว่าได้คืนเงินแล้ว'}</p>`:''}
     </section>`:'';
+  if(kind==='booking' && format==='png')return bookingConfirmationImage(doc,{t,accent,tint,escape,picture,money,passBlock,checkoutBlock,extensionBlock});
   const dogRows = doc.dogs.map((dog) => `<li>${picture(dog.image,dog.name,"dog-photo") || dogIcon}
     <div><strong>${escape(dog.name)}</strong><small>${escape(pass ? (lang==='en'?'Regular reference: ':'ราคาอ้างอิง: ')+money(dog.nightly_rate_cents) : dog.nightly_rate_cents === null ? t.ratePending
       : money(dog.nightly_rate_cents)+" / "+rateUnit)}</small></div></li>`).join("");
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>${escape(t[kind])} · Little Paws</title><style>
+    <title>${escape(advanceTitle||t[kind])} · Little Paws</title><style>
     ${doc.font ? `@font-face{font-family:LittlePawsFont;src:url('${doc.font}') format('woff2');font-display:block}` : ""}
     :root{--accent:${accent};--tint:${tint}}
     *{box-sizing:border-box}html{margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -183,16 +193,16 @@ export function documentHtml(doc) {
     footer{text-align:center;font-size:11px;margin-top:16px;color:var(--accent)}footer strong{display:block;font-size:13px}
     @page{size:A4;margin:11mm}@media print{body{background:#fff}main{padding:0}section.payments{break-inside:auto}}
     @media(max-width:470px){main{padding:12px}header{padding:13px}.address{font-size:9px}header h1{font-size:23px}}
-    ${format === "png" ? customerImageCss : ""}</style></head><body><main><header><div><div class="brand">${picture(doc.logo,"Little Paws","logo")}Little Paws Homestay Phuket</div>
-    <h1>${escape(t[kind])}</h1>${state ? `<p class="status">${escape(state)}</p>` : ""}</div><div class="address">
-    ${picture(doc.mascot,"","mascot")}<p>${escape(t.address1)}<br>${escape(t.address2)}<br>${escape(t.phone)}</p></div></header>
+    ${format === "png" ? customerImageCss : ""}${customerDocumentCss}</style></head><body><main><header class="document-header"><div class="brand">${picture(doc.logo,"Little Paws","logo")}${doc.logo ? "" : "<span>Little Paws Homestay Phuket</span>"}</div>
+    <div class="document-heading"><h1>${escape(advanceTitle||t[kind])}</h1></div><div class="document-meta">${state ? `<p class="status">${escape(state)}</p>` : ""}<div class="address">
+    ${picture(doc.mascot,"","mascot")}<p>${escape(t.address1)}<br>${escape(t.address2)}<br>${escape(t.phone)}</p></div></div></header>
     <section class="facts agenda">${linked}${cell(t.checkin,day(doc.checkin)+(pricing?.checkin_time ? " · "+pricing.checkin_time : ""))}${cell(t.checkout,day(doc.checkout)+(pricing?.checkout_time ? " · "+pricing.checkout_time : ""))}
     ${cell(t.service,t[doc.service_type] || doc.service_type)}${cell(lang === "th" && doc.service_type === "monthly" ? "จำนวนเดือน" : t.duration,doc.charged_nights+" "+unit)}
     ${doc.actual_checkin_at ? cell(t.actualIn,stamp(doc.actual_checkin_at)) : ""}${doc.actual_checkout_at ? cell(t.actualOut,stamp(doc.actual_checkout_at)) : ""}
     ${cell(t.customer,doc.customer)}${doc.contact ? cell(t.contact,doc.contact) : ""}</section>
     <section><h2>${escape(t.dogs)}</h2><ul class="dog-list">${dogRows}</ul></section>
     ${doc.note ? `<section><h2>${escape(t.note)}</h2><p class="memo">${escape(doc.note)}</p></section>` : ""}
-    ${passBlock}${checkoutBlock}${priceBlock}${extensionBlock}${totals}${paymentBlock}${kind === "stay" ? intakeSection(doc.intake,t,lang) : ""}
+    ${passBlock}${checkoutBlock}${priceBlock}${extensionBlock}${extraBlock}${totals}${paymentBlock}${kind === "stay" ? intakeSection(doc.intake,t,lang) : ""}
     ${consent}${format === "pdf" ? termsSection(doc.terms) : ""}
     ${doc.qr ? `<section><h2>${escape(t.qr)}</h2>${picture(doc.qr,t.qr,"payment-qr")}</section>` : ""}
     <footer><strong>Little Paws, Big Love.</strong>${escape(t.slogan)}</footer></main></body></html>`;

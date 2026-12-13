@@ -1,0 +1,672 @@
+[
+  {
+    "type": "table",
+    "name": "app_users",
+    "sql": "CREATE TABLE app_users (        id INTEGER PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE UNIQUE,        display_name TEXT NOT NULL, password_hash TEXT NOT NULL,        is_admin INTEGER NOT NULL DEFAULT 0 CHECK(is_admin IN (0,1)),        active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),        needs_password INTEGER NOT NULL DEFAULT 1 CHECK(needs_password IN (0,1)),        session_version INTEGER NOT NULL DEFAULT 0    )"
+  },
+  {
+    "type": "table",
+    "name": "coupons",
+    "sql": "CREATE TABLE coupons (    id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK(kind IN ('percent','fixed')),    value INTEGER NOT NULL, minimum_cents INTEGER NOT NULL DEFAULT 0,    expires_on TEXT NOT NULL, max_uses INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0, cloud_create_key TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "customers",
+    "sql": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, contact TEXT DEFAULT '', note TEXT DEFAULT '', archived INTEGER NOT NULL DEFAULT 0, owner_phone TEXT NOT NULL DEFAULT '', line_id TEXT NOT NULL DEFAULT '', emergency_address TEXT NOT NULL DEFAULT '', registered_at TEXT, cloud_create_key TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "shop_holidays",
+    "sql": "CREATE TABLE shop_holidays (    id INTEGER PRIMARY KEY, name TEXT NOT NULL, starts_on TEXT NOT NULL, ends_on TEXT NOT NULL,    CHECK(starts_on <= ends_on))"
+  },
+  {
+    "type": "table",
+    "name": "system_settings",
+    "sql": "CREATE TABLE system_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "app_user_photos",
+    "sql": "CREATE TABLE app_user_photos (        user_id INTEGER PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,        object_key TEXT NOT NULL DEFAULT '')"
+  },
+  {
+    "type": "table",
+    "name": "dogs",
+    "sql": "CREATE TABLE dogs (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), name TEXT NOT NULL, size TEXT DEFAULT 'small', note TEXT DEFAULT '', archived INTEGER NOT NULL DEFAULT 0, profile TEXT NOT NULL DEFAULT '{}', cloud_create_key TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "staff_access_identities",
+    "sql": "CREATE TABLE staff_access_identities (    email TEXT PRIMARY KEY CHECK(email = lower(trim(email)) AND length(email) > 0),    user_id INTEGER NOT NULL UNIQUE REFERENCES app_users(id) ON DELETE CASCADE)"
+  },
+  {
+    "type": "table",
+    "name": "staff_credential_attempts",
+    "sql": "CREATE TABLE staff_credential_attempts (  actor_id INTEGER PRIMARY KEY REFERENCES app_users(id),  window INTEGER NOT NULL,  attempts INTEGER NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "stays",
+    "sql": "CREATE TABLE stays (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), checkin TEXT NOT NULL, checkout TEXT NOT NULL, charged_nights INTEGER NOT NULL DEFAULT 1, agreed_total REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'booked', note TEXT DEFAULT '', discount_cents INTEGER NOT NULL DEFAULT 0, create_key TEXT, intake TEXT NOT NULL DEFAULT '{}', payment_tracking INTEGER NOT NULL DEFAULT 0, rounding_cents INTEGER NOT NULL DEFAULT 0, actual_checkin_at TEXT, actual_checkout_at TEXT, cancelled_at TEXT, cancel_reason TEXT, stay_number TEXT, cloud_revision TEXT, direct_checkin_key TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "appointments",
+    "sql": "CREATE TABLE appointments (    id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id),    checkin TEXT NOT NULL, checkout TEXT NOT NULL, charged_nights INTEGER NOT NULL,    agreed_total REAL NOT NULL DEFAULT 0, discount_cents INTEGER NOT NULL DEFAULT 0,    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','cancelled')),    note TEXT NOT NULL DEFAULT '', create_key TEXT UNIQUE,    stay_id INTEGER UNIQUE REFERENCES stays(id), booking_number TEXT, service_type TEXT NOT NULL DEFAULT 'overnight', rounding_cents INTEGER NOT NULL DEFAULT 0, booked_at TEXT, cloud_revision TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "care_events",
+    "sql": "CREATE TABLE care_events (    id INTEGER PRIMARY KEY, stay_id INTEGER NOT NULL, dog_id INTEGER NOT NULL,    kind TEXT NOT NULL CHECK(kind IN ('food','medicine','custom')), recorded_at TEXT NOT NULL, note TEXT NOT NULL, activity_label TEXT, customer_visible INTEGER NOT NULL DEFAULT 0, cloud_create_key TEXT, cloud_revision TEXT,    FOREIGN KEY(stay_id) REFERENCES stays(id) ON DELETE CASCADE,    FOREIGN KEY(dog_id) REFERENCES dogs(id))"
+  },
+  {
+    "type": "table",
+    "name": "care_share_links",
+    "sql": "CREATE TABLE care_share_links (        stay_id INTEGER NOT NULL REFERENCES stays(id) ON DELETE CASCADE,        dog_id INTEGER NOT NULL REFERENCES dogs(id) ON DELETE CASCADE,        token TEXT NOT NULL UNIQUE, view_count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(stay_id,dog_id)    )"
+  },
+  {
+    "type": "table",
+    "name": "coupon_uses",
+    "sql": "CREATE TABLE coupon_uses (    stay_id INTEGER PRIMARY KEY REFERENCES stays(id) ON DELETE CASCADE,    coupon_id INTEGER NOT NULL REFERENCES coupons(id),    discount_cents INTEGER NOT NULL, used_at TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "dog_photos",
+    "sql": "CREATE TABLE dog_photos (    dog_id INTEGER PRIMARY KEY REFERENCES dogs(id) ON DELETE CASCADE,    object_key TEXT NOT NULL DEFAULT '')"
+  },
+  {
+    "type": "table",
+    "name": "staff_security_events",
+    "sql": "CREATE TABLE staff_security_events (  id INTEGER PRIMARY KEY,  actor_id INTEGER NOT NULL REFERENCES app_users(id),  subject_id INTEGER REFERENCES app_users(id),  stay_id INTEGER REFERENCES stays(id),  action TEXT NOT NULL,  recorded_at TEXT NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "stay_consents",
+    "sql": "CREATE TABLE stay_consents (    id INTEGER PRIMARY KEY,    stay_id INTEGER NOT NULL REFERENCES stays(id) ON DELETE CASCADE,    customer_id INTEGER NOT NULL REFERENCES customers(id),    customer_name TEXT NOT NULL,    signed_at TEXT NOT NULL,    terms TEXT NOT NULL,    signature TEXT NOT NULL, signed_language TEXT NOT NULL DEFAULT 'th', terms_en TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "stay_dogs",
+    "sql": "CREATE TABLE stay_dogs (stay_id INTEGER REFERENCES stays(id) ON DELETE CASCADE, dog_id INTEGER REFERENCES dogs(id), nightly_rate_cents INTEGER, PRIMARY KEY(stay_id,dog_id))"
+  },
+  {
+    "type": "table",
+    "name": "stay_payment_deletions",
+    "sql": "CREATE TABLE stay_payment_deletions (    id INTEGER PRIMARY KEY, stay_id INTEGER NOT NULL REFERENCES stays(id) ON DELETE CASCADE,    payment_type TEXT NOT NULL, occurred_on TEXT NOT NULL, received_time TEXT,    amount REAL NOT NULL, payment_key TEXT, deleted_at TEXT NOT NULL, reason TEXT NOT NULL, cloud_request_key TEXT, cloud_transaction_id INTEGER, cloud_deleted_by INTEGER REFERENCES app_users(id), cloud_attempt TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "appointment_dogs",
+    "sql": "CREATE TABLE appointment_dogs (    appointment_id INTEGER NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,    dog_id INTEGER NOT NULL REFERENCES dogs(id), nightly_rate_cents INTEGER,    PRIMARY KEY(appointment_id,dog_id))"
+  },
+  {
+    "type": "table",
+    "name": "booking_deposit_deletions",
+    "sql": "CREATE TABLE booking_deposit_deletions (    appointment_id INTEGER NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,    transaction_id INTEGER NOT NULL,    payment_key TEXT NOT NULL,    amount REAL NOT NULL,    occurred_on TEXT NOT NULL,    received_time TEXT,    deleted_at TEXT NOT NULL,    deleted_by INTEGER NOT NULL,    PRIMARY KEY (appointment_id, payment_key))"
+  },
+  {
+    "type": "table",
+    "name": "care_photos",
+    "sql": "CREATE TABLE care_photos (        id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES care_events(id) ON DELETE CASCADE,        object_key TEXT NOT NULL DEFAULT '', cloud_upload_key TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "transactions",
+    "sql": "CREATE TABLE transactions (id INTEGER PRIMARY KEY, occurred_on TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('income','refund','expense')), category TEXT NOT NULL, description TEXT NOT NULL, amount REAL NOT NULL CHECK(amount >= 0), customer_id INTEGER REFERENCES customers(id), stay_id INTEGER REFERENCES stays(id), merchant TEXT DEFAULT '', payment_method TEXT DEFAULT 'transfer', reference TEXT DEFAULT '', note TEXT DEFAULT '', receipt TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP, auto_stay INTEGER NOT NULL DEFAULT 0, deposit_appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL, payment_key TEXT, payment_type TEXT NOT NULL DEFAULT '', received_time TEXT, cloud_ledger_revision TEXT, cloud_ledger_create_key TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "care_photo_hearts",
+    "sql": "CREATE TABLE care_photo_hearts (   photo_id INTEGER PRIMARY KEY REFERENCES care_photos(id) ON DELETE CASCADE,   created_at TEXT NOT NULL )"
+  },
+  {
+    "type": "table",
+    "name": "care_comments",
+    "sql": "CREATE TABLE care_comments (   id INTEGER PRIMARY KEY,   event_id INTEGER NOT NULL REFERENCES care_events(id) ON DELETE CASCADE,   parent_id INTEGER REFERENCES care_comments(id) ON DELETE CASCADE,   author_kind TEXT NOT NULL CHECK(author_kind IN ('guardian','staff')),   staff_user_id INTEGER REFERENCES app_users(id),   body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 500),   created_at TEXT NOT NULL,   request_key TEXT NOT NULL UNIQUE )"
+  },
+  {
+    "type": "table",
+    "name": "care_comment_reads",
+    "sql": "CREATE TABLE care_comment_reads (   user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,   comment_id INTEGER NOT NULL REFERENCES care_comments(id) ON DELETE CASCADE,   read_at TEXT NOT NULL,   PRIMARY KEY(user_id,comment_id) )"
+  },
+  {
+    "type": "table",
+    "name": "care_comment_state",
+    "sql": "CREATE TABLE care_comment_state (comment_id INTEGER PRIMARY KEY REFERENCES care_comments(id) ON DELETE CASCADE, updated_at TEXT, deleted_at TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "care_comment_likes",
+    "sql": "CREATE TABLE care_comment_likes (comment_id INTEGER NOT NULL REFERENCES care_comments(id) ON DELETE CASCADE, actor_key TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(comment_id,actor_key))"
+  },
+  {
+    "type": "table",
+    "name": "boarding_charges",
+    "sql": "CREATE TABLE boarding_charges(id INTEGER PRIMARY KEY,appointment_id INTEGER UNIQUE REFERENCES appointments(id) ON DELETE CASCADE,stay_id INTEGER UNIQUE REFERENCES stays(id) ON DELETE CASCADE,details TEXT NOT NULL CHECK(json_valid(details)), extra_charges TEXT NOT NULL DEFAULT '[]'\n CHECK(json_valid(extra_charges) AND json_type(extra_charges)='array'),CHECK((appointment_id IS NOT NULL AND stay_id IS NULL) OR (appointment_id IS NULL AND stay_id IS NOT NULL)))"
+  },
+  {
+    "type": "table",
+    "name": "care_videos",
+    "sql": "CREATE TABLE care_videos (id INTEGER PRIMARY KEY,event_id INTEGER NOT NULL REFERENCES care_events(id) ON DELETE CASCADE,object_key TEXT NOT NULL UNIQUE,poster_key TEXT,byte_size INTEGER NOT NULL CHECK(byte_size BETWEEN 1 AND 50000000),duration_ms INTEGER NOT NULL CHECK(duration_ms BETWEEN 1 AND 30000),mime TEXT NOT NULL CHECK(mime IN ('video/mp4','video/quicktime')),codec TEXT NOT NULL,cloud_upload_key TEXT NOT NULL UNIQUE)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_schema_versions",
+    "sql": "CREATE TABLE stay_pass_schema_versions(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_plans",
+    "sql": "CREATE TABLE stay_pass_plans(\n id TEXT PRIMARY KEY, code TEXT NOT NULL COLLATE NOCASE UNIQUE,\n revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0), write_token TEXT UNIQUE,\n created_at TEXT NOT NULL, created_by INTEGER NOT NULL REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_plan_versions",
+    "sql": "CREATE TABLE stay_pass_plan_versions(\n id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES stay_pass_plans(id),\n version INTEGER NOT NULL CHECK(version>0), plan_revision INTEGER NOT NULL CHECK(plan_revision>0), config TEXT NOT NULL CHECK(json_valid(config)),\n reason TEXT NOT NULL CHECK(length(trim(reason))>0), created_at TEXT NOT NULL,\n actor_id INTEGER NOT NULL REFERENCES app_users(id), request_key TEXT NOT NULL UNIQUE, request_hash TEXT NOT NULL,\n UNIQUE(plan_id,version), UNIQUE(id,plan_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_price_versions",
+    "sql": "CREATE TABLE stay_pass_price_versions(\n id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES stay_pass_plans(id),\n plan_version_id TEXT NOT NULL, version INTEGER NOT NULL CHECK(version>0), plan_revision INTEGER NOT NULL CHECK(plan_revision>0),\n effective_at TEXT NOT NULL, prices TEXT NOT NULL CHECK(json_valid(prices)),\n reason TEXT NOT NULL CHECK(length(trim(reason))>0), copied_from TEXT REFERENCES stay_pass_price_versions(id),\n created_at TEXT NOT NULL, actor_id INTEGER NOT NULL REFERENCES app_users(id),\n request_key TEXT NOT NULL UNIQUE, request_hash TEXT NOT NULL,\n FOREIGN KEY(plan_version_id,plan_id) REFERENCES stay_pass_plan_versions(id,plan_id),\n UNIQUE(plan_id,version), UNIQUE(plan_id,effective_at)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_policy_versions",
+    "sql": "CREATE TABLE stay_pass_policy_versions(\n id TEXT PRIMARY KEY, version TEXT NOT NULL UNIQUE, content_th TEXT NOT NULL, content_en TEXT NOT NULL,\n content_hash TEXT NOT NULL, reason TEXT NOT NULL DEFAULT 'Policy draft', request_key TEXT UNIQUE, request_hash TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN('draft','approved')),\n created_at TEXT NOT NULL, actor_id INTEGER NOT NULL REFERENCES app_users(id),\n approved_at TEXT, approved_by INTEGER REFERENCES app_users(id),\n CHECK(status='draft' OR (length(content_th)>0 AND length(content_en)>0 AND approved_at IS NOT NULL AND approved_by IS NOT NULL))\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_passes",
+    "sql": "CREATE TABLE stay_passes(\n id TEXT PRIMARY KEY, pass_number TEXT NOT NULL UNIQUE, customer_id INTEGER NOT NULL REFERENCES customers(id),\n plan_version_id TEXT NOT NULL REFERENCES stay_pass_plan_versions(id), price_version_id TEXT NOT NULL REFERENCES stay_pass_price_versions(id),\n policy_version_id TEXT NOT NULL REFERENCES stay_pass_policy_versions(id),\n size TEXT NOT NULL CHECK(size IN('small','medium','large')),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)), purchase_at TEXT NOT NULL, expires_at TEXT NOT NULL,\n status TEXT NOT NULL CHECK(status IN('pending_payment','active','fully_used','expired','cancelled','refund_pending','refunded')),\n revision INTEGER NOT NULL DEFAULT 0 CHECK(revision>=0), CHECK(expires_at>purchase_at)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_pets",
+    "sql": "CREATE TABLE stay_pass_pets(\n pass_id TEXT NOT NULL REFERENCES stay_passes(id), dog_id INTEGER NOT NULL REFERENCES dogs(id),\n photo_consent INTEGER NOT NULL DEFAULT 0 CHECK(photo_consent IN(0,1)),\n registered_at TEXT NOT NULL, PRIMARY KEY(pass_id,dog_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_payment_links",
+    "sql": "CREATE TABLE stay_pass_payment_links(\n id TEXT PRIMARY KEY, pass_id TEXT NOT NULL REFERENCES stay_passes(id),\n transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE RESTRICT,\n purpose TEXT NOT NULL CHECK(purpose IN('sale','refund','reversal')),\n amount_cents INTEGER NOT NULL CHECK(amount_cents>0), original_link_id TEXT REFERENCES stay_pass_payment_links(id),\n created_at TEXT NOT NULL, CHECK(purpose='sale' OR original_link_id IS NOT NULL)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_credit_lots",
+    "sql": "CREATE TABLE stay_pass_credit_lots(\n id TEXT PRIMARY KEY, pass_id TEXT NOT NULL REFERENCES stay_passes(id),\n source_kind TEXT NOT NULL CHECK(source_kind IN('purchase','carry_forward','adjustment')),\n source_lot_id TEXT REFERENCES stay_pass_credit_lots(id),\n issued_units INTEGER NOT NULL CHECK(issued_units>0), origin_value_cents INTEGER NOT NULL CHECK(origin_value_cents>=0),\n remaining_units INTEGER NOT NULL DEFAULT 0 CHECK(remaining_units>=0 AND remaining_units<=issued_units),\n reserved_units INTEGER NOT NULL DEFAULT 0 CHECK(reserved_units>=0),\n refund_held_units INTEGER NOT NULL DEFAULT 0 CHECK(refund_held_units>=0),\n expires_at TEXT NOT NULL, created_at TEXT NOT NULL,\n CHECK(reserved_units+refund_held_units<=remaining_units), UNIQUE(id,pass_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_operations",
+    "sql": "CREATE TABLE stay_pass_operations(\n id TEXT PRIMARY KEY, pass_id TEXT NOT NULL REFERENCES stay_passes(id), actor_id INTEGER NOT NULL REFERENCES app_users(id),\n request_key TEXT NOT NULL, request_hash TEXT NOT NULL, expected_revision INTEGER NOT NULL,\n kind TEXT NOT NULL, reason TEXT NOT NULL CHECK(length(trim(reason))>0), created_at TEXT NOT NULL,\n result TEXT CHECK(result IS NULL OR json_valid(result)), UNIQUE(actor_id,request_key)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_credit_transactions",
+    "sql": "CREATE TABLE stay_pass_credit_transactions(\n id TEXT PRIMARY KEY, operation_id TEXT NOT NULL REFERENCES stay_pass_operations(id),\n pass_id TEXT NOT NULL, lot_id TEXT NOT NULL,\n kind TEXT NOT NULL CHECK(kind IN('purchase','reservation_hold','reservation_release','stay_consumption','daycare_consumption','cancellation_deduction','no_show_deduction','credit_restoration','renewal_carry_forward','renewal_transfer_out','expiration','refund','manual_adjustment','reversal','refund_hold','refund_release')),\n delta_units INTEGER NOT NULL, delta_reserved INTEGER NOT NULL DEFAULT 0, delta_refund_held INTEGER NOT NULL DEFAULT 0,\n before_units INTEGER NOT NULL, after_units INTEGER NOT NULL CHECK(after_units>=0),\n before_reserved INTEGER NOT NULL, after_reserved INTEGER NOT NULL CHECK(after_reserved>=0),\n before_refund_held INTEGER NOT NULL, after_refund_held INTEGER NOT NULL CHECK(after_refund_held>=0),\n booking_id INTEGER REFERENCES appointments(id), stay_id INTEGER REFERENCES stays(id), dog_id INTEGER REFERENCES dogs(id),\n reversal_of TEXT UNIQUE REFERENCES stay_pass_credit_transactions(id), recorded_at TEXT NOT NULL,\n FOREIGN KEY(lot_id,pass_id) REFERENCES stay_pass_credit_lots(id,pass_id),\n UNIQUE(operation_id,lot_id),\n CHECK(after_units=before_units+delta_units), CHECK(after_reserved=before_reserved+delta_reserved),\n CHECK(after_refund_held=before_refund_held+delta_refund_held),\n CHECK(after_reserved+after_refund_held<=after_units),\n CHECK(delta_units!=0 OR delta_reserved!=0 OR delta_refund_held!=0),\n CHECK((kind='reversal' AND reversal_of IS NOT NULL) OR (kind!='reversal' AND reversal_of IS NULL))\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_audit_logs",
+    "sql": "CREATE TABLE stay_pass_audit_logs(\n id TEXT PRIMARY KEY, subject_type TEXT NOT NULL, subject_id TEXT NOT NULL, action TEXT NOT NULL,\n actor_id INTEGER NOT NULL REFERENCES app_users(id), recorded_at TEXT NOT NULL, reason TEXT NOT NULL,\n before_data TEXT CHECK(before_data IS NULL OR json_valid(before_data)), after_data TEXT NOT NULL CHECK(json_valid(after_data)),\n operation_id TEXT REFERENCES stay_pass_operations(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_sales",
+    "sql": "CREATE TABLE stay_pass_sales(\n id TEXT PRIMARY KEY, pass_id TEXT NOT NULL UNIQUE REFERENCES stay_passes(id),\n actor_id INTEGER NOT NULL REFERENCES app_users(id), request_key TEXT NOT NULL, request_hash TEXT NOT NULL,\n quote_hash TEXT NOT NULL, recorded_at TEXT NOT NULL, reason TEXT NOT NULL,\n UNIQUE(actor_id,request_key)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_policy_acceptances",
+    "sql": "CREATE TABLE stay_pass_policy_acceptances(\n id TEXT PRIMARY KEY, pass_id TEXT NOT NULL UNIQUE REFERENCES stay_passes(id),\n policy_version_id TEXT NOT NULL REFERENCES stay_pass_policy_versions(id),\n customer_id INTEGER NOT NULL REFERENCES customers(id), accepted_at TEXT NOT NULL,\n channel TEXT NOT NULL CHECK(channel IN('in_person','line','document')),\n evidence TEXT NOT NULL CHECK(length(trim(evidence))>0), policy_hash TEXT NOT NULL,\n recorded_at TEXT NOT NULL, actor_id INTEGER NOT NULL REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_booking_credit_events",
+    "sql": "CREATE TABLE stay_pass_booking_credit_events(\n id TEXT PRIMARY KEY, operation_id TEXT NOT NULL REFERENCES stay_pass_operations(id),\n ledger_id TEXT NOT NULL REFERENCES stay_pass_credit_transactions(id),\n pass_id TEXT NOT NULL REFERENCES stay_passes(id), lot_id TEXT NOT NULL REFERENCES stay_pass_credit_lots(id),\n booking_id INTEGER NOT NULL REFERENCES appointments(id), dog_id INTEGER NOT NULL REFERENCES dogs(id),\n reserved_delta INTEGER NOT NULL, consumed_delta INTEGER NOT NULL, recorded_at TEXT NOT NULL,\n reversal_of TEXT UNIQUE REFERENCES stay_pass_booking_credit_events(id),\n UNIQUE(ledger_id,dog_id), CHECK(reserved_delta!=0 OR consumed_delta!=0)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_booking_settlements",
+    "sql": "CREATE TABLE stay_pass_booking_settlements(\n id TEXT PRIMARY KEY REFERENCES stay_pass_operations(id),\n pass_id TEXT NOT NULL REFERENCES stay_passes(id),booking_id INTEGER NOT NULL REFERENCES appointments(id),\n quote_hash TEXT NOT NULL CHECK(length(quote_hash)=64),\n covered_units INTEGER NOT NULL CHECK(typeof(covered_units)='integer' AND covered_units>0),\n cash_units INTEGER NOT NULL CHECK(typeof(cash_units)='integer' AND cash_units>=0),\n cash_cents INTEGER NOT NULL CHECK(typeof(cash_cents)='integer' AND cash_cents>=0),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),created_at TEXT NOT NULL,\n CHECK(json_extract(snapshot,'$.settlement.covered_units')=covered_units),\n CHECK(json_extract(snapshot,'$.settlement.cash_units')=cash_units),\n CHECK(json_extract(snapshot,'$.settlement.cash_cents')=cash_cents)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_booking_links",
+    "sql": "CREATE TABLE stay_pass_booking_links(\n booking_id INTEGER PRIMARY KEY REFERENCES appointments(id),pass_id TEXT NOT NULL REFERENCES stay_passes(id),\n hold_operation_id TEXT NOT NULL UNIQUE REFERENCES stay_pass_booking_settlements(id),\n original_total_cents INTEGER NOT NULL CHECK(typeof(original_total_cents)='integer' AND original_total_cents>=0),\n cash_cents INTEGER NOT NULL CHECK(typeof(cash_cents)='integer' AND cash_cents>=0),\n converted_revision TEXT NOT NULL UNIQUE,created_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_checkin_commits",
+    "sql": "CREATE TABLE stay_pass_checkin_commits(\n booking_id INTEGER PRIMARY KEY REFERENCES stay_pass_booking_links(booking_id),\n stay_id INTEGER NOT NULL UNIQUE REFERENCES stays(id),operation_id TEXT NOT NULL UNIQUE REFERENCES stay_pass_operations(id),\n request_hash TEXT NOT NULL,created_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_refunds",
+    "sql": "CREATE TABLE stay_pass_refunds(\n id TEXT PRIMARY KEY,pass_id TEXT NOT NULL REFERENCES stay_passes(id),\n lot_id TEXT NOT NULL REFERENCES stay_pass_credit_lots(id),\n original_payment_link_id TEXT NOT NULL REFERENCES stay_pass_payment_links(id),\n request_operation_id TEXT NOT NULL UNIQUE REFERENCES stay_pass_operations(id),\n kind TEXT NOT NULL CHECK(kind IN('change_of_mind','death','serious_illness','force_majeure','shop_unavailable','shop_closure','legal')),\n units INTEGER NOT NULL CHECK(typeof(units)='integer' AND units>0),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>=0),\n requested_at TEXT NOT NULL,recorded_at TEXT NOT NULL,due_exclusive TEXT NOT NULL,\n reason TEXT NOT NULL CHECK(length(trim(reason))>0),evidence TEXT NOT NULL CHECK(length(trim(evidence))>0),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),\n status TEXT NOT NULL CHECK(status IN('requested','approved','rejected','paid')),\n approved_at TEXT,approved_by INTEGER REFERENCES app_users(id),\n closed_at TEXT,closed_by INTEGER REFERENCES app_users(id),close_reason TEXT,\n payment_operation_id TEXT UNIQUE REFERENCES stay_pass_operations(id),\n payment_link_id TEXT UNIQUE REFERENCES stay_pass_payment_links(id),paid_at TEXT,payment_method TEXT,payment_evidence TEXT\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_renewals",
+    "sql": "CREATE TABLE stay_pass_renewals(\n id TEXT PRIMARY KEY,old_pass_id TEXT NOT NULL UNIQUE REFERENCES stay_passes(id),\n new_pass_id TEXT NOT NULL UNIQUE REFERENCES stay_passes(id),\n source_operation_id TEXT NOT NULL UNIQUE REFERENCES stay_pass_operations(id),\n target_operation_id TEXT NOT NULL UNIQUE REFERENCES stay_pass_operations(id),\n carried_units INTEGER NOT NULL CHECK(typeof(carried_units)='integer' AND carried_units BETWEEN 0 AND 12),\n origin_value_cents INTEGER NOT NULL CHECK(typeof(origin_value_cents)='integer' AND origin_value_cents>=0),\n old_excess_units INTEGER NOT NULL CHECK(typeof(old_excess_units)='integer' AND old_excess_units>=0),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),recorded_at TEXT NOT NULL,\n actor_id INTEGER NOT NULL REFERENCES app_users(id),reason TEXT NOT NULL CHECK(length(trim(reason))>0),\n CHECK(old_pass_id!=new_pass_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_generated_images",
+    "sql": "CREATE TABLE stay_pass_generated_images(\n id TEXT PRIMARY KEY,pass_id TEXT NOT NULL REFERENCES stay_passes(id),\n actor_id INTEGER NOT NULL REFERENCES app_users(id),request_key TEXT NOT NULL,request_hash TEXT NOT NULL,\n kind TEXT NOT NULL CHECK(kind IN('card','usage','renewal','guide')),\n language TEXT NOT NULL CHECK(language IN('th','en','bi')),template_version TEXT NOT NULL,\n policy_version TEXT NOT NULL,price_version TEXT NOT NULL,source_revision INTEGER NOT NULL,\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),snapshot_hash TEXT NOT NULL,\n created_at TEXT NOT NULL,page_count INTEGER NOT NULL CHECK(typeof(page_count)='integer' AND page_count BETWEEN 1 AND 128),\n UNIQUE(actor_id,request_key)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_generated_image_pages",
+    "sql": "CREATE TABLE stay_pass_generated_image_pages(\n image_id TEXT NOT NULL REFERENCES stay_pass_generated_images(id),page_index INTEGER NOT NULL CHECK(typeof(page_index)='integer' AND page_index>=0),\n html_key TEXT NOT NULL UNIQUE,html_hash TEXT NOT NULL,\n file_key TEXT NOT NULL UNIQUE,file_hash TEXT NOT NULL,\n format TEXT NOT NULL CHECK(format IN('png','jpg')),width INTEGER NOT NULL CHECK(width=1080),\n height INTEGER NOT NULL CHECK(height BETWEEN 1350 AND 12000),byte_length INTEGER NOT NULL CHECK(byte_length>0),\n PRIMARY KEY(image_id,page_index)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_checkout_commits",
+    "sql": "CREATE TABLE stay_pass_checkout_commits(\n stay_id INTEGER PRIMARY KEY REFERENCES stay_pass_checkin_commits(stay_id),\n operation_id TEXT NOT NULL UNIQUE REFERENCES stay_pass_operations(id),\n quote_hash TEXT NOT NULL,snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),\n original_total_cents INTEGER NOT NULL CHECK(typeof(original_total_cents)='integer' AND original_total_cents>=0),\n total_cents INTEGER NOT NULL CHECK(typeof(total_cents)='integer' AND total_cents>=0),\n quantity100 INTEGER NOT NULL CHECK(typeof(quantity100)='integer' AND quantity100>=100 AND quantity100%100=0),\n checkout_day TEXT NOT NULL,actual_checkout_at TEXT NOT NULL,created_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_booking_cancellations",
+    "sql": "CREATE TABLE stay_pass_booking_cancellations(\n id TEXT PRIMARY KEY REFERENCES stay_pass_operations(id),pass_id TEXT NOT NULL REFERENCES stay_passes(id),booking_id INTEGER NOT NULL REFERENCES appointments(id),\n sequence INTEGER NOT NULL CHECK(sequence>0),cause TEXT NOT NULL CHECK(cause IN('customer','shop','no_show')),\n notified_at TEXT NOT NULL,notice_days INTEGER NOT NULL,standard_percent INTEGER NOT NULL CHECK(standard_percent IN(0,50,100)),\n applied_percent INTEGER NOT NULL CHECK(applied_percent IN(0,25,50,75,100) AND applied_percent<=standard_percent),\n override_reason TEXT NOT NULL,held_units INTEGER NOT NULL CHECK(held_units>=0),deduct_units INTEGER NOT NULL CHECK(deduct_units>=0 AND deduct_units<=held_units),\n release_units INTEGER NOT NULL CHECK(release_units=held_units-deduct_units),remaining_dogs INTEGER NOT NULL CHECK(remaining_dogs>=0),\n next_revision TEXT NOT NULL UNIQUE,remaining_snapshot TEXT CHECK(remaining_snapshot IS NULL OR json_valid(remaining_snapshot)),\n cash_before_cents INTEGER NOT NULL CHECK(typeof(cash_before_cents)='integer' AND cash_before_cents>=0),cash_fee_cents INTEGER NOT NULL CHECK(typeof(cash_fee_cents)='integer' AND cash_fee_cents>=0 AND cash_fee_cents<=cash_before_cents),cash_after_cents INTEGER NOT NULL CHECK(typeof(cash_after_cents)='integer' AND cash_after_cents>=0),paid_cents INTEGER NOT NULL CHECK(typeof(paid_cents)='integer' AND paid_cents>=0),cash_due_cents INTEGER NOT NULL CHECK(typeof(cash_due_cents)='integer' AND cash_due_cents=MAX(0,cash_after_cents-paid_cents)),cash_refund_review_cents INTEGER NOT NULL CHECK(typeof(cash_refund_review_cents)='integer' AND cash_refund_review_cents=MAX(0,paid_cents-cash_after_cents)),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),created_at TEXT NOT NULL,UNIQUE(booking_id,sequence)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_cancellation_lines",
+    "sql": "CREATE TABLE stay_pass_cancellation_lines(\n operation_id TEXT NOT NULL REFERENCES stay_pass_booking_cancellations(id),ledger_id TEXT NOT NULL REFERENCES stay_pass_credit_transactions(id),\n lot_id TEXT NOT NULL REFERENCES stay_pass_credit_lots(id),dog_id INTEGER NOT NULL REFERENCES dogs(id),\n held_units INTEGER NOT NULL CHECK(typeof(held_units)='integer' AND held_units>0),deduct_units INTEGER NOT NULL CHECK(typeof(deduct_units)='integer' AND deduct_units>=0 AND deduct_units<=held_units),\n PRIMARY KEY(operation_id,lot_id,dog_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_stay_extensions",
+    "sql": "CREATE TABLE stay_pass_stay_extensions(\n id TEXT PRIMARY KEY REFERENCES stay_pass_operations(id),stay_id INTEGER NOT NULL REFERENCES stay_pass_checkin_commits(stay_id),\n sequence INTEGER NOT NULL CHECK(sequence>0),quote_hash TEXT NOT NULL,snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),after_snapshot TEXT NOT NULL CHECK(json_valid(after_snapshot)),\n before_total_cents INTEGER NOT NULL CHECK(typeof(before_total_cents)='integer' AND before_total_cents>=0),total_cents INTEGER NOT NULL CHECK(typeof(total_cents)='integer' AND total_cents>=before_total_cents),\n quantity100 INTEGER NOT NULL CHECK(typeof(quantity100)='integer' AND quantity100>=100 AND quantity100%100=0),checkout_day TEXT NOT NULL,checkout_at TEXT NOT NULL,created_at TEXT NOT NULL,\n UNIQUE(stay_id,sequence)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_booking_cash_records",
+    "sql": "CREATE TABLE stay_pass_booking_cash_records(\n id TEXT PRIMARY KEY REFERENCES stay_pass_operations(id),booking_id INTEGER NOT NULL REFERENCES appointments(id),\n cancellation_id TEXT NOT NULL REFERENCES stay_pass_booking_cancellations(id),transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id),\n direction TEXT NOT NULL CHECK(direction IN('receive','refund')),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>0),\n charge_cents INTEGER NOT NULL CHECK(typeof(charge_cents)='integer' AND charge_cents>=0),\n before_net_cents INTEGER NOT NULL CHECK(typeof(before_net_cents)='integer' AND before_net_cents>=0),\n after_net_cents INTEGER NOT NULL CHECK(typeof(after_net_cents)='integer' AND after_net_cents>=0),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),created_at TEXT NOT NULL,\n CHECK(after_net_cents=before_net_cents+CASE direction WHEN 'receive' THEN amount_cents ELSE -amount_cents END),\n CHECK((direction='receive' AND after_net_cents<=charge_cents) OR (direction='refund' AND after_net_cents>=charge_cents))\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_booking_cash_refund_sources",
+    "sql": "CREATE TABLE stay_pass_booking_cash_refund_sources(\n record_id TEXT NOT NULL REFERENCES stay_pass_booking_cash_records(id),transaction_id INTEGER NOT NULL REFERENCES transactions(id),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>0),PRIMARY KEY(record_id,transaction_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_precheckin_cash",
+    "sql": "CREATE TABLE stay_pass_precheckin_cash(\n booking_id INTEGER PRIMARY KEY REFERENCES appointments(id),stay_id INTEGER NOT NULL UNIQUE REFERENCES stays(id),\n operation_id TEXT NOT NULL UNIQUE REFERENCES stay_pass_operations(id),refunded_cents INTEGER NOT NULL CHECK(typeof(refunded_cents)='integer' AND refunded_cents>0),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),created_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_stay_cash_records",
+    "sql": "CREATE TABLE stay_pass_stay_cash_records(\n id TEXT PRIMARY KEY REFERENCES stay_pass_operations(id),stay_id INTEGER NOT NULL REFERENCES stays(id),\n transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id),direction TEXT NOT NULL CHECK(direction IN('receive','refund')),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>0),\n charge_cents INTEGER NOT NULL CHECK(typeof(charge_cents)='integer' AND charge_cents>=0),\n before_net_cents INTEGER NOT NULL CHECK(typeof(before_net_cents)='integer' AND before_net_cents>=0),\n after_net_cents INTEGER NOT NULL CHECK(typeof(after_net_cents)='integer' AND after_net_cents>=0),\n reversal_of TEXT UNIQUE REFERENCES stay_pass_stay_cash_records(id),snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),created_at TEXT NOT NULL,\n CHECK(after_net_cents=before_net_cents+CASE direction WHEN 'receive' THEN amount_cents ELSE -amount_cents END),\n CHECK(reversal_of IS NOT NULL OR (direction='receive' AND after_net_cents<=charge_cents) OR (direction='refund' AND after_net_cents>=charge_cents))\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_stay_cash_sources",
+    "sql": "CREATE TABLE stay_pass_stay_cash_sources(\n record_id TEXT NOT NULL REFERENCES stay_pass_stay_cash_records(id),transaction_id INTEGER NOT NULL REFERENCES transactions(id),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>0),PRIMARY KEY(record_id,transaction_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_lifecycle_events",
+    "sql": "CREATE TABLE stay_pass_lifecycle_events(\n id TEXT PRIMARY KEY REFERENCES stay_pass_operations(id),pass_id TEXT NOT NULL REFERENCES stay_passes(id),\n kind TEXT NOT NULL CHECK(kind IN('expiration','extension')),old_expiry TEXT NOT NULL,new_expiry TEXT NOT NULL,\n units INTEGER NOT NULL CHECK(typeof(units)='integer' AND units>=0),snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),created_at TEXT NOT NULL,\n CHECK((kind='expiration' AND new_expiry=old_expiry AND old_expiry<=created_at) OR (kind='extension' AND new_expiry>old_expiry AND new_expiry>created_at))\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_image_template_versions",
+    "sql": "CREATE TABLE stay_pass_image_template_versions(\n version INTEGER PRIMARY KEY CHECK(version>0),name TEXT NOT NULL,config TEXT NOT NULL CHECK(json_valid(config)),\n created_at TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id),reason TEXT NOT NULL CHECK(length(trim(reason))>0),\n request_key TEXT NOT NULL UNIQUE,request_hash TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_transfers",
+    "sql": "CREATE TABLE stay_pass_transfers(\n id TEXT PRIMARY KEY REFERENCES stay_pass_operations(id),pass_id TEXT NOT NULL REFERENCES stay_passes(id),\n old_customer_id INTEGER NOT NULL REFERENCES customers(id),new_customer_id INTEGER NOT NULL REFERENCES customers(id),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),evidence TEXT NOT NULL CHECK(length(trim(evidence))>0),created_at TEXT NOT NULL,\n CHECK(old_customer_id!=new_customer_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_sale_windows",
+    "sql": "CREATE TABLE stay_pass_sale_windows(\n plan_id TEXT NOT NULL REFERENCES stay_pass_plans(id),version INTEGER NOT NULL CHECK(version>0),\n enabled INTEGER NOT NULL CHECK(enabled IN(0,1)),starts_at TEXT,ends_at TEXT,created_at TEXT NOT NULL,\n actor_id INTEGER NOT NULL REFERENCES app_users(id),reason TEXT NOT NULL CHECK(length(trim(reason))>0),request_key TEXT NOT NULL UNIQUE,request_hash TEXT NOT NULL,\n PRIMARY KEY(plan_id,version),CHECK(starts_at IS NULL OR ends_at IS NULL OR starts_at<ends_at)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_pet_changes",
+    "sql": "CREATE TABLE stay_pass_pet_changes(\n id TEXT PRIMARY KEY REFERENCES stay_pass_operations(id),pass_id TEXT NOT NULL REFERENCES stay_passes(id),\n customer_id INTEGER NOT NULL REFERENCES customers(id),snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),\n evidence TEXT NOT NULL CHECK(length(trim(evidence))>0),created_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_sale_drafts",
+    "sql": "CREATE TABLE stay_pass_sale_drafts(\n id TEXT PRIMARY KEY,plan_id TEXT NOT NULL REFERENCES stay_pass_plans(id),customer_id INTEGER NOT NULL REFERENCES customers(id),\n selection TEXT NOT NULL CHECK(json_valid(selection)),quoted_snapshot TEXT NOT NULL CHECK(json_valid(quoted_snapshot)),\n status TEXT NOT NULL DEFAULT 'pending_payment' CHECK(status IN('pending_payment','cancelled','paid')),\n revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),created_at TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id),\n request_key TEXT NOT NULL,request_hash TEXT NOT NULL,reason TEXT NOT NULL CHECK(length(trim(reason))>0),\n paid_pass_id TEXT UNIQUE REFERENCES stay_passes(id),payment_hash TEXT,payment_result TEXT CHECK(payment_result IS NULL OR json_valid(payment_result)),\n CHECK((status='paid' AND paid_pass_id IS NOT NULL AND payment_hash IS NOT NULL AND payment_result IS NOT NULL) OR (status!='paid' AND paid_pass_id IS NULL AND payment_hash IS NULL AND payment_result IS NULL)),\n UNIQUE(actor_id,request_key)\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_sale_draft_events",
+    "sql": "CREATE TABLE stay_pass_sale_draft_events(\n id TEXT PRIMARY KEY,draft_id TEXT NOT NULL REFERENCES stay_pass_sale_drafts(id),actor_id INTEGER NOT NULL REFERENCES app_users(id),\n kind TEXT NOT NULL CHECK(kind IN('created','cancelled','paid')),created_at TEXT NOT NULL,reason TEXT NOT NULL CHECK(length(trim(reason))>0),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot))\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_policy_approvals",
+    "sql": "CREATE TABLE stay_pass_policy_approvals(\n id TEXT PRIMARY KEY,policy_id TEXT NOT NULL UNIQUE REFERENCES stay_pass_policy_versions(id),\n content_hash TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id),created_at TEXT NOT NULL,\n reason TEXT NOT NULL CHECK(length(trim(reason))>0),request_key TEXT NOT NULL UNIQUE,request_hash TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_schema_versions",
+    "sql": "CREATE TABLE rewards_schema_versions(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_memberships",
+    "sql": "CREATE TABLE rewards_memberships(\n id INTEGER PRIMARY KEY AUTOINCREMENT,customer_id INTEGER NOT NULL UNIQUE REFERENCES customers(id),\n member_number TEXT UNIQUE,joined_at TEXT NOT NULL,tier TEXT NOT NULL DEFAULT 'member' CHECK(tier IN('member','vip')),\n vip_starts_at TEXT,vip_expires_at TEXT,first_pass_upgrade_source TEXT UNIQUE,\n assessment_floor TEXT,assessment_sequence INTEGER NOT NULL DEFAULT 0,revision INTEGER NOT NULL DEFAULT 0 CHECK(typeof(revision)='integer' AND revision>=0),\n CHECK((vip_starts_at IS NULL AND vip_expires_at IS NULL) OR vip_starts_at<vip_expires_at)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_operations",
+    "sql": "CREATE TABLE rewards_operations(\n id TEXT PRIMARY KEY,member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),\n request_key TEXT NOT NULL UNIQUE,request_hash TEXT NOT NULL,kind TEXT NOT NULL,\n expected_revision INTEGER NOT NULL CHECK(typeof(expected_revision)='integer' AND expected_revision>=0),\n actor_id INTEGER NOT NULL REFERENCES app_users(id),recorded_at TEXT NOT NULL,reason TEXT NOT NULL CHECK(length(trim(reason))>0),\n UNIQUE(member_id,expected_revision)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_stamp_batches",
+    "sql": "CREATE TABLE rewards_stamp_batches(\n id TEXT PRIMARY KEY,member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),\n issued_operation_id TEXT NOT NULL UNIQUE REFERENCES rewards_operations(id),source_reference TEXT NOT NULL UNIQUE,\n earned_at TEXT NOT NULL,expires_at TEXT NOT NULL,CHECK(earned_at<expires_at)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_stamp_transactions",
+    "sql": "CREATE TABLE rewards_stamp_transactions(\n id TEXT PRIMARY KEY,operation_id TEXT NOT NULL REFERENCES rewards_operations(id),\n batch_id TEXT NOT NULL REFERENCES rewards_stamp_batches(id),\n kind TEXT NOT NULL CHECK(kind IN('earn','redeem','restore','expire','adjustment','reversal')),\n delta_units INTEGER NOT NULL CHECK(typeof(delta_units)='integer' AND delta_units!=0 AND abs(delta_units)<=9007199254740991),\n reference TEXT NOT NULL,UNIQUE(operation_id,batch_id),\n CHECK((kind IN('earn','restore') AND delta_units>0) OR (kind IN('redeem','expire') AND delta_units<0) OR kind IN('adjustment','reversal'))\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_spending_transactions",
+    "sql": "CREATE TABLE rewards_spending_transactions(\n sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),\n source_transaction_id INTEGER NOT NULL REFERENCES transactions(id),source_line TEXT NOT NULL,source_hash TEXT NOT NULL,\n kind TEXT NOT NULL CHECK(kind IN('boarding','daycare','stay_pass','reversal')),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents!=0),\n occurred_at TEXT NOT NULL,recorded_at TEXT NOT NULL,UNIQUE(source_transaction_id,source_line),\n CHECK((kind='reversal' AND amount_cents<0) OR (kind!='reversal' AND amount_cents>0))\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_membership_history",
+    "sql": "CREATE TABLE rewards_membership_history(\n id TEXT PRIMARY KEY,member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),kind TEXT NOT NULL,\n source_reference TEXT NOT NULL UNIQUE,before_data TEXT NOT NULL CHECK(json_valid(before_data)),\n after_data TEXT NOT NULL CHECK(json_valid(after_data)),recorded_at TEXT NOT NULL,actor_id INTEGER REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_audit_logs",
+    "sql": "CREATE TABLE rewards_audit_logs(\n id TEXT PRIMARY KEY,operation_id TEXT UNIQUE REFERENCES rewards_operations(id),member_id INTEGER REFERENCES rewards_memberships(id),\n action TEXT NOT NULL,reason TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id),recorded_at TEXT NOT NULL,\n before_data TEXT NOT NULL CHECK(json_valid(before_data)),after_data TEXT NOT NULL CHECK(json_valid(after_data))\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_timeline_permissions",
+    "sql": "CREATE TABLE rewards_timeline_permissions(\n member_id INTEGER PRIMARY KEY REFERENCES rewards_memberships(id),badge_enabled INTEGER NOT NULL DEFAULT 1 CHECK(badge_enabled IN(0,1)),\n theme_enabled INTEGER NOT NULL DEFAULT 1 CHECK(theme_enabled IN(0,1)),summary_enabled INTEGER NOT NULL DEFAULT 0 CHECK(summary_enabled IN(0,1)),\n stamp_balance_enabled INTEGER NOT NULL DEFAULT 0 CHECK(stamp_balance_enabled IN(0,1)),\n stamp_expiry_enabled INTEGER NOT NULL DEFAULT 0 CHECK(stamp_expiry_enabled IN(0,1)),vip_expiry_enabled INTEGER NOT NULL DEFAULT 0 CHECK(vip_expiry_enabled IN(0,1)),\n progress_enabled INTEGER NOT NULL DEFAULT 0 CHECK(progress_enabled IN(0,1)),welcome_enabled INTEGER NOT NULL DEFAULT 1 CHECK(welcome_enabled IN(0,1)),\n revision INTEGER NOT NULL DEFAULT 0 CHECK(typeof(revision)='integer' AND revision>=0),updated_at TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_exceptions",
+    "sql": "CREATE TABLE rewards_exceptions(\n id TEXT PRIMARY KEY,member_id INTEGER REFERENCES rewards_memberships(id),source_reference TEXT NOT NULL UNIQUE,\n code TEXT NOT NULL,details TEXT NOT NULL CHECK(json_valid(details)),status TEXT NOT NULL CHECK(status IN('open','reviewed')),\n recorded_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_settings_versions",
+    "sql": "CREATE TABLE rewards_settings_versions(\n id TEXT PRIMARY KEY,version INTEGER NOT NULL UNIQUE,effective_at TEXT NOT NULL UNIQUE,\n config TEXT NOT NULL CHECK(json_valid(config)),reason TEXT NOT NULL,recorded_at TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_notifications",
+    "sql": "CREATE TABLE rewards_notifications(\n id TEXT PRIMARY KEY,member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),event_key TEXT NOT NULL UNIQUE,\n kind TEXT NOT NULL,payload TEXT NOT NULL CHECK(json_valid(payload)),recorded_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_membership_periods",
+    "sql": "CREATE TABLE rewards_membership_periods(\n id TEXT PRIMARY KEY,member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),\n starts_at TEXT NOT NULL,expires_at TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN('first_pass','qualification','renewal','migration')),\n source_operation_id TEXT NOT NULL UNIQUE REFERENCES rewards_operations(id),\n qualification_floor TEXT NOT NULL,start_sequence INTEGER NOT NULL DEFAULT 0 CHECK(start_sequence>=0),threshold_cents INTEGER NOT NULL CHECK(typeof(threshold_cents)='integer' AND threshold_cents>0),\n CHECK(starts_at<expires_at),UNIQUE(member_id,starts_at,expires_at)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_service_agreements",
+    "sql": "CREATE TABLE rewards_service_agreements(\n id TEXT PRIMARY KEY,member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),\n booking_id INTEGER REFERENCES appointments(id),direct_stay_id INTEGER REFERENCES stays(id),\n source_revision TEXT NOT NULL,snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),\n snapshot_hash TEXT NOT NULL,recorded_at TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id),\n CHECK((booking_id IS NOT NULL AND direct_stay_id IS NULL) OR (booking_id IS NULL AND direct_stay_id IS NOT NULL)),\n UNIQUE(booking_id,source_revision),UNIQUE(direct_stay_id,source_revision)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_receipt_imports",
+    "sql": "CREATE TABLE rewards_receipt_imports(\n transaction_id INTEGER PRIMARY KEY REFERENCES transactions(id),agreement_id TEXT NOT NULL REFERENCES rewards_service_agreements(id),\n operation_id TEXT NOT NULL UNIQUE REFERENCES rewards_operations(id),source_hash TEXT NOT NULL,\n allocated_cents INTEGER NOT NULL CHECK(typeof(allocated_cents)='integer' AND allocated_cents>=0),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot))\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_receipt_allocations",
+    "sql": "CREATE TABLE rewards_receipt_allocations(\n id TEXT PRIMARY KEY,transaction_id INTEGER NOT NULL REFERENCES rewards_receipt_imports(transaction_id),\n line_key TEXT NOT NULL,amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>0),\n qualifying INTEGER NOT NULL CHECK(qualifying IN(0,1)),UNIQUE(transaction_id,line_key)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_stay_earning_commits",
+    "sql": "CREATE TABLE rewards_stay_earning_commits(\n stay_id INTEGER PRIMARY KEY REFERENCES stays(id),agreement_id TEXT NOT NULL REFERENCES rewards_service_agreements(id),\n operation_id TEXT NOT NULL UNIQUE REFERENCES rewards_operations(id),\n awarded_units INTEGER NOT NULL CHECK(typeof(awarded_units)='integer' AND awarded_units>=0),\n source_hash TEXT NOT NULL,earned_at TEXT NOT NULL,snapshot TEXT NOT NULL CHECK(json_valid(snapshot))\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_reconciliation_jobs",
+    "sql": "CREATE TABLE rewards_reconciliation_jobs(\n target_key TEXT PRIMARY KEY,booking_id INTEGER REFERENCES appointments(id),stay_id INTEGER REFERENCES stays(id),\n revision INTEGER NOT NULL DEFAULT 1 CHECK(typeof(revision)='integer' AND revision>0),\n status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','review')),updated_at TEXT NOT NULL,\n CHECK((booking_id IS NOT NULL AND stay_id IS NULL) OR (booking_id IS NULL AND stay_id IS NOT NULL))\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_profile_access",
+    "sql": "CREATE TABLE family_profile_access(\n id TEXT PRIMARY KEY,customer_id INTEGER NOT NULL UNIQUE REFERENCES customers(id),link_token TEXT NOT NULL UNIQUE CHECK(length(link_token)=43),\n enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),access_version INTEGER NOT NULL DEFAULT 1 CHECK(access_version>0),\n pin_salt TEXT NOT NULL,pin_digest TEXT NOT NULL,phone_fingerprint TEXT NOT NULL,\n settings TEXT NOT NULL CHECK(json_valid(settings)),config_revision INTEGER NOT NULL DEFAULT 1 CHECK(config_revision>0),\n created_at TEXT NOT NULL,updated_at TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id),write_token TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_profile_sessions",
+    "sql": "CREATE TABLE family_profile_sessions(\n token_hash TEXT PRIMARY KEY,access_id TEXT NOT NULL REFERENCES family_profile_access(id),access_version INTEGER NOT NULL,\n created_at TEXT NOT NULL,expires_at TEXT NOT NULL,revoked_at TEXT,remembered INTEGER NOT NULL CHECK(remembered IN(0,1)),CHECK(created_at<expires_at)\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_profile_auth_attempts",
+    "sql": "CREATE TABLE family_profile_auth_attempts(\n bucket_key TEXT NOT NULL,window INTEGER NOT NULL,attempts INTEGER NOT NULL CHECK(typeof(attempts)='integer' AND attempts>0),PRIMARY KEY(bucket_key,window)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_migration_runs",
+    "sql": "CREATE TABLE rewards_migration_runs(\n plan_hash TEXT PRIMARY KEY,report_hash TEXT NOT NULL,source_hash TEXT NOT NULL,\n launch_at TEXT NOT NULL,approved_at TEXT NOT NULL,recorded_at TEXT NOT NULL,\n actor_id INTEGER NOT NULL REFERENCES app_users(id),approval TEXT NOT NULL CHECK(json_valid(approval))\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_migration_claims",
+    "sql": "CREATE TABLE rewards_migration_claims(\n customer_id INTEGER PRIMARY KEY REFERENCES customers(id),plan_hash TEXT NOT NULL REFERENCES rewards_migration_runs(plan_hash),\n recorded_at TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_migration_customer_commits",
+    "sql": "CREATE TABLE rewards_migration_customer_commits(\n customer_id INTEGER PRIMARY KEY REFERENCES rewards_migration_claims(customer_id),member_id INTEGER NOT NULL UNIQUE REFERENCES rewards_memberships(id),\n plan_hash TEXT NOT NULL REFERENCES rewards_migration_runs(plan_hash),recorded_at TEXT NOT NULL,\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),actor_id INTEGER NOT NULL REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_period_opening_spending",
+    "sql": "CREATE TABLE rewards_period_opening_spending(\n period_id TEXT PRIMARY KEY REFERENCES rewards_membership_periods(id),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>=0),\n sources TEXT NOT NULL CHECK(json_valid(sources)),plan_hash TEXT NOT NULL REFERENCES rewards_migration_runs(plan_hash)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_redemptions",
+    "sql": "CREATE TABLE rewards_redemptions(\n id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE REFERENCES rewards_operations(id),member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),\n booking_id INTEGER NOT NULL UNIQUE REFERENCES appointments(id),snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),recorded_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_redemption_allocations",
+    "sql": "CREATE TABLE rewards_redemption_allocations(\n redemption_id TEXT NOT NULL REFERENCES rewards_redemptions(id),dog_id INTEGER NOT NULL REFERENCES dogs(id),\n batch_id TEXT NOT NULL REFERENCES rewards_stamp_batches(id),stamp_units INTEGER NOT NULL CHECK(typeof(stamp_units)='integer' AND stamp_units>0),\n PRIMARY KEY(redemption_id,dog_id,batch_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_redemption_cancellations",
+    "sql": "CREATE TABLE rewards_redemption_cancellations(\n id TEXT PRIMARY KEY REFERENCES rewards_operations(id),redemption_id TEXT NOT NULL REFERENCES rewards_redemptions(id),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),recorded_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_redemption_cancelled_pets",
+    "sql": "CREATE TABLE rewards_redemption_cancelled_pets(\n redemption_id TEXT NOT NULL REFERENCES rewards_redemptions(id),dog_id INTEGER NOT NULL REFERENCES dogs(id),\n cancellation_id TEXT NOT NULL REFERENCES rewards_redemption_cancellations(id),PRIMARY KEY(redemption_id,dog_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_redemption_returns",
+    "sql": "CREATE TABLE rewards_redemption_returns(\n cancellation_id TEXT NOT NULL REFERENCES rewards_redemption_cancellations(id),original_batch_id TEXT NOT NULL REFERENCES rewards_stamp_batches(id),\n returned_batch_id TEXT NOT NULL REFERENCES rewards_stamp_batches(id),stamp_units INTEGER NOT NULL CHECK(typeof(stamp_units)='integer' AND stamp_units>0),\n PRIMARY KEY(cancellation_id,original_batch_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_booking_cash_records",
+    "sql": "CREATE TABLE rewards_booking_cash_records(\n id TEXT PRIMARY KEY REFERENCES rewards_operations(id),booking_id INTEGER NOT NULL REFERENCES appointments(id),\n cancellation_id TEXT NOT NULL REFERENCES rewards_redemption_cancellations(id),transaction_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id),\n direction TEXT NOT NULL CHECK(direction IN('receive','refund')),amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>0),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),recorded_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_cash_refund_sources",
+    "sql": "CREATE TABLE rewards_cash_refund_sources(\n record_id TEXT NOT NULL REFERENCES rewards_booking_cash_records(id),transaction_id INTEGER NOT NULL REFERENCES transactions(id),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>0),PRIMARY KEY(record_id,transaction_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_booking_cash_handoffs",
+    "sql": "CREATE TABLE rewards_booking_cash_handoffs(\n booking_id INTEGER PRIMARY KEY REFERENCES appointments(id),stay_id INTEGER NOT NULL UNIQUE REFERENCES stays(id),\n refunded_cents INTEGER NOT NULL CHECK(typeof(refunded_cents)='integer' AND refunded_cents>0),\n snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),recorded_at TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_release_checks",
+    "sql": "CREATE TABLE rewards_release_checks(\n run_hash TEXT NOT NULL,phase TEXT NOT NULL,ok INTEGER NOT NULL CHECK(ok=1),recorded_at TEXT NOT NULL,\n PRIMARY KEY(run_hash,phase)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_refund_effects",
+    "sql": "CREATE TABLE rewards_refund_effects(\n refund_transaction_id INTEGER PRIMARY KEY REFERENCES transactions(id),operation_id TEXT NOT NULL UNIQUE REFERENCES rewards_operations(id),\n member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),recorded_at TEXT NOT NULL,\n preserved_stamp_units INTEGER NOT NULL DEFAULT 0 CHECK(preserved_stamp_units>=0),vip_decision TEXT NOT NULL CHECK(vip_decision IN('not_affected','keep'))\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_refund_allocations",
+    "sql": "CREATE TABLE rewards_refund_allocations(\n refund_transaction_id INTEGER NOT NULL REFERENCES rewards_refund_effects(refund_transaction_id),original_spending_id TEXT NOT NULL REFERENCES rewards_spending_transactions(id),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents>0),PRIMARY KEY(refund_transaction_id,original_spending_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_birthday_gifts",
+    "sql": "CREATE TABLE rewards_birthday_gifts(\n id TEXT PRIMARY KEY,member_id INTEGER NOT NULL REFERENCES rewards_memberships(id),dog_id INTEGER NOT NULL REFERENCES dogs(id),birthday_year INTEGER NOT NULL,\n birthday_on TEXT NOT NULL,claim_exclusive TEXT NOT NULL,eligible_at TEXT NOT NULL,eligibility_snapshot TEXT NOT NULL CHECK(json_valid(eligibility_snapshot)),\n status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','prepared','delivered','expired')),revision INTEGER NOT NULL DEFAULT 0,\n description TEXT NOT NULL DEFAULT '',budget_min_cents INTEGER NOT NULL,budget_max_cents INTEGER NOT NULL,actual_cost_cents INTEGER NOT NULL DEFAULT 0 CHECK(actual_cost_cents>=0),\n expense_transaction_id INTEGER UNIQUE REFERENCES transactions(id),prepared_at TEXT,delivered_at TEXT,admin_notes TEXT NOT NULL DEFAULT '',\n created_at TEXT NOT NULL,updated_at TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id),UNIQUE(dog_id,birthday_year)\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_birthday_events",
+    "sql": "CREATE TABLE rewards_birthday_events(\n id TEXT PRIMARY KEY,gift_id TEXT NOT NULL REFERENCES rewards_birthday_gifts(id),request_key TEXT NOT NULL UNIQUE,request_hash TEXT NOT NULL,\n before_data TEXT NOT NULL CHECK(json_valid(before_data)),after_data TEXT NOT NULL CHECK(json_valid(after_data)),actor_id INTEGER NOT NULL REFERENCES app_users(id),recorded_at TEXT NOT NULL,reason TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_pass_stamp_policies",
+    "sql": "CREATE TABLE rewards_pass_stamp_policies(\n id TEXT PRIMARY KEY,effective_at TEXT NOT NULL UNIQUE,reason TEXT NOT NULL,actor_id INTEGER NOT NULL REFERENCES app_users(id),recorded_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "rewards_pass_earning_sources",
+    "sql": "CREATE TABLE rewards_pass_earning_sources(\n stay_id INTEGER PRIMARY KEY REFERENCES stays(id),agreement_id TEXT NOT NULL UNIQUE REFERENCES rewards_service_agreements(id),\n policy_id TEXT NOT NULL REFERENCES rewards_pass_stamp_policies(id),checkout_operation_id TEXT NOT NULL UNIQUE,source_hash TEXT NOT NULL,recorded_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "dog_breeds",
+    "sql": "CREATE TABLE dog_breeds (\n id TEXT PRIMARY KEY,name_th TEXT NOT NULL,name_en TEXT NOT NULL,\n size TEXT NOT NULL CHECK(size IN ('small','medium','large')),\n aliases TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(aliases)),\n active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)),\n revision INTEGER NOT NULL DEFAULT 1,updated_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "dog_breed_audit",
+    "sql": "CREATE TABLE dog_breed_audit (\n id TEXT PRIMARY KEY,breed_id TEXT NOT NULL,actor_id INTEGER REFERENCES app_users(id),\n before_data TEXT,after_data TEXT NOT NULL,reason TEXT NOT NULL,recorded_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "dog_breed_backfill",
+    "sql": "CREATE TABLE dog_breed_backfill (\n dog_id INTEGER PRIMARY KEY REFERENCES dogs(id),original_profile TEXT NOT NULL,\n breed_id TEXT NOT NULL REFERENCES dog_breeds(id),recorded_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "customer_booking_requests",
+    "sql": "CREATE TABLE customer_booking_requests (\n id INTEGER PRIMARY KEY,reference TEXT NOT NULL UNIQUE,customer_id INTEGER NOT NULL REFERENCES customers(id),\n access_id TEXT NOT NULL REFERENCES family_profile_access(id),request_key TEXT NOT NULL,\n request_hash TEXT NOT NULL,form TEXT NOT NULL CHECK(json_valid(form)),quote TEXT NOT NULL CHECK(json_valid(quote)),\n status TEXT NOT NULL DEFAULT 'awaiting_confirmation' CHECK(status IN('awaiting_confirmation','confirmed','declined')),\n booking_id INTEGER UNIQUE REFERENCES appointments(id),created_at TEXT NOT NULL,\n reviewed_at TEXT,reviewed_by INTEGER REFERENCES app_users(id),review_note TEXT,\n UNIQUE(customer_id,request_key)\n)"
+  },
+  {
+    "type": "table",
+    "name": "public_booking_drafts",
+    "sql": "CREATE TABLE public_booking_drafts (\n id TEXT PRIMARY KEY,secret_hash TEXT NOT NULL,created_at TEXT NOT NULL,expires_at TEXT NOT NULL,\n pets TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(pets)),revision INTEGER NOT NULL DEFAULT 0\n)"
+  },
+  {
+    "type": "table",
+    "name": "public_booking_limits",
+    "sql": "CREATE TABLE public_booking_limits (\n bucket TEXT NOT NULL,window INTEGER NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(bucket,window)\n)"
+  },
+  {
+    "type": "table",
+    "name": "public_booking_draft_photos",
+    "sql": "CREATE TABLE public_booking_draft_photos (\n draft_id TEXT NOT NULL REFERENCES public_booking_drafts(id),pet_key TEXT NOT NULL,\n object_key TEXT NOT NULL,sha256 TEXT NOT NULL,PRIMARY KEY(draft_id,pet_key)\n)"
+  },
+  {
+    "type": "table",
+    "name": "public_booking_intakes",
+    "sql": "CREATE TABLE public_booking_intakes (\n id INTEGER PRIMARY KEY,reference TEXT NOT NULL UNIQUE,draft_id TEXT NOT NULL UNIQUE REFERENCES public_booking_drafts(id),\n kind TEXT NOT NULL CHECK(kind IN('registration','access')),\n payload TEXT NOT NULL CHECK(json_valid(payload)),quote TEXT NOT NULL CHECK(json_valid(quote)),\n phone_key TEXT NOT NULL,request_hash TEXT NOT NULL,\n status TEXT NOT NULL DEFAULT 'awaiting_confirmation' CHECK(status IN('awaiting_confirmation','confirmed','declined','access_ready')),\n customer_id INTEGER REFERENCES customers(id),converted_request_id INTEGER UNIQUE REFERENCES customer_booking_requests(id),\n created_at TEXT NOT NULL,reviewed_at TEXT,reviewed_by INTEGER REFERENCES app_users(id),review_note TEXT\n)"
+  },
+  {
+    "type": "table",
+    "name": "public_booking_phone_claims",
+    "sql": "CREATE TABLE public_booking_phone_claims (\n phone_key TEXT PRIMARY KEY,intake_id INTEGER NOT NULL UNIQUE REFERENCES public_booking_intakes(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "booking_customer_sessions",
+    "sql": "CREATE TABLE booking_customer_sessions (\n token_hash TEXT PRIMARY KEY,customer_id INTEGER NOT NULL REFERENCES customers(id),\n access_id TEXT NOT NULL REFERENCES family_profile_access(id),access_version INTEGER NOT NULL,\n phone_hash TEXT NOT NULL,created_at TEXT NOT NULL,expires_at TEXT NOT NULL,revoked_at TEXT\n)"
+  },
+  {
+    "type": "table",
+    "name": "booking_customer_attempts",
+    "sql": "CREATE TABLE booking_customer_attempts (\n bucket TEXT NOT NULL,window INTEGER NOT NULL,attempts INTEGER NOT NULL,PRIMARY KEY(bucket,window)\n)"
+  },
+  {
+    "type": "table",
+    "name": "customer_portal_credentials",
+    "sql": "CREATE TABLE customer_portal_credentials(\n customer_id INTEGER PRIMARY KEY REFERENCES customers(id),\n phone TEXT NOT NULL UNIQUE, salt TEXT NOT NULL, verifier TEXT NOT NULL,\n updated_at TEXT NOT NULL, write_key TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "customer_portal_links",
+    "sql": "CREATE TABLE customer_portal_links(\n token_hash TEXT PRIMARY KEY,customer_id INTEGER NOT NULL REFERENCES customers(id),\n access_id TEXT NOT NULL REFERENCES family_profile_access(id),access_version INTEGER NOT NULL,\n phone TEXT NOT NULL,purpose TEXT NOT NULL CHECK(purpose IN('activate','reset')),\n created_at TEXT NOT NULL,expires_at TEXT NOT NULL,consumed_at TEXT,consume_key TEXT,\n actor_id INTEGER NOT NULL REFERENCES app_users(id),CHECK(created_at<expires_at)\n)"
+  },
+  {
+    "type": "table",
+    "name": "public_booking_retries",
+    "sql": "CREATE TABLE public_booking_retries(\n source_intake_id INTEGER PRIMARY KEY REFERENCES public_booking_intakes(id),\n draft_id TEXT NOT NULL UNIQUE REFERENCES public_booking_drafts(id) ON DELETE CASCADE,\n prefill TEXT NOT NULL CHECK(json_valid(prefill))\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_pet_care",
+    "sql": "CREATE TABLE family_pet_care(\n dog_id INTEGER PRIMARY KEY REFERENCES dogs(id),customer_id INTEGER NOT NULL REFERENCES customers(id),\n fields TEXT NOT NULL CHECK(json_valid(fields)),revision INTEGER NOT NULL DEFAULT 1,\n reviewed_revision INTEGER NOT NULL DEFAULT 0,reviewed_by INTEGER REFERENCES app_users(id),\n updated_at TEXT NOT NULL,reviewed_at TEXT\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_preparations",
+    "sql": "CREATE TABLE family_preparations(\n customer_id INTEGER NOT NULL REFERENCES customers(id),trip_kind TEXT NOT NULL CHECK(trip_kind IN('booking','stay')),trip_id INTEGER NOT NULL,\n fields TEXT NOT NULL CHECK(json_valid(fields)),revision INTEGER NOT NULL DEFAULT 1,updated_at TEXT NOT NULL,\n PRIMARY KEY(customer_id,trip_kind,trip_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_special_requests",
+    "sql": "CREATE TABLE family_special_requests(\n id TEXT PRIMARY KEY,customer_id INTEGER NOT NULL REFERENCES customers(id),trip_kind TEXT NOT NULL CHECK(trip_kind IN('booking','stay')),trip_id INTEGER NOT NULL,\n request_key TEXT NOT NULL,category TEXT NOT NULL,body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'submitted' CHECK(status IN('submitted','accepted','declined','completed')),\n reply TEXT NOT NULL DEFAULT '',revision INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,reviewed_by INTEGER REFERENCES app_users(id),\n UNIQUE(customer_id,request_key)\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_photo_favorites",
+    "sql": "CREATE TABLE family_photo_favorites(\n customer_id INTEGER NOT NULL REFERENCES customers(id),photo_id INTEGER NOT NULL REFERENCES care_photos(id) ON DELETE CASCADE,created_at TEXT NOT NULL,\n PRIMARY KEY(customer_id,photo_id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_notice_state",
+    "sql": "CREATE TABLE family_notice_state(customer_id INTEGER PRIMARY KEY REFERENCES customers(id),seen_at TEXT NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "family_experience_audit",
+    "sql": "CREATE TABLE family_experience_audit(\n id TEXT PRIMARY KEY,customer_id INTEGER NOT NULL REFERENCES customers(id),resource TEXT NOT NULL,action TEXT NOT NULL,\n actor_kind TEXT NOT NULL CHECK(actor_kind IN('family','staff')),actor_id INTEGER,recorded_at TEXT NOT NULL,payload TEXT NOT NULL CHECK(json_valid(payload))\n)"
+  },
+  {
+    "type": "table",
+    "name": "care_video_hearts",
+    "sql": "CREATE TABLE care_video_hearts (\n video_id INTEGER PRIMARY KEY REFERENCES care_videos(id) ON DELETE CASCADE,\n created_at TEXT NOT NULL\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_pickups",
+    "sql": "CREATE TABLE family_pickups (\n stay_id INTEGER PRIMARY KEY REFERENCES stays(id),\n customer_id INTEGER NOT NULL REFERENCES customers(id),\n eta_minutes INTEGER NOT NULL CHECK(eta_minutes IN(15,30,60)),\n status TEXT NOT NULL CHECK(status IN('submitted','ready','cancelled')),\n request_key TEXT NOT NULL,\n revision INTEGER NOT NULL DEFAULT 1,\n created_at TEXT NOT NULL,updated_at TEXT NOT NULL,\n reviewed_by INTEGER REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_home_feedback",
+    "sql": "CREATE TABLE family_home_feedback (\n stay_id INTEGER PRIMARY KEY REFERENCES stays(id),\n customer_id INTEGER NOT NULL REFERENCES customers(id),\n feeling TEXT NOT NULL CHECK(feeling IN('happy','needs_help')),\n body TEXT NOT NULL DEFAULT '',contact_requested INTEGER NOT NULL CHECK(contact_requested IN(0,1)),\n status TEXT NOT NULL DEFAULT 'submitted' CHECK(status IN('submitted','acknowledged')),\n reply TEXT NOT NULL DEFAULT '',revision INTEGER NOT NULL DEFAULT 1,\n created_at TEXT NOT NULL,updated_at TEXT NOT NULL,reviewed_by INTEGER REFERENCES app_users(id)\n)"
+  },
+  {
+    "type": "table",
+    "name": "family_guest_invites",
+    "sql": "CREATE TABLE family_guest_invites (\n id TEXT PRIMARY KEY,customer_id INTEGER NOT NULL REFERENCES customers(id),\n stay_id INTEGER NOT NULL REFERENCES stays(id),\n access_id TEXT NOT NULL REFERENCES family_profile_access(id),access_version INTEGER NOT NULL,\n token_hash TEXT NOT NULL UNIQUE,label TEXT NOT NULL,\n created_at TEXT NOT NULL,expires_at TEXT NOT NULL,revoked_at TEXT\n)"
+  },
+  {
+    "type": "table",
+    "name": "stay_pass_stay_adjustments",
+    "sql": "CREATE TABLE stay_pass_stay_adjustments(\n id TEXT PRIMARY KEY REFERENCES stay_pass_operations(id),stay_id INTEGER NOT NULL REFERENCES stay_pass_checkin_commits(stay_id),\n sequence INTEGER NOT NULL CHECK(sequence>0),quote_hash TEXT NOT NULL,snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),after_snapshot TEXT NOT NULL CHECK(json_valid(after_snapshot)),\n before_total_cents INTEGER NOT NULL CHECK(typeof(before_total_cents)='integer' AND before_total_cents>=0),total_cents INTEGER NOT NULL CHECK(typeof(total_cents)='integer' AND total_cents>=0 AND total_cents<=before_total_cents),\n quantity100 INTEGER NOT NULL CHECK(typeof(quantity100)='integer' AND quantity100>=100 AND quantity100%100=0),checkout_day TEXT NOT NULL,checkout_at TEXT NOT NULL,\n restored_units INTEGER NOT NULL CHECK(typeof(restored_units)='integer' AND restored_units>=0),created_at TEXT NOT NULL,UNIQUE(stay_id,sequence)\n)"
+  }
+]

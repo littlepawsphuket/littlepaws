@@ -11,6 +11,8 @@ const columns = `t.id,t.occurred_on,t.kind,t.category,t.description,ROUND(t.amou
   t.cloud_ledger_revision AS revision,c.name AS customer,${managed} AS managed,
   CASE WHEN t.payment_type='deposit' THEN t.deposit_appointment_id ELSE NULL END AS deposit_booking_id`;
 
+async function rewardManaged(db,rows){if(!await db.prepare("SELECT name FROM sqlite_master WHERE name='rewards_refund_effects'").bind().first())return;for(const row of rows){const linked=await db.prepare(`SELECT 1 WHERE EXISTS(SELECT 1 FROM rewards_refund_effects WHERE refund_transaction_id=?) OR EXISTS(SELECT 1 FROM rewards_refund_allocations a JOIN rewards_spending_transactions s ON s.id=a.original_spending_id WHERE s.source_transaction_id=?) OR EXISTS(SELECT 1 FROM rewards_birthday_gifts WHERE expense_transaction_id=?)`).bind(row.id,row.id,row.id).first();if(linked)row.managed=1;}}
+
 export async function ledgerList(db,query,now = new Date()) {
   const today = new Date(now.valueOf()+7*3600000);
   const start = query.get("start") || today.toISOString().slice(0,7)+"-01";
@@ -24,10 +26,10 @@ export async function ledgerList(db,query,now = new Date()) {
   const limit = query.get("export") === "1" ? 200 : 25;
   const date = before[1] || null;
   const {results} = await db.prepare(`SELECT ${columns} FROM transactions t LEFT JOIN customers c ON c.id=t.customer_id
-    WHERE t.occurred_on BETWEEN ? AND ? AND (?='all' OR t.kind=?)
+    WHERE COALESCE(t.payment_method,'')!='advance' AND t.occurred_on BETWEEN ? AND ? AND (?='all' OR t.kind=?)
       AND (? IS NULL OR (t.occurred_on,t.id)<(?,?))
     ORDER BY t.occurred_on DESC,t.id DESC LIMIT ?`).bind(start,end,kind,kind,date,date,id,limit+1).all();
-  const transactions = results.slice(0,limit);
+  const transactions = results.slice(0,limit);await rewardManaged(db,transactions);
   const last = transactions.at(-1);
   return {transactions,nextBefore:results.length>limit ? last.occurred_on+":"+last.id : null};
 }
@@ -42,7 +44,7 @@ export async function ledgerChoices(db,id) {
         SELECT id FROM stays WHERE cancelled_at IS NULL AND status!='cancelled' ORDER BY id DESC LIMIT 200)
       ORDER BY s.id DESC`).bind(id),
   ]);
-  const row = transaction.results[0] || null;
+  const row = transaction.results[0] || null;if(row)await rewardManaged(db,[row]);
   return id !== null && !row ? null : {transaction:row,customers:customers.results,stays:stays.results};
 }
 
@@ -90,8 +92,8 @@ function ledgerFields(form) {
 }
 
 async function findLedgerEntry(db,id) {
-  return db.prepare(`SELECT t.id,t.receipt,t.customer_id,t.cloud_ledger_revision AS revision,${managed} AS managed
-    FROM transactions t WHERE t.id=?`).bind(id).first();
+  const row=await db.prepare(`SELECT t.id,t.receipt,t.customer_id,t.cloud_ledger_revision AS revision,${managed} AS managed
+    FROM transactions t WHERE t.id=?`).bind(id).first();if(row)await rewardManaged(db,[row]);return row;
 }
 
 export async function saveLedgerEntry(env,id,form,file,actor) {

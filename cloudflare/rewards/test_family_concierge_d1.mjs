@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {profileResourceKey} from './profile_auth.mjs';
+import {pickup,homeFeedback,familyInvites,reviewConcierge} from './family_concierge.mjs';
+const {Miniflare,convertV4MiniflareOptions}=await import(process.env.REWARDS_MINIFLARE_MODULE||'miniflare');
+const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:'concierge-synthetic',modules:true,script:'export default {fetch(){return new Response("synthetic");}}',compatibilityDate:'2026-11-17',d1Databases:['DB']}]}));
+try{
+ const db=await mf.getD1Database('DB');
+ const base=`CREATE TABLE app_users(id INTEGER PRIMARY KEY,active INTEGER,is_admin INTEGER);
+ CREATE TABLE staff_access_identities(email TEXT,user_id INTEGER);
+ CREATE TABLE customers(id INTEGER PRIMARY KEY,archived INTEGER);
+ CREATE TABLE stays(id INTEGER PRIMARY KEY,customer_id INTEGER,status TEXT,cancelled_at TEXT,actual_checkout_at TEXT,stay_number TEXT,intake TEXT,checkout TEXT);
+ CREATE TABLE appointments(id INTEGER PRIMARY KEY,customer_id INTEGER,stay_id INTEGER);
+ CREATE TABLE family_profile_access(id TEXT PRIMARY KEY,customer_id INTEGER,access_version INTEGER,enabled INTEGER,settings TEXT);
+ CREATE TABLE family_profile_sessions(token_hash TEXT PRIMARY KEY,access_id TEXT,access_version INTEGER,revoked_at TEXT,expires_at TEXT);
+ CREATE TABLE rewards_schema_versions(version INTEGER PRIMARY KEY,recorded_at TEXT);`;
+ for(const statement of base.split(';').filter(s=>s.trim()))await db.prepare(statement).run();
+ const migration=(await readFile(new URL('./migrations/019_family_concierge.sql',import.meta.url),'utf8')).replace(/^--.*$/gm,'');
+ for(let i=0;i<2;i++)for(const statement of migration.split(';').filter(s=>s.trim()))await db.prepare(statement).run();
+ const settings={current:true,history:true,memories:true},s={access_id:'access',access_version:1,session_hash:'session',customer_id:1,settings},env={DB:db,FAMILY_PROFILE_SECRET:'synthetic-concierge-secret-at-least-thirty-two'},actor={id:1,email:'admin@example.test'};
+ for(const query of ["INSERT INTO app_users VALUES(1,1,1)","INSERT INTO staff_access_identities VALUES('admin@example.test',1)","INSERT INTO customers VALUES(1,0)","INSERT INTO stays VALUES(1,1,'checked_in',NULL,NULL,'TEST','{}',date('now','+7 hours'))",`INSERT INTO family_profile_access VALUES('access',1,1,1,'${JSON.stringify(settings)}')`,"INSERT INTO family_profile_sessions VALUES('session','access',1,NULL,'2099-01-01')"])await db.prepare(query).run();
+ const key='stay-1-'+await profileResourceKey(env,s,'experience-stay',1);
+ const input={action:'submit',eta_minutes:30,revision:0,key:'a'.repeat(32)};
+ const replies=await Promise.all([pickup(env,s,key,input),pickup(env,s,key,input)]);
+ assert.equal((await db.prepare('SELECT COUNT(*) n FROM family_pickups').first()).n,1);
+ const edits=await Promise.allSettled([pickup(env,s,key,{...input,key:'b'.repeat(32),revision:1}),pickup(env,s,key,{...input,key:'c'.repeat(32),revision:1})]);assert.equal(edits.filter(x=>x.status==='fulfilled').length,1);
+ await reviewConcierge(env,actor,{action:'pickup_ready',stay_id:1,revision:2});assert.equal((await pickup(env,s,key)).pickup.status,'ready');
+ const invites=await Promise.allSettled(Array.from({length:8},(_,i)=>familyInvites(env,s,key,{action:'create',label:'Guest '+i,days:7})));assert.equal(invites.filter(r=>r.status==='fulfilled').length,5);assert.equal((await db.prepare('SELECT COUNT(*) n FROM family_guest_invites').first()).n,5);
+ await db.prepare("UPDATE stays SET status='completed',actual_checkout_at='2026-01-01' WHERE id=1").run();
+ const feedback=await Promise.allSettled([homeFeedback(env,s,key,{revision:0,feeling:'happy',body:'A',contact_requested:false}),homeFeedback(env,s,key,{revision:0,feeling:'needs_help',body:'B',contact_requested:true})]);assert.equal(feedback.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
+ console.log('Native D1 concierge passed: migration replay, concurrent pickup replay/CAS, staff ready, 5-invite cap under concurrency, feedback CAS, foreign keys. Synthetic only.');
+}finally{await mf.dispose();}

@@ -14,17 +14,17 @@ export async function dashboardFinance(db,from,to) {
   const end = date.toISOString().slice(0,10);
   const [cash,refunded] = await db.batch([
     db.prepare(`SELECT substr(occurred_on,1,7) AS month,kind,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents
-      FROM transactions WHERE occurred_on>=? AND occurred_on<? GROUP BY month,kind`).bind(start,end),
+      FROM transactions WHERE COALESCE(payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<? GROUP BY month,kind`).bind(start,end),
     db.prepare(`WITH refunded AS (
       SELECT stay_id,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents
-      FROM transactions WHERE kind='refund' AND stay_id IS NOT NULL AND amount>0 GROUP BY stay_id
+      FROM transactions WHERE COALESCE(payment_method,'')!='advance' AND kind='refund' AND stay_id IS NOT NULL AND amount>0 GROUP BY stay_id
     ), receipts AS (
       SELECT t.occurred_on,r.cents AS refunded_cents,CAST(ROUND(t.amount*100) AS INTEGER) AS paid_cents,
         SUM(CAST(ROUND(t.amount*100) AS INTEGER)) OVER (
           PARTITION BY t.stay_id ORDER BY t.occurred_on,t.id ROWS UNBOUNDED PRECEDING
         ) AS cumulative_cents
       FROM refunded r JOIN transactions t ON t.stay_id=r.stay_id
-      WHERE t.kind='income' AND t.auto_stay=0 AND t.occurred_on<?
+      WHERE COALESCE(t.payment_method,'')!='advance' AND t.kind='income' AND t.auto_stay=0 AND t.occurred_on<?
     )
     SELECT substr(occurred_on,1,7) AS month,
       SUM(MIN(paid_cents,MAX(0,refunded_cents-(cumulative_cents-paid_cents)))) AS cents

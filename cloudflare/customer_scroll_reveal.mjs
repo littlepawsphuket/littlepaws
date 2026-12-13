@@ -1,0 +1,20 @@
+// Native, client-only progressive enhancement. Existing content remains available without JavaScript or motion support.
+export function installCustomerReveal(){
+ const body=document.body;if(!body||body.dataset.scrollRevealReady)return;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');if(reduced.matches||!('IntersectionObserver'in window)||!Element.prototype.animate)return;
+ body.dataset.scrollRevealReady='1';
+ const selector=body.matches('[data-public-club]')?'.home-content-card,.home-review-card,.section-heading,.story-copy,.story-image,.hosts-intro,.portrait-grid>figure,.philosophy-grid>article,.service-grid>article,.membership-card,.points>div,.pass>div,.pass-visual,.family>div,.profile-preview,.journal-grid>a,.prepare>div,.faq>div,.closing .section,.visit>div':body.matches('[data-journal]')?'.journal-cover,.journal-stories,.journal-postcard,.journal-day-note,.journal-event,.journal-keepsake,.journal-favorites':body.matches('.family-private')?'.family-hero,.family-experience,.family-section,.family-live-timelines,.family-contact,[data-family-concierge]':null;
+ if(!selector)return;
+ const seen=new WeakSet(),pending=new Set(),running=new Map();let frame=0,stopped=false;
+ function finish(el){pending.delete(el);const a=running.get(el);if(a){a.cancel();running.delete(el);}el.style.removeProperty('opacity');el.dataset.lpReveal='shown';}
+ function show(el,immediate=false){if(!pending.has(el))return;pending.delete(el);observer.unobserve(el);el.style.removeProperty('opacity');el.dataset.lpReveal='shown';if(immediate||reduced.matches||stopped)return;
+  const index=[...el.parentElement.children].filter(e=>e.matches(selector)).indexOf(el),delay=Math.min(160,Math.max(0,index%4)*55);try{const a=el.animate([{opacity:0,translate:'0 32px',scale:'.985'},{opacity:1,translate:'0 0',scale:'1'}],{duration:740,delay,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'});running.set(el,a);a.finished.catch(()=>{}).finally(()=>{if(running.get(el)===a)running.delete(el);});}catch{finish(el);}}
+ const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)show(entry.target);},{threshold:0,rootMargin:'0px 0px -6% 0px'});
+ function scan(){frame=0;if(stopped)return;for(const el of document.querySelectorAll(selector)){if(seen.has(el)||el.closest('dialog,[hidden]')||el.parentElement.closest('details:not([open])')||!el.getClientRects().length)continue;seen.add(el);if(el.parentElement.closest('[data-lp-reveal]'))continue;const r=el.getBoundingClientRect();if(r.bottom<=0||r.top<innerHeight*.94){el.dataset.lpReveal='shown';continue;}el.dataset.lpReveal='waiting';el.style.opacity='0';pending.add(el);observer.observe(el);}}
+ const queue=()=>{if(!frame&&!stopped)frame=requestAnimationFrame(scan);};scan();const mutations=new MutationObserver(queue);mutations.observe(body,{childList:true,subtree:true});
+ document.addEventListener('focusin',e=>{for(const el of pending)if(el.contains(e.target))show(el,true);});document.addEventListener('toggle',queue,true);
+ document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(!a)return;try{const url=new URL(a.href,location.href);if(url.origin!==location.origin||url.pathname!==location.pathname||!url.hash)return;const target=document.getElementById(decodeURIComponent(url.hash.slice(1)));if(target)for(const el of pending)if(el.contains(target)||target.contains(el))show(el,true);}catch{}});
+ function release(){stopped=true;cancelAnimationFrame(frame);mutations.disconnect();observer.disconnect();for(const el of [...pending])finish(el);for(const el of [...running.keys()])finish(el);}
+ reduced.addEventListener('change',()=>{if(reduced.matches)release();});addEventListener('pageshow',e=>{if(e.persisted)release();});addEventListener('pagehide',release,{once:true});
+}
+export const customerRevealCss=`[data-lp-reveal]{animation:none!important}@media print{[data-lp-reveal]{opacity:1!important;translate:none!important;scale:1!important;animation:none!important}}@media(prefers-reduced-motion:reduce){[data-lp-reveal]{opacity:1!important;translate:none!important;scale:1!important;animation:none!important}}`;

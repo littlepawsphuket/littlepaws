@@ -13,7 +13,7 @@ import {storedArchive} from '../portable_archive.mjs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';import {execFileSync} from 'node:child_process';
 const sql=await readFile(new URL('./migrations/001_foundation.sql',import.meta.url),'utf8');
-const sqlite=new DatabaseSync(':memory:');sqlite.exec(`PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS boarding_charges(appointment_id INTEGER UNIQUE,stay_id INTEGER UNIQUE,details);
+const sqlite=new DatabaseSync(':memory:');sqlite.exec(`PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS boarding_charges(appointment_id INTEGER UNIQUE,stay_id INTEGER UNIQUE,details,extra_charges TEXT DEFAULT '[]');
  CREATE TABLE system_settings(key PRIMARY KEY,value);CREATE TABLE shop_holidays(id INTEGER PRIMARY KEY,starts_on,ends_on);
  CREATE TABLE app_users(id INTEGER PRIMARY KEY,active,is_admin); INSERT INTO app_users VALUES(1,1,1),(2,1,0),(3,0,1);
  CREATE TABLE staff_access_identities(user_id,email); INSERT INTO staff_access_identities VALUES(1,'admin@example.test'),(2,'staff@example.test'),(3,'off@example.test');
@@ -32,7 +32,7 @@ const actor={id:1,email:'admin@example.test'},staff={id:2,email:'staff@example.t
 const now=new Date('2026-11-26T05:00:00Z');let count=0;const key=()=> (++count).toString(16).padStart(32,'0');
 for(const [value,want] of [['0',0],['0.25',1],['0.5',2],['11.75',47],['15',60]]){assert.equal(units(value),want);assert.equal(units(days(want)),want);}
 for(const bad of ['0.1','-1','Infinity','NaN','1.125','1e2',null])assert.throws(()=>units(bad));assert.equal(cents('5100'),510000);assert.throws(()=>cents('1.001'));
-const preview=pricePreview(initialPlan());assert.deepEqual(Object.values(preview.prices).map(p=>p.sale_cents),[510000,637500,765000]);
+const preview=pricePreview(initialPlan());assert.deepEqual(Object.values(preview.prices).map(p=>p.sale_cents),[510000,637500,765000,1020000]);
 const manual={...initialPlan(),pricing_mode:'manual',manual_prices_cents:{small:500000,medium:600000,large:700000}};assert.equal(pricePreview(manual).prices.small.saved_cents,100000);
 assert.throws(()=>pricePreview({...initialPlan(),credit_units:-1}));assert.throws(()=>pricePreview({...initialPlan(),discount_bps:10000}));
 assert.throws(()=>pricePreview({...initialPlan(),daily_reference_cents:{small:40001,medium:50000,large:60000}}),/rounding/);
@@ -134,8 +134,8 @@ const sale=await quoteSale(db,saleInput,actor,now);assert.equal(sale.snapshot.pa
 assert.equal((await quoteSale(db,saleInput,actor,now)).quote_hash,sale.quote_hash);
 assert.equal((await quoteSale(db,saleInput,actor,new Date('2026-12-02T05:00:00Z'))).snapshot.paid_cents,500000);
 assert.equal((await quoteSale(db,saleInput,actor,new Date('2026-12-11T05:00:00Z'))).snapshot.paid_cents,510000);
-assert.equal((await quoteSale(db,saleInput,actor,new Date('2028-02-29T05:00:00Z'))).snapshot.expires_at,null);
-assert.ok((await quoteSale(db,saleInput,actor,new Date('2028-02-29T05:00:00Z'))).blockers.includes('leap_day_approval_required'));
+assert.equal((await quoteSale(db,saleInput,actor,new Date('2028-02-29T05:00:00Z'))).snapshot.last_valid_day,'2029-02-28');
+assert.ok(!(await quoteSale(db,saleInput,actor,new Date('2028-02-29T05:00:00Z'))).blockers.includes('leap_day_approval_required'));
 for(const bad of [{...saleInput,dogIds:[1,1]},{...saleInput,dogIds:[2]},{...saleInput,dogIds:[1,3]},{...saleInput,dogIds:[]},{...saleInput,customerId:2}])await assert.rejects(()=>quoteSale(db,bad,actor,now));
 await assert.rejects(()=>quoteSale(db,saleInput,staff,now),/forbidden/);await assert.rejects(()=>quoteSale(db,saleInput,off,now),/forbidden/);
 assert.equal((await salesCustomers(db,actor)).length,2);assert.equal((await salesCustomers(db,staff)).length,0);assert.equal((await salesPets(db,1,actor)).length,2);
@@ -196,7 +196,7 @@ console.log('Paid Stay Pass backup restore passed: sales, acceptance evidence, l
 
 // Booking preview preserves manual quantities and existing financial data.
 assert.equal(bookingCreditUnits('overnight',3,2),24);assert.equal(bookingCreditUnits('daycare',1,2),4);assert.throws(()=>bookingCreditUnits('monthly',1,1));assert.throws(()=>bookingCreditUnits('overnight',1.4,1));
-sqlite.exec("CREATE TABLE IF NOT EXISTS system_settings(key PRIMARY KEY,value);INSERT INTO system_settings VALUES('capacity','6');CREATE TABLE IF NOT EXISTS shop_holidays(id INTEGER PRIMARY KEY,starts_on,ends_on);CREATE TABLE IF NOT EXISTS boarding_charges(appointment_id INTEGER UNIQUE,stay_id INTEGER UNIQUE,details);");
+sqlite.exec("CREATE TABLE IF NOT EXISTS system_settings(key PRIMARY KEY,value);INSERT INTO system_settings VALUES('capacity','6');CREATE TABLE IF NOT EXISTS shop_holidays(id INTEGER PRIMARY KEY,starts_on,ends_on);CREATE TABLE IF NOT EXISTS boarding_charges(appointment_id INTEGER UNIQUE,stay_id INTEGER UNIQUE,details,extra_charges TEXT DEFAULT '[]');");
 sqlite.prepare("INSERT INTO appointments(id,customer_id,stay_id,checkin,checkout,charged_nights,service_type,cloud_revision) VALUES(2,1,NULL,'2026-12-01','2026-12-05',3,'overnight','synthetic-revision')").run();
 sqlite.prepare('INSERT INTO appointment_dogs(appointment_id,dog_id) VALUES(2,1)').run();
 sqlite.prepare("INSERT INTO stays(id,customer_id,status,cancelled_at,checkin,checkout) VALUES(2,1,'cancelled','2026-01-01','2026-12-01','2026-12-05')").run();

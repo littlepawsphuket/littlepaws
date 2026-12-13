@@ -1,5 +1,5 @@
 export function lifecycleUi({root,node,api,en,passId,writes=false,onChanged}){
- const t=(th,eng)=>en?eng:th,panel=node('details'),body=node('div');panel.append(node('summary',t('อายุแพ็กเกจและประวัติขยายอายุ','Validity and extension history')),body);root.append(panel);let loaded=false;
+ const t=(th,eng)=>en?eng:th,panel=node('section'),body=node('div');panel.append(node('h3',t('อายุแพ็กเกจและประวัติขยายอายุ','Validity and extension history')),body);root.append(panel);let loaded=false;
  const messages={refund_pending:t('มีคำขอคืนเงินค้างอยู่','A refund request is pending.'),open_booking_review_required:t('มีการจองหรือการเข้าพักค้างอยู่ ต้องตรวจรายการก่อน','Open bookings or stays need review first.'),pass_status_review_required:t('สถานะแพ็กเกจต้องได้รับการตรวจสอบ','Review the package status.'),expired_credit_restoration_review_required:t('โควตาถูกบันทึกหมดอายุแล้ว ต้องตรวจการคืนสิทธิ์แยกก่อน','Expired credits require a separate restoration review.'),lot_expiry_review_required:t('โควตามีวันหมดอายุต่างกัน ต้องตรวจเป็นรายชุด','Credit lots have different expiry dates; review individually.'),invalid_expiry:t('เลือกวันหมดอายุใหม่ที่ช้ากว่าเดิมและยังไม่ผ่านไปแล้ว','Choose a later expiry date in the future.'),lifecycle_confirmation_required:t('ข้อมูลเปลี่ยนแล้ว กรุณาโหลดใหม่','Details changed. Reload before confirming.')};
  const format=value=>new Intl.DateTimeFormat(en?'en-GB':'th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium'}).format(new Date(Date.parse(value)-1));
  async function load(){body.replaceChildren(node('p',t('กำลังตรวจข้อมูล…','Reviewing…')));try{const q=await api('/lifecycle?pass='+encodeURIComponent(passId));loaded=true;body.replaceChildren(node('p',t('ใช้ได้ถึง ','Valid through ')+format(q.expires_at)));
@@ -15,5 +15,5 @@ export function lifecycleUi({root,node,api,en,passId,writes=false,onChanged}){
   form.onsubmit=event=>{event.preventDefault();submit('extension');};
   if(!q.expiration_blockers.length){if(!form.isConnected){form.append(reasonLabel,status);body.append(form);}const expire=Object.assign(node('button',t('บันทึกหมดอายุ','Record expiration')),{type:'button'});expire.onclick=()=>submit('expiration');form.append(expire);}
  }catch(error){body.replaceChildren(node('p',messages[error.code]||error.message));loaded=false;}}
- panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)load();});
+ whenStaffVisible(panel,()=>{if(!loaded)load();});
 }

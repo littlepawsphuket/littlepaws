@@ -6,9 +6,26 @@ keep_names = false
 keep_vars = true
 # Production route is live behind Cloudflare Access; keep Access protection enabled.
 workers_dev = true
+routes = [
+  { pattern = "team.littlepawsphuket.com", zone_id = "6b0cf889b119da7a76bf664112e5ba54", custom_domain = true },
+  { pattern = "staff.littlepawsphuket.com", zone_id = "6b0cf889b119da7a76bf664112e5ba54", custom_domain = true },
+]
 preview_urls = false
 
 [vars]
+# Google sign-in is scoped to the team hostname; the original Access entry remains protected.
+STAFF_GOOGLE_LOGIN = "1"
+STAFF_GOOGLE_CLIENT_ID = "702002907073-bshn2fccqqvd3nmedtfu1sfrj6uvj2vd.apps.googleusercontent.com"
+STAFF_LOGIN_ORIGIN = "https://team.littlepawsphuket.com"
+CUSTOMER_PASSWORD_LOGIN = "1"
+REWARDS_ENVIRONMENT = "production"
+REWARDS_ENABLED = "1"
+REWARDS_RELEASE = "v1.1-selected"
+REWARDS_WRITES = "1"
+REWARDS_SERVICE_WRITES = "1"
+REWARDS_AUTO_PROCESS = "1"
+REWARDS_AUTOMATION_ACTOR_ID = "1"
+REWARDS_PORTAL_PREVIEW = "1"
 STAY_PASS_ENVIRONMENT = "production"
 STAY_PASS_ENABLED = "1"
 STAY_PASS_RELEASE = "v1.9"
@@ -29,7 +46,7 @@ STAY_PASS_PET_WRITES = "1"
 STAY_PASS_AUTO_EXPIRY = "1"
 STAY_PASS_EXPIRY_ACTOR_ID = "1"
 ACCESS_TEAM_DOMAIN = "https://small-butterfly-9075.cloudflareaccess.com"
-TIMELINE_ORIGIN = "https://little-paws-timeline.jaturong.workers.dev"
+TIMELINE_ORIGIN = "https://littlepawsphuket.com"
 # Set ACCESS_AUDIENCE in the Cloudflare dashboard after creating its Access app.
 # Do not put a blank value here: keep_vars preserves the configured audience.
 

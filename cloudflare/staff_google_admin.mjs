@@ -1,0 +1,21 @@
+import {hashPassword} from './staff_users.mjs';
+const guard=`EXISTS(SELECT 1 FROM app_users u JOIN staff_access_identities a ON a.user_id=u.id WHERE u.id=? AND u.is_admin=1 AND u.active=1 AND u.session_version=? AND a.email=?)`,args=u=>[u.id,u.session_version,u.email];
+export async function googleUserAdmin(db,actor,input=null){
+ if(!await db.prepare('SELECT 1 WHERE '+guard).bind(...args(actor)).first())return {status:'forbidden'};
+ if(!input)return {status:'ready',users:(await db.prepare(`SELECT u.id,u.display_name,u.is_admin,u.active,a.email,g.email google_email,COALESCE(g.enabled,0) google_enabled,COALESCE(g.care_only,1) care_only,i.subject IS NOT NULL google_linked FROM app_users u LEFT JOIN staff_access_identities a ON a.user_id=u.id LEFT JOIN staff_google_allowlist g ON g.user_id=u.id LEFT JOIN staff_google_identities i ON i.user_id=u.id ORDER BY u.active DESC,u.display_name`).all()).results};
+ const at=new Date().toISOString();
+ if(input.action==='create'){
+  if(typeof input.name!=='string'||!input.name.trim()||input.name.length>80||typeof input.email!=='string'||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)||input.email.length>254||!/^[a-f0-9]{32}$/.test(input.key||''))return {status:'invalid'};
+  const email=input.email.trim().toLowerCase(),username='google_'+input.key.slice(0,24),existing=await db.prepare('SELECT u.id,u.username,a.email FROM app_users u LEFT JOIN staff_access_identities a ON a.user_id=u.id WHERE a.email=? OR u.username=?').bind(email,username).first();
+  if(existing)return {status:existing.username===username&&existing.email===email?'saved':'duplicate',id:existing.id};
+  const hash=await hashPassword(crypto.randomUUID()+crypto.randomUUID());try{await db.batch([
+   db.prepare(`INSERT INTO app_users(username,display_name,password_hash,is_admin,active,needs_password) SELECT ?,?,?,0,1,0 WHERE ${guard}`).bind(username,input.name.trim(),hash,...args(actor)),
+   db.prepare(`INSERT INTO staff_access_identities(email,user_id) SELECT ?,id FROM app_users WHERE username=? AND ${guard}`).bind(email,username,...args(actor)),
+   db.prepare(`INSERT INTO staff_google_allowlist(user_id,email,enabled,care_only,created_by,created_at) SELECT u.id,a.email,1,1,?,? FROM app_users u JOIN staff_access_identities a ON a.user_id=u.id WHERE u.username=? AND ${guard}`).bind(actor.id,at,username,...args(actor)),
+   db.prepare(`INSERT INTO staff_google_audit(id,actor_id,subject_id,action,recorded_at) SELECT ?,?,id,'google_staff_created',? FROM app_users WHERE username=? AND ${guard}`).bind(crypto.randomUUID(),actor.id,at,username,...args(actor))]);}catch(e){if(/UNIQUE/.test(String(e)))return {status:'duplicate'};throw e;}const result=await db.prepare('SELECT u.id FROM app_users u JOIN staff_google_allowlist g ON g.user_id=u.id WHERE username=?').bind(username).first();return result?{status:'saved',id:result.id}:{status:'forbidden'};
+ }
+ if(input.action!=='access'||!Number.isSafeInteger(input.userId)||typeof input.enabled!=='boolean')return {status:'invalid'};
+ if(input.userId===actor.id&&!input.enabled)return {status:'self_protected'};
+ const target=await db.prepare('SELECT u.id,u.active,COALESCE(g.email,a.email) email FROM app_users u JOIN staff_access_identities a ON a.user_id=u.id LEFT JOIN staff_google_allowlist g ON g.user_id=u.id WHERE u.id=?').bind(input.userId).first();if(!target?.email||!target.active)return {status:'not_found'};
+ const changes=await db.batch([db.prepare(`INSERT INTO staff_google_allowlist(user_id,email,enabled,care_only,created_by,created_at) SELECT ?,?,?,1,?,? WHERE ${guard} ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,email=excluded.email WHERE NOT EXISTS(SELECT 1 FROM staff_google_identities i WHERE i.user_id=excluded.user_id AND i.email!=excluded.email)`).bind(target.id,target.email,+input.enabled,actor.id,at,...args(actor)),db.prepare(`UPDATE staff_google_sessions SET revoked_at=? WHERE user_id=? AND ${guard}`).bind(at,target.id,...args(actor)),db.prepare(`INSERT INTO staff_google_audit(id,actor_id,subject_id,action,recorded_at) SELECT ?,?,?,?,? WHERE ${guard}`).bind(crypto.randomUUID(),actor.id,target.id,input.enabled?'google_access_enabled':'google_access_disabled',at,...args(actor))]);return {status:changes[0].meta.changes?'saved':'conflict'};
+}

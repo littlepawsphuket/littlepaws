@@ -1,4 +1,4 @@
-export function dashboardScreen({translateLabel,node,results,baht,dateLabel,monthLabel,today,openStay,openCustomer,openTimeline,
+export function dashboardScreen({mountSectionTabs,translateLabel,node,results,baht,dateLabel,monthLabel,today,openStay,openCustomer,openTimeline,
   checkInBooking,viewBooking,checkout,discussionView,markDiscussionRead,setMode,activityIcon,onCareChange,onRendered}) {
   const colors = {"ค่าฝากเลี้ยง":"#24796b","อาหารและขนม":"#a54a4b","อุปกรณ์":"#3b6dab",
     "ทำความสะอาด":"#43804a","ค่าน้ำไฟ":"#a86818","การตลาด":"#8255a0","ค่ารักษาพยาบาล":"#a94d7b","เอกสาร":"#546779","อื่นๆ":"#846343"};
@@ -16,7 +16,10 @@ export function dashboardScreen({translateLabel,node,results,baht,dateLabel,mont
       avatar.append(Object.assign(node("img"),{src:"/static/little-paws-icon.png",alt:"",width:64,height:64}));
       avatar.setAttribute("aria-label","สุนัข "+dog.dog);
     }
-    return avatar;
+    if(!dog.is_vip)return avatar;
+    const portrait=Object.assign(node('span'),{className:'dashboard-pet-portrait'}),frame=Object.assign(node('span'),{className:'dashboard-vip-photo'}),crown=Object.assign(node('span'),{className:'dashboard-vip-crown'});
+    crown.setAttribute('aria-hidden','true');crown.innerHTML='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 10 6 6 5-10 5 10 6-6-3 14H8Z"/><path d="M9 28h14"/></svg>';
+    frame.append(avatar,crown);portrait.append(frame,Object.assign(node('span','Paws VIP'),{className:'dashboard-vip-label'}));return portrait;
   }
   function section(title,count,actionLabel,action) {
     const view = Object.assign(node("section"),{className:"card"});
@@ -58,7 +61,7 @@ export function dashboardScreen({translateLabel,node,results,baht,dateLabel,mont
       careActions.append(button("บันทึกกิจกรรม",()=>openTimeline(dog.stay_id,identityForCare,"record")),
         button("ดูไทม์ไลน์",()=>openTimeline(dog.stay_id,identityForCare),true));
       const feed=Object.assign(node("div"),{className:"today-care-feed"});
-      care.append(summary,careActions,feed);
+      care.append(summary,feed);
       let careLoaded=false;
       care.addEventListener("toggle",async()=>{
         if(!care.open || careLoaded)return;
@@ -110,7 +113,7 @@ export function dashboardScreen({translateLabel,node,results,baht,dateLabel,mont
       const checkOut = button("เช็กเอาต์",() => checkout(dog.stay_id,checkOut),true);
       checkOut.classList.add("stay-checkout-button");
       actions.append(button("ดูการเข้าพัก",() => openStay(dog.stay_id),true),checkOut);
-      article.append(heading,care,actions);
+      article.append(heading,careActions,care,actions);
       list.append(article);
     }
     view.append(list);
@@ -143,7 +146,7 @@ export function dashboardScreen({translateLabel,node,results,baht,dateLabel,mont
   }
   function finance(data) {
     const view = Object.assign(node("div"),{className:"dashboard-finance"});
-    const stats = Object.assign(node("div"),{className:"stats"});
+    const stats = Object.assign(node("div"),{className:"stats lp-finance-stats"});
     for (const [name,label] of Object.entries({income_cents:"รายรับคงเหลือหลังหักส่วนที่คืน",refund_cents:"คืนเงิน",
       expense_cents:"รายจ่าย",cash_flow_cents:"กระแสเงินสดสุทธิ"})) {
       const stat = Object.assign(node("div"),{className:"card stat"});
@@ -161,26 +164,37 @@ export function dashboardScreen({translateLabel,node,results,baht,dateLabel,mont
     const lower = Object.assign(node("div"),{className:"two"});
     const chart = Object.assign(node("section"),{className:"card"});
     chart.append(node("h2","รายรับคงเหลือเทียบรายจ่าย · รายเดือน"));
-    const bars = Object.assign(node("div"),{className:"dashboard-trend"});
-    const max = Math.max(1,...data.trend.flatMap((month) => [Math.abs(month.income_cents),month.expense_cents]));
-    for (const month of data.trend) {
-      const column = Object.assign(node("div"),{className:"dashboard-month"});
-      const pair = Object.assign(node("div"),{className:"dashboard-bars"});
-      for (const [name,label,color] of [["income_cents","รายรับคงเหลือ","#23928f"],["expense_cents","รายจ่าย","#dfa05b"]]) {
-        const amount = month[name];
-        const bar = node("span");
-        bar.className = "dashboard-bar";
-        bar.style.height = Math.max(1,Math.abs(amount)/max*100)+"%";
-        bar.style.backgroundColor = color;
-        const text = label+" "+baht.format(amount/100);
-        bar.title = text;
-        bar.setAttribute("aria-label",text);
-        pair.append(bar);
+    const frame=Object.assign(node('div'),{className:'finance-chart'});
+    const axis=Object.assign(node('div'),{className:'finance-y-axis'});
+    axis.setAttribute('aria-hidden','true');
+    const scroller=Object.assign(node('div'),{className:'finance-chart-scroll',tabIndex:0});
+    scroller.setAttribute('role','region');scroller.setAttribute('aria-label',translateLabel('รายรับคงเหลือเทียบรายจ่าย · รายเดือน'));
+    const bars=Object.assign(node('div'),{className:'dashboard-trend finance-labelled'});
+    const values=data.trend.flatMap(m=>[m.income_cents,m.expense_cents]);
+    const low=Math.min(0,...values),high=Math.max(0,...values),raw=Math.max(100,high-low)/4;
+    const power=10**Math.floor(Math.log10(raw)),fraction=raw/power;
+    const step=(fraction<=1?1:fraction<=2?2:fraction<=5?5:10)*power;
+    const min=Math.floor(low/step)*step,max=Math.max(step,Math.ceil(high/step)*step),span=max-min,baseline=-min/span*100;
+    const tickFormat=new Intl.NumberFormat(document.documentElement.lang==='en'?'en-GB':'th-TH',{style:'currency',currency:'THB',maximumFractionDigits:step>=100?0:2});
+    for(let tick=min;tick<=max+step/2;tick+=step){const label=node('span',tickFormat.format(tick/100));label.style.bottom=(tick-min)/span*100+'%';axis.append(label);}
+    const longest=Math.max(8,...values.map(v=>baht.format(v/100).length));
+    for(const month of data.trend){
+      const column=Object.assign(node('div'),{className:'dashboard-month'});column.style.minWidth=Math.max(190,longest*14+28)+'px';
+      const pair=Object.assign(node('div'),{className:'dashboard-bars'});
+      for(let tick=min;tick<=max+step/2;tick+=step){const line=Object.assign(node('i'),{className:'finance-grid-line'});line.style.bottom=(tick-min)/span*100+'%';if(tick===0)line.classList.add('is-zero');pair.append(line);}
+      for(const [name,label,color]of [['income_cents','รายรับคงเหลือ','#23928f'],['expense_cents','รายจ่าย','#dfa05b']]){
+        const amount=month[name],slot=Object.assign(node('div'),{className:'finance-series'}),bar=Object.assign(node('span'),{className:'dashboard-bar'});
+        const height=Math.abs(amount)/span*100,bottom=baseline+Math.min(0,amount)/span*100;
+        bar.style.height=height+'%';bar.style.bottom=bottom+'%';bar.style.backgroundColor=color;
+        const text=translateLabel(label)+' '+baht.format(amount/100);bar.title=text;bar.setAttribute('aria-label',text);
+        const value=Object.assign(node('span',baht.format(amount/100)),{className:'finance-bar-value'});
+        value.style.bottom='calc('+(bottom+height)+'% + 6px)';
+        slot.append(bar,value);pair.append(slot);
       }
-      column.append(pair,node("small",monthLabel(month.month)));
-      bars.append(column);
+      column.append(pair,node('small',monthLabel(month.month)));bars.append(column);
     }
-    chart.append(bars,Object.assign(node("p","🟢 รายรับคงเหลือ · 🟠 รายจ่าย"),{className:"legend"}));
+    scroller.append(bars);frame.append(axis,scroller);
+    chart.append(frame,Object.assign(node('p','🟢 '+translateLabel('รายรับคงเหลือ')+' · 🟠 '+translateLabel('รายจ่าย')),{className:'legend'}));
     const categories = Object.assign(node("section"),{className:"card expense-categories"});
     categories.append(node("h2","รายจ่ายตามหมวดหมู่"));
     if (!data.categories.length) categories.append(node("p","ยังไม่มีรายจ่ายในช่วงนี้"));
@@ -213,7 +227,13 @@ export function dashboardScreen({translateLabel,node,results,baht,dateLabel,mont
   function render(data) {
     const period = document.getElementById("finance-toolbar");
     const summary = finance(data);
-    results.replaceChildren(currentDogs(data.current),upcomingDogs(data.upcoming),summary);
+    results.replaceChildren();
+    const forecast=Object.assign(node('section'),{className:'card'}),f=data.forecast||{};
+    forecast.append(node('h2','รายได้คาดการณ์จากการจอง'),node('p','การจองที่รอเช็กอินทั้งหมด · '+(f.booking_count||0)+' '+translateLabel('รายการ')));
+    const stats=Object.assign(node('div'),{className:'stats three lp-finance-stats'});for(const [label,value] of [["ยอดจองรวม",f.total_cents],["รับมัดจำแล้ว",f.deposit_cents],["ยอดรอรับชำระ",f.balance_cents]]){const item=Object.assign(node('div'),{className:'card stat'});item.append(node('small',translateLabel(label)),node('strong',baht.format((value||0)/100)));stats.append(item);}forecast.append(stats,node('p','ประมาณการตามการจอง ยังไม่ใช่รายรับจริง และอาจเปลี่ยนเมื่อเลื่อนหรือยกเลิก'));
+    if(f.unpriced_count)forecast.append(node('p',translateLabel('ยังไม่กำหนดราคา')+' · '+f.unpriced_count));
+    for(const m of data.forecast_months||[]){const row=Object.assign(node('div'),{className:'lp-forecast-month'});row.append(node('strong',monthLabel(m.month)),node('span',m.bookings+' '+translateLabel('รายการ')),node('span',translateLabel('ยอดจองรวม')+' '+baht.format(m.total_cents/100)),node('span',translateLabel('รับมัดจำแล้ว')+' '+baht.format(m.deposit_cents/100)));forecast.append(row);}
+    mountSectionTabs(results,[{id:'boarding',label:translateLabel('การเข้าพัก'),nodes:[currentDogs(data.current),upcomingDogs(data.upcoming)]},{id:'finance',label:translateLabel('รายได้และรายการล่าสุด'),nodes:[summary]},{id:'forecast',label:translateLabel('แนวโน้มจากการจอง'),nodes:[forecast]}],{label:'Dashboard'});
     summary.prepend(period);
     period.hidden = false;
     onRendered?.();

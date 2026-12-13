@@ -1,3 +1,13 @@
+export function summarizePassUsage(history,lots){
+ const totals={used_units:0,cancellation_units:0,no_show_units:0,expired_units:0,refunded_units:0,restored_units:0,carry_units:0,purchased_units:0,transferred_units:0};
+ const categories={stay_consumption:'used_units',daycare_consumption:'used_units',cancellation_deduction:'cancellation_units',no_show_deduction:'no_show_units',expiration:'expired_units',refund:'refunded_units',renewal_transfer_out:'transferred_units'};
+ for(const row of history){const kind=row.kind==='reversal'?row.reversed_kind:row.kind;
+  if(categories[kind])totals[categories[kind]]-=row.delta_units;
+  if(kind==='credit_restoration'){totals.restored_units+=row.delta_units;if(row.checkout_adjustment)totals.used_units-=row.delta_units;}
+ }
+ for(const lot of lots){if(lot.source_kind==='purchase')totals.purchased_units+=lot.issued_units;if(lot.source_kind==='carry_forward')totals.carry_units+=lot.issued_units;}
+ return totals;
+}
 import {adminGuard,actorArgs} from './repository.mjs';
 import {fail,thaiDay} from './rules.mjs';
 
@@ -40,7 +50,7 @@ export async function passDetail(db,id,actor,now=new Date()){
  // D1 batch provides one consistent read for the displayed balance and history.
  const [record,history,lots,payments,policy,allocations]=await db.batch([
   db.prepare(`SELECT ${fields} FROM stay_passes p JOIN customers c ON c.id=p.customer_id WHERE p.id=? AND ${adminGuard}`).bind(at,at,id,...actorArgs(actor)),
-  db.prepare(`SELECT t.*,o.reason,o.actor_id,original.kind AS reversed_kind,EXISTS(SELECT 1 FROM stay_pass_operations co WHERE co.id=t.operation_id AND co.kind='checkout_reconciliation' AND co.result IS NOT NULL) AS checkout_adjustment FROM stay_pass_credit_transactions t
+  db.prepare(`SELECT t.*,o.reason,o.actor_id,original.kind AS reversed_kind,EXISTS(SELECT 1 FROM stay_pass_operations co WHERE co.id=t.operation_id AND co.kind IN('checkout_reconciliation','stay_shortening') AND co.result IS NOT NULL) AS checkout_adjustment FROM stay_pass_credit_transactions t
    JOIN stay_pass_operations o ON o.id=t.operation_id LEFT JOIN stay_pass_credit_transactions original ON original.id=t.reversal_of
    WHERE t.pass_id=? AND ${adminGuard} ORDER BY t.recorded_at,t.rowid`).bind(id,...actorArgs(actor)),
   db.prepare(`SELECT id,source_kind,source_lot_id,issued_units,origin_value_cents,remaining_units,reserved_units,refund_held_units,expires_at FROM stay_pass_credit_lots WHERE pass_id=? AND ${adminGuard} ORDER BY created_at,id`).bind(id,...actorArgs(actor)),
@@ -55,15 +65,12 @@ export async function passDetail(db,id,actor,now=new Date()){
    ORDER BY b.checkin,b.id,d.id`).bind(id,id,...actorArgs(actor))
  ]);
  if(!record.results.length)return {status:'not_found'};
- const pass=present(record.results[0],at),totals={used_units:0,cancellation_units:0,no_show_units:0,expired_units:0,refunded_units:0,restored_units:0,carry_units:0,purchased_units:0,transferred_units:0};
- const categories={stay_consumption:'used_units',daycare_consumption:'used_units',cancellation_deduction:'cancellation_units',no_show_deduction:'no_show_units',expiration:'expired_units',refund:'refunded_units',renewal_transfer_out:'transferred_units'};
- for(const row of history.results){const kind=row.kind==='reversal'?row.reversed_kind:row.kind;
-  if(categories[kind])totals[categories[kind]]-=row.delta_units;
-  if(kind==='credit_restoration'){totals.restored_units+=row.delta_units;if(row.checkout_adjustment)totals.used_units-=row.delta_units;}
- }
- for(const lot of lots.results){if(lot.source_kind==='purchase')totals.purchased_units+=lot.issued_units;if(lot.source_kind==='carry_forward')totals.carry_units+=lot.issued_units;}
+ const pass=present(record.results[0],at),totals=summarizePassUsage(history.results,lots.results);
  const ledger=history.results.reduce((sum,row)=>sum+row.delta_units,0),held=history.results.reduce((sum,row)=>sum+row.delta_reserved,0),refundHeld=history.results.reduce((sum,row)=>sum+row.delta_refund_held,0);
  const consistent=ledger===pass.remaining_units&&held===pass.reserved_units&&refundHeld===pass.refund_held_units;
  return {status:'ready',pass,totals,lots:lots.results,payments:payments.results,policy:policy.results[0]||null,bookings:allocations.results,
   history:history.results.slice(-100).reverse(),history_truncated:history.results.length>100,ledger_consistent:consistent,as_of:at};
 }
+// Shared read-only presentation for the independently authenticated family portal.
+export const passCardFields=fields;
+export const presentPass=present;

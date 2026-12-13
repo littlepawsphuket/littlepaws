@@ -1,11 +1,13 @@
+import {bookingExtrasSql} from './booking_extras.mjs';
+import {prepareServiceTerms,serviceTermsStatements,confirmVipQuote} from './rewards/service_terms.mjs';
 import {overnightPricing,saveBookingPrice,savedBoardingPrice,freezeLegacyPrice} from "./boarding_pricing.mjs";
 import {validDay, randomReference} from "./bookings.mjs";
 import {bookingSnapshot, bookingWarnings} from "./booking_warnings.mjs";
 import {authorizedStaff} from "./stay_payments.mjs";
 
 export const defaultRates = {
-  overnight:{small:400,medium:500,large:600}, daycare:{small:200,medium:250,large:300},
-  monthly:{small:null,medium:null,large:null},
+  overnight:{small:400,medium:500,large:600,xl:800}, daycare:{small:200,medium:250,large:300,xl:400},
+  monthly:{small:null,medium:null,large:null,xl:16000},
 };
 const pending = "a.status='pending' AND a.stay_id IS NULL";
 const hasPayments = "EXISTS (SELECT 1 FROM transactions t WHERE t.deposit_appointment_id=a.id AND t.payment_type!='')";
@@ -57,9 +59,15 @@ export const allDogsOwned = `(SELECT count(*) FROM dogs d JOIN json_each(?) choi
     WHERE d.customer_id=? AND (d.archived=0 OR EXISTS (
       SELECT 1 FROM appointment_dogs ad WHERE ad.appointment_id=? AND ad.dog_id=d.id))) = ?`;
 
-export async function saveBooking(db, id, form, actor) {
+export async function saveBooking(db, id, form, actor, rewards = false, sourceGuard = null) {
+  if(rewards&&id===null&&form.rewardsApplyVip===true){
+    const previous=await db.prepare(`SELECT a.id,a.status FROM appointments a WHERE a.create_key=? AND ${authorizedStaff}`).bind(form.key,actor.id,actor.email).first();
+    if(previous)return {status:previous.status==='pending'?'saved':'conflict',id:previous.id};
+    try{form=await confirmVipQuote(db,form);}catch(e){if(e.code==='rewards_quote_changed')return {status:'conflict'};throw e;}
+  }
   let agreedPrice=null;
   const saved=id===null ? null : await savedBoardingPrice(db,"booking",id);
+  if(saved?.rewards_redemption)return {status:'reward_review_required'};
   if(id!==null && form.pricingVersion===1 && (!saved || saved.grandfathered)){
     agreedPrice=await db.prepare(`SELECT a.discount_cents,a.rounding_cents,ROUND(a.agreed_total*100) AS total
       FROM appointments a WHERE a.id=? AND ${authorizedStaff}`).bind(id,actor.id,actor.email).first();
@@ -70,9 +78,13 @@ export async function saveBooking(db, id, form, actor) {
       (id !== null && form.revision !== null &&
         (typeof form.revision !== "string" || !/^[a-f0-9-]{36}$/.test(form.revision)))) return {status:"invalid"};
   if(!data.pricing && saved)return {status:"conflict"};
+  const rewardTerms=rewards?await prepareServiceTerms(db,form,data,actor,{bookingId:id}):null;
+  if(rewardTerms?.snapshot&&data.pricing)data.pricing.rewards={tier:rewardTerms.snapshot.tier,vip_discount_cents:rewardTerms.snapshot.vip_discount_applied?form.discountCents:0};
+  const rewardGuard=rewardTerms?.snapshot?'EXISTS(SELECT 1 FROM rewards_memberships WHERE id=? AND revision=?)':'1',rewardArgs=rewardTerms?.snapshot?[rewardTerms.member_id,rewardTerms.snapshot.member_revision]:[];
   const identity = [actor.id,actor.email];
   const revision = crypto.randomUUID();
   const owner = form.customerId;
+
   const ownerCheck = `EXISTS(SELECT 1 FROM customers c WHERE c.id=? AND (c.archived=0 OR c.id=?))`;
   const eligible = [owner,id === null ? null : owner,JSON.stringify(data.dogIds),owner,id,form.dogs.length];
   const bookedAt = new Date(Date.now()+7*3600000).toISOString().replace("Z","+07:00");
@@ -99,16 +111,16 @@ export async function saveBooking(db, id, form, actor) {
           SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?
           WHERE ${ownerCheck} AND ${allDogsOwned} AND ${authorizedStaff}
             AND NOT EXISTS (SELECT 1 FROM stays WHERE stay_number=?)
-            AND (${bookingSnapshot})=?
-          ON CONFLICT DO NOTHING`).bind(...data.fields,form.key,code,bookedAt,revision,...eligible,...identity,code,...unchanged)
+            AND (${bookingSnapshot})=? AND ${rewardGuard} AND (${sourceGuard?.sql||'1'})
+          ON CONFLICT DO NOTHING`).bind(...data.fields,form.key,code,bookedAt,revision,...eligible,...identity,code,...unchanged,...rewardArgs,...(sourceGuard?.args||[]))
       : db.prepare(`UPDATE appointments AS a SET customer_id=?,checkin=?,checkout=?,charged_nights=?,agreed_total=?,
           note=?,discount_cents=?,rounding_cents=?,service_type=?,cloud_revision=?
           WHERE a.id=? AND ${pending} AND a.customer_id=? AND a.cloud_revision IS ?
             AND ${ownerCheck} AND ${allDogsOwned} AND ${authorizedStaff}
-            AND (? OR ? >= COALESCE((SELECT SUM(ROUND(amount*100)) FROM transactions
+            AND (? OR ?+${bookingExtrasSql()} >= COALESCE((SELECT SUM(ROUND(amount*100)) FROM transactions
               WHERE deposit_appointment_id=a.id AND payment_type!=''),0))
-            AND (${bookingSnapshot})=?`)
-        .bind(...data.fields,revision,id,owner,form.revision,...eligible,...identity,Number(data.quotePending),data.netCents,...unchanged);
+            AND (${bookingSnapshot})=? AND ${rewardGuard}`)
+        .bind(...data.fields,revision,id,owner,form.revision,...eligible,...identity,Number(data.quotePending),data.netCents,...unchanged,...rewardArgs);
     const writes = await db.batch([
       primary,
       db.prepare("DELETE FROM appointment_dogs WHERE appointment_id=(SELECT id FROM appointments WHERE cloud_revision=?)").bind(revision),
@@ -116,6 +128,7 @@ export async function saveBooking(db, id, form, actor) {
         SELECT a.id,json_extract(d.value,'$.id'),json_extract(d.value,'$.rate')
         FROM appointments a CROSS JOIN json_each(?) d WHERE a.cloud_revision=?`).bind(data.dogRows,revision),
       ...(data.pricing ? [saveBookingPrice(db,revision,data.pricing)] : []),
+      ...serviceTermsStatements(db,rewardTerms,{revision,actor}),
       id === null
         ? db.prepare(`SELECT a.id,a.status FROM appointments a WHERE a.create_key=? AND ${authorizedStaff}`).bind(form.key,...identity)
         : db.prepare(`SELECT a.id,a.status FROM appointments a WHERE a.id=? AND ${authorizedStaff}`).bind(id,...identity),
@@ -135,8 +148,9 @@ export async function saveBooking(db, id, form, actor) {
 }
 
 export async function archiveBooking(db, id, actor) {
+  const price=await savedBoardingPrice(db,'booking',id);if(price?.rewards_redemption)return {status:'reward_review_required'};
   const {meta} = await db.prepare(`UPDATE appointments AS a SET status='cancelled'
-    WHERE a.id=? AND a.stay_id IS NULL AND NOT (${hasPayments}) AND ${authorizedStaff}`)
+    WHERE a.id=? AND a.stay_id IS NULL AND NOT (${hasPayments}) AND ${authorizedStaff} ${price?"AND NOT EXISTS(SELECT 1 FROM boarding_charges c WHERE c.appointment_id=a.id AND json_type(c.details,'$.rewards_redemption') IS NOT NULL)":''}`)
     .bind(id,actor.id,actor.email).run();
   return {status:meta.changes === 1 ? "removed" : "conflict"};
 }

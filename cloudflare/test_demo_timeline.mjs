@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';import {Script} from 'node:vm';import {demoTimelineRoute,demoDays,demoEvents,demoAssetFiles} from './demo_timeline.mjs';
+const env={DB:new Proxy({},{get(){throw Error('Demo must not access customer database');}}),PUBLIC_SITE_ASSETS:{async fetch(req){assert(new URL(req.url).pathname.startsWith('/demo-timeline/'));return new Response('demo image',{headers:{'Content-Type':'image/webp'}});}}};
+const get=(path,method='GET')=>demoTimelineRoute(new Request('https://littlepawsphuket.com/demo/timeline'+path,{method}),env);
+assert.equal(demoDays.length,3);assert.equal(demoEvents.length,15);
+for(const lang of ['th','en']){const r=await get('?lang='+lang);assert.equal(r.status,200);assert(r.headers.get('X-Robots-Tag').includes('noindex'));const html=await r.text();assert.equal((html.match(/<article class="journal-event"/g)||[]).length,15);assert.equal((html.match(/<aside class="journal-day-note"/g)||[]).length,3);assert(html.includes('data-care-photo'));assert(html.includes('AI'));assert(!/\/updates\/|\/family\/[A-Za-z0-9_-]{43}|action=|type="submit"/.test(html));assert(html.includes(lang==='th'?'ไม่มีวันหมดอายุ':'No expiry'));for(const day of demoDays){const filtered=await(await get('?lang='+lang+'&day='+day)).text();assert.equal((filtered.match(/<article[^>]*class="journal-event"[^>]*>/g)||[]).filter(tag=>!tag.includes(' hidden')).length,5);}}
+assert.equal((await get('?day=2099-01-01')).status,404);assert.equal((await get('/assets/private.jpg')).status,404);assert.equal((await get('/unknown')).status,404);assert.equal((await get('','POST')).status,405);const head=await get('','HEAD');assert.equal(head.status,200);assert.equal(await head.text(),'');
+for(const file of demoAssetFiles)assert.equal((await get('/assets/'+file)).status,200);
+assert.deepEqual([...new Set(demoEvents.map(e=>e[6].length))].sort(),[1,2,3,4]);
+for(const event of demoEvents){assert(event[6].length>=1&&event[6].length<=4);assert.equal(new Set(event[6]).size,event[6].length);}
+const videos=demoEvents.filter(e=>e[7]);assert.equal(videos.length,1);assert.equal(videos[0][0],2);assert.equal(videos[0][7],'garden-walk.mp4');
+const allHtml=await(await get('')).text();assert.equal((allHtml.match(/<video /g)||[]).length,1);assert(allHtml.includes('playsinline preload="none"'));for(const article of allHtml.matchAll(/<article class="journal-event"[^>]*>([\s\S]*?)<\/article>/g)){assert(article[1].includes('data-care-photo'));}
+
+const script=await(await get('/gallery.js')).text();new Script(script);assert(script.includes('pointerup')&&script.includes('data-demo-heart'));assert(script.includes("source.dataset.demo==='true'"));assert(script.includes('installTimelineJournal'));
+const ranged=range=>demoTimelineRoute(new Request('https://littlepawsphuket.com/demo/timeline/assets/garden-walk.mp4',{headers:{Range:range}}),env);
+let partial=await ranged('bytes=0-3');assert.equal(partial.status,206);assert.equal(await partial.text(),'demo');assert.equal(partial.headers.get('Content-Range'),'bytes 0-3/10');
+partial=await ranged('bytes=-5');assert.equal(await partial.text(),'image');assert.equal((await ranged('bytes=100-200')).status,416);assert.equal((await ranged('bytes=-0')).status,416);
+console.log('Demo Timeline passed: 3 days/5 events each, TH/EN and date filters, 1–4 photos per event and final-day garden video, no expiry/auth/customer DB dependency, no private URLs or server interactions, read-only methods, gallery syntax.');

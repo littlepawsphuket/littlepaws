@@ -1,6 +1,29 @@
+import {missingLevels,missingReactionButton} from './missing_reaction.mjs';
+import {installMissingReaction} from './missing_reaction_ui.mjs';
+import {activityShareButton,installActivityShare} from './activity_share.mjs';
+import {timelinePersonalContext,timelineMemoryPhoto,timelineMilestones,timelineReadStamp} from './timeline_personal.mjs';
+import {activityIcon,timelineFootprint} from './activity_icons.mjs';
+import {installRequiredIndicators} from './required_fields.mjs';
+import {installCustomerReveal} from './customer_scroll_reveal.mjs';
+import {familyGuestRoute} from './rewards/family_guest.mjs';
+import {linkExpiryDisplay} from './link_expiry_display.mjs';
+import {installTimelineJourney} from './timeline_journey.mjs';
+import {diaryHeadlines,nextDiaryHeadline,installDiaryHeadline} from './diary_headlines.mjs';
+import {installTimelineDelight} from './timeline_delight_ui.mjs';
+import {journalParts,journalCss} from './timeline_journal.mjs';
+import {installTimelineJournal} from './timeline_journal_ui.mjs';
+import {storedArchive} from './portable_archive.mjs';
+import {customerBrandTheme,customerBrandCss} from './customer_brand.mjs';
+import {publicBookingRoute} from './public_booking_routes.mjs';
+import {customerSiteRoute} from './customer_site.mjs';
+import {demoTimelineRoute} from './demo_timeline.mjs';
+import {timelineHeader,timelineHeaderCss} from './timeline_header.mjs';
+import {profileEnabled} from './rewards/profile_auth.mjs';
+import {familyProfileRoute} from './rewards/profile_routes.mjs';
+import {rewardsEnabled,timelineRewards,timelineRewardsMarkup,rewardsTimelineCss,compactTimelineCss} from './rewards/timeline.mjs';
 import {videoQr} from './care_video_documents.mjs';
 import {eventVideos,videoResponse,videoCss} from './care_videos.mjs';
-import {customerTheme,customerThemeCss,customerThemeBanner,customerThemeAsset} from "./customer_theme.mjs";
+import {customerThemeCss,customerThemeAsset} from "./customer_theme.mjs";
 import {eventInteractions,guardianInteraction} from "./care_interactions.mjs";
 import {discussionMarkup,guardianInteractions} from "./guardian_interactions_ui.mjs";
 import {interactionCss} from "./care_interactions.mjs";
@@ -18,7 +41,7 @@ const headers = {
   "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex, nofollow, noarchive",
   "X-Content-Type-Options": "nosniff",
-  "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; media-src 'self'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+  "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; media-src 'self' blob:; img-src 'self' blob:; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
 };
 
 function respond(body, status, moreHeaders = {}) {
@@ -31,7 +54,7 @@ export const shareExpiryHours = `CASE
     THEN CAST(cfg.value AS INTEGER)
   ELSE 48 END`;
 export const shareActive = `s.cancelled_at IS NULL AND (s.status='checked_in' OR
-  (s.status='completed' AND julianday(s.actual_checkout_at) + (${shareExpiryHours}) / 24.0 > julianday('now')))`;
+  (s.status='completed' AND ((${shareExpiryHours}) = 0 OR julianday(s.actual_checkout_at) + (${shareExpiryHours}) / 24.0 > julianday('now'))))`;
 const activeLink = `FROM care_share_links l
   JOIN stays s ON s.id=l.stay_id
   JOIN stay_dogs sd ON sd.stay_id=l.stay_id AND sd.dog_id=l.dog_id
@@ -61,12 +84,12 @@ export function validDogPhotoKey(key, id) {
 
 async function timeline(env, token, url, printable = false) {
   const today = thaiToday.format(new Date());
-  const day = url.searchParams.get("day") || today;
+  const day = url.searchParams.get("day") || (printable?today:"all");
   if (day !== "all" && !datePattern.test(day)) return respond("Invalid date", 400);
   const lang = url.searchParams.get("lang") === "en" ? "en" : "th";
   const en = lang === "en";
   const [links, days, activities] = await env.DB.batch([
-    env.DB.prepare(`SELECT d.id AS dog_id,d.name,dp.object_key,cfg.value AS expiry_hours,
+    env.DB.prepare(`SELECT s.id AS stay_id,s.customer_id,s.checkin,s.checkout,s.status,d.customer_id AS dog_customer_id,d.id AS dog_id,d.name,dp.object_key,cfg.value AS expiry_hours,
         (SELECT value FROM system_settings WHERE key='theme') AS theme_value
       ${activeLink} ${profileJoin} WHERE ${activeCondition}`).bind(token),
     env.DB.prepare(`SELECT DISTINCT substr(e.recorded_at,1,10) AS day ${activeLink}
@@ -76,15 +99,18 @@ async function timeline(env, token, url, printable = false) {
         (SELECT group_concat(p.id) FROM care_photos p WHERE p.event_id=e.id) AS photos
       ${activeLink} JOIN care_events e ON e.stay_id=l.stay_id AND e.dog_id=l.dog_id
       WHERE ${activeCondition} AND e.customer_visible=1
-        AND (?='all' OR substr(e.recorded_at,1,10)=?)
-      ORDER BY e.recorded_at DESC,e.id DESC`).bind(token, day, day),
+      ORDER BY e.recorded_at DESC,e.id DESC`).bind(token),
   ]);
   const link = links.results[0];
   const visibleDays = days.results.map((row) => row.day);
   if (!link || (day !== "all" && day !== today && !visibleDays.includes(day))) return missing();
 
+  let rewards=null;
+  if(!printable&&link.dog_customer_id===link.customer_id&&rewardsEnabled(env)){try{rewards=await timelineRewards(env.DB,link.customer_id);}catch{ /* Rewards failure must not hide existing activities or imply a tier. */ }}
+  let familyEntry='',pickupEntry='';
+  if(!printable&&link.dog_customer_id===link.customer_id&&profileEnabled(env)){try{const access=await env.DB.prepare('SELECT link_token,settings FROM family_profile_access WHERE customer_id=? AND enabled=1').bind(link.customer_id).first();if(/^[A-Za-z0-9_-]{43}$/.test(access?.link_token||'')){familyEntry=`<a class="family-entry" aria-label="My Family Profile" href="/family/${access.link_token}?from=${token}&amp;lang=${lang}">${en?'My Family Profile':'โปรไฟล์ครอบครัว'}</a>`;if(link.status==='checked_in'&&link.checkout===today&&JSON.parse(access.settings||'{}').current===true)pickupEntry=`<a class="timeline-pickup-entry" href="/family/${access.link_token}?from=${token}&amp;lang=${lang}#experience-pickup">${en?'On my way to pick up':'กำลังไปรับน้อง'} →</a>`;}}catch{ /* An unavailable profile never hides the pet timeline. */ }}
   const route = `/updates/${token}`;
-  const theme=customerTheme(link.theme_value);
+  const theme=customerBrandTheme;
   const photoPath = printable ? url.origin + route : route;
   const dateLabel = (value) => new Intl.DateTimeFormat(en ? "en-GB" : "th-TH", {
     dateStyle: "medium", timeZone: "UTC",
@@ -95,24 +121,29 @@ async function timeline(env, token, url, printable = false) {
   let lastDay = "";
   const feedback=printable ? {comments:[],hearts:[]} : await eventInteractions(env.DB,activities.results.map(event=>event.id));
   const videos=await eventVideos(env.DB,activities.results.map(event=>event.id));
-  const cards = activities.results.map((event) => {
+  let favorites=[];
+  if(!printable&&link.customer_id===link.dog_customer_id){try{favorites=(await env.DB.prepare(`SELECT f.photo_id FROM family_photo_favorites f JOIN care_photos p ON p.id=f.photo_id WHERE f.customer_id=? AND p.event_id IN (SELECT value FROM json_each(?))`).bind(link.customer_id,JSON.stringify(activities.results.map(e=>e.id))).all()).results.map(r=>r.photo_id);}catch(error){if(!/no such table/i.test(String(error)))throw error;}}
+  let personal=null;if(!printable){try{personal=await timelinePersonalContext(env.DB,link,today);}catch{/* Optional memories never hide the current diary. */}}
+  const milestones=printable?new Map():timelineMilestones(activities.results,lang);
+  const journal=printable?null:journalParts({events:activities.results.map(e=>({...e,activity_label:careActivityName(e,lang),video_count:videos.filter(v=>v.event_id===e.id).length})),link,route,lang,day,favorites,personal,profile:validDogPhotoKey(link.object_key,link.dog_id),hearts:feedback.hearts.map(h=>h.photo_id)});
+  const cards = activities.results.filter(e=>!printable||day==='all'||e.recorded_at.slice(0,10)===day).map((event) => {
     const eventDay = event.recorded_at.slice(0, 10);
-    const heading = eventDay !== lastDay ? `<h2>${escape(dateLabel(eventDay))}</h2>` : "";
+    const heading = eventDay !== lastDay ? (printable?`<h2>${escape(dateLabel(eventDay))}</h2>`:journal.daily.get(eventDay)||"") : "";
     lastDay = eventDay;
     const label = careActivityName(event,lang);
     const photos = (event.photos || "").split(",").filter((id) => /^\d+$/.test(id));
-    return `${heading}<article id="event-${event.id}"><h3><time>${escape(event.recorded_at.slice(11, 16))}</time>
-      ${escape(label)}</h3><p>${escape(event.note)}</p>
-      <div class="photos${printable ? "" : " care-media-gallery"}">${photos.map((id) => {
+    return `${heading}<article${printable?'':' class="journal-event" data-journal-entry-day="'+eventDay+'"'+(day!=='all'&&day!==eventDay?' hidden':'') } id="event-${event.id}"${printable?'':' data-reading-stamp="'+timelineReadStamp(event,videos.filter(v=>v.event_id===event.id))+'"'}>${printable?'':timelineFootprint()}<h3><time>${escape(event.recorded_at.slice(11, 16))}</time>
+      ${printable?escape(label):'<span class="journal-event-title">'+activityIcon(event)+'<span>'+escape(label)+'</span></span>'}</h3>${milestones.get(event.id)||''}<p>${escape(event.note)}</p>
+      <div class="photos${printable ? "" : " care-media-gallery"}" data-count="${photos.length}">${photos.map((id) => {
         const image = `<img loading="${printable ? "eager" : "lazy"}" src="${photoPath}/photos/${id}" alt="${en ? "Activity photo" : "รูปกิจกรรม"}">`;
         const liked=feedback.hearts.some(heart=>heart.photo_id===Number(id));
-        return printable ? image : `<div class="care-photo-tile"><a href="${photoPath}/photos/${id}" data-care-photo aria-haspopup="dialog">${image}</a><button type="button" class="care-heart" data-photo="${id}" aria-pressed="${liked}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><span>${liked?(en?'Loved · 1':'ส่งหัวใจแล้ว · 1'):(en?'Send love':'ส่งหัวใจ')}</span></button></div>`;
+        return printable ? image : `<div class="care-photo-tile"><a href="${photoPath}/photos/${id}" data-care-photo data-label="${escape(label)}" data-caption="${escape(event.recorded_at.slice(11,16)+' · '+event.note)}" aria-haspopup="dialog">${image}</a><button type="button" class="care-heart" data-photo="${id}" aria-pressed="${liked}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><span>${liked?(en?'Loved · 1':'ส่งหัวใจแล้ว · 1'):(en?'Send love':'ส่งหัวใจ')}</span></button></div>`;
       }).join("")}</div>${videos.filter(video=>video.event_id===event.id).length ? `<div class="care-video-gallery">${videos.filter(video=>video.event_id===event.id).map(video=>{
         const videoUrl=photoPath+'/videos/'+video.id,poster=video.poster_key?videoUrl+'/poster.jpg':null;
         const label=(en?'Activity video':'วิดีโอกิจกรรม')+' · '+Math.ceil(video.duration_ms/1000)+(en?' sec':' วินาที');
         return printable ? `<div class="care-video-tile">${poster?`<img src="${poster}" alt="${label}" style="max-width:100%;max-height:65mm;border-radius:12px">`:''}<p>▶ ${label}</p><a href="${url.origin+route}?day=all&amp;lang=${lang}#event-${event.id}">${videoQr(url.origin+route+'?day=all&lang='+lang+'#event-'+event.id)}${en?'Open timeline to watch':'เปิดไทม์ไลน์เพื่อดูวิดีโอ'}</a></div>`
-          : `<div class="care-video-tile"><video controls playsinline preload="none" aria-label="${label}" ${poster?`poster="${poster}"`:''}><source src="${videoUrl}" type="${video.mime}"></video><p>▶ ${label}</p><a href="${videoUrl}" target="_blank" rel="noopener noreferrer">${en?'Open video if it does not play':'เปิดวิดีโอ หากอุปกรณ์นี้เล่นไม่ได้'}</a></div>`;
-      }).join('')}</div>`:''}${printable ? "" : discussionMarkup(feedback.comments.filter(comment=>comment.event_id===event.id),event.id,route,lang)}</article>`;
+          : `<div class="care-video-tile"><video controls playsinline preload="none" aria-label="${label}" ${poster?`poster="${poster}"`:''}><source src="${videoUrl}" type="${video.mime}"></video><p>▶ ${label}</p><a href="${videoUrl}" target="_blank" rel="noopener noreferrer">${en?'Open video if it does not play':'เปิดวิดีโอ หากอุปกรณ์นี้เล่นไม่ได้'}</a><button type="button" class="care-heart care-video-heart" data-video="${video.id}" aria-pressed="${!!video.hearted}" aria-label="${en?'Send love to this video':'ส่งหัวใจให้วิดีโอนี้'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><span>${video.hearted?(en?'Loved · 1':'ส่งหัวใจแล้ว · 1'):(en?'Send love':'ส่งหัวใจ')}</span></button></div>`;
+      }).join('')}</div>`:''}${printable ? "" : `<div class="journal-social-actions">${missingReactionButton(event.id,feedback.comments.filter(c=>c.event_id===event.id),en)}${activityShareButton().replace('SHARE_LABEL',en?'Share':'แชร์').replace('SHARE_OPTIONS',en?'Sharing options':'ตัวเลือกการแชร์')}</div><p class="journal-social-status" data-social-status role="status"></p><details class="journal-discussion"><summary>${en?'Comments':'ความคิดเห็น'} · ${feedback.comments.filter(c=>c.event_id===event.id&&!c.parent_id).length}</summary>${discussionMarkup(feedback.comments.filter(comment=>comment.event_id===event.id),event.id,route,lang)}</details>`}</article>`;
   }).join("");
   const expiryHours = link.expiry_hours === null ? 48 : Number(link.expiry_hours);
   const hours = Number.isInteger(expiryHours) ? expiryHours : 48;
@@ -121,11 +152,9 @@ async function timeline(env, token, url, printable = false) {
     ? `<img class="profile" src="${photoPath}/profile.jpg" alt="" width="80" height="80">` : "";
   const pdf = env.BROWSER && env.PUBLIC_ORIGIN === url.origin
     ? `<a href="${route}/timeline.pdf?day=${encodeURIComponent(day)}&amp;lang=${lang}">${en ? "Download PDF" : "ดาวน์โหลด PDF"}</a>` : "";
-  const controls = printable ? "" : `<nav aria-label="${en ? "Choose a day" : "เลือกวัน"}">
+  const controls = printable ? "" : `<nav id="journal-days" class="journal-days" aria-label="${en ? "Choose a day" : "เลือกวัน"}">
     ${dayLink("all", en ? "All days" : "ทั้งหมด")}
     ${availableDays.map((value) => dayLink(value, value === today ? (en ? "Today" : "วันนี้") : dateLabel(value))).join("")}</nav>`;
-  const viewerLinks = printable ? "" : `<div class="viewer-links">
-    <a href="${route}?day=${encodeURIComponent(day)}&amp;lang=${en ? "th" : "en"}">${en ? "ไทย" : "English"}</a>${pdf}</div>`;
   const html = `<!doctype html><html lang="${lang}"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Little Paws</title>
     <style>
@@ -150,13 +179,12 @@ async function timeline(env, token, url, printable = false) {
       h2{break-after:avoid-page}h1{font-size:26pt}
       .photos img{width:auto;max-width:100%;height:auto;max-height:115mm}
     }
-    ${printable ? "" : careGalleryCss+interactionCss+customerThemeCss(theme)}
-    </style><main>${printable ? "" : customerThemeBanner(theme,route)}<header><strong>Little Paws Homestay Phuket</strong>
-    <div class="profile-heading">${profile}<div><span class="section-label">${title}</span><h1>${escape(link.name)}</h1></div></div>
-    ${viewerLinks}</header>${controls}
-    ${cards || `<p>${en ? "No activities yet." : "ยังไม่มีกิจกรรม"}</p>`}
-    <footer>${en ? `This link expires within ${hours} hours after check-out.` : `ลิงก์นี้จะหมดอายุภายใน ${hours} ชั่วโมงหลังเช็กเอาต์`}</footer>
-    </main>${printable ? "" : `<script src="${route}/gallery.js" defer></script>`}</html>`;
+    ${printable ? "" : careGalleryCss+interactionCss+customerThemeCss(theme)+(rewards?rewardsTimelineCss:"")+compactTimelineCss+timelineHeaderCss+customerBrandCss+journalCss}
+    </style><body${printable?'':' data-journal data-customer-brand data-theme="'+theme+'"'}${rewards?.theme?' class="rewards-'+(rewards.tier==='vip'?'vip':'member')+'-timeline"':''}><main>${printable ? `<header><strong>Little Paws Homestay Phuket</strong><div class="profile-heading">${profile}<div><span class="section-label">${title}</span><h1>${escape(link.name)}</h1></div></div></header>` : timelineHeader({name:link.name,profile,route,language:lang,day,pdf,familyEntry,pickupEntry,rewards})+journal.reading+journal.review+timelineRewardsMarkup(rewards?{...rewards,badge:false,welcome:false}:null,lang)}${printable?"":journal.cover+journal.story}${controls}
+    ${cards}${printable?(cards?"":`<p>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`):`<p data-journal-empty${activities.results.some(e=>day==='all'||e.recorded_at.slice(0,10)===day)?' hidden':''}>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`}
+    ${printable?"":journal.end+journal.manifest}
+    ${hours === 0 ? '' : `<footer>${linkExpiryDisplay(hours,en ? "en" : "th")}</footer>`}
+    </main>${printable ? "" : `<script src="${route}/gallery.js?v=love-invite-20261212" defer></script>`}</body></html>`;
   return respond(html, 200, {"Content-Type": "text/html; charset=utf-8", "Content-Language": lang});
 }
 
@@ -221,13 +249,19 @@ async function documentFont(env, token) {
 
 async function galleryScript(env, token) {
   const active = await env.DB.prepare(`SELECT 1 ${activeLink} WHERE ${activeCondition}`).bind(token).first();
-  return active ? respond(`(${installCarePhotoViewer.toString()})();(${guardianInteractions.toString()})();`,200,{"Content-Type":"text/javascript; charset=utf-8"}) : missing();
+  return active ? respond(`(${installDiaryHeadline.toString()})(${JSON.stringify(diaryHeadlines)},${nextDiaryHeadline.toString()});(${installTimelineJourney.toString()})();(${installCustomerReveal.toString()})();(${installCarePhotoViewer.toString()})();(${guardianInteractions.toString()})(${JSON.stringify(missingLevels)});(${installTimelineJournal.toString()})(${storedArchive.toString()});(${installTimelineDelight.toString()})();(${installRequiredIndicators.toString()})();(${installMissingReaction.toString()})(${JSON.stringify(missingLevels)});(${installActivityShare.toString()})();`,200,{"Content-Type":"text/javascript; charset=utf-8"}) : missing();
 }
 
 export default {
   async fetch(request, env) {
 
     const url = new URL(request.url);
+    if(url.hostname==='www.littlepawsphuket.com')return new Response(null,{status:['GET','HEAD'].includes(request.method)?308:405,headers:{Location:'https://littlepawsphuket.com'+url.pathname+url.search,'Cache-Control':'private, no-store'}});
+    if(url.pathname==='/demo/timeline'||url.pathname.startsWith('/demo/timeline/'))return demoTimelineRoute(request,env);
+    if(url.pathname==='/'||url.pathname==='/robots.txt'||url.pathname==='/sitemap.xml'||url.pathname==='/login'||url.pathname==='/me'||url.pathname.startsWith('/auth/')||url.pathname.startsWith('/activate/')||url.pathname.startsWith('/site/'))return customerSiteRoute(request,env);
+    if(url.pathname==='/book'||url.pathname.startsWith('/book/'))return publicBookingRoute(request,env);
+    if(url.pathname.startsWith('/family-visit/'))return familyGuestRoute(request,env);
+    if(url.pathname==='/family'||url.pathname.startsWith('/family/'))return familyProfileRoute(request,env);
     const path = url.pathname.split("/");
     const token = path[2];
     if (path[1] !== "updates" || !tokenPattern.test(token || "")) return missing();
@@ -251,7 +285,7 @@ export default {
         let form;try{form=JSON.parse(new TextDecoder().decode(bytes));}catch{return json({status:"invalid"},400);}
         if(!form || typeof form!=="object" || Array.isArray(form))return json({status:"invalid"},400);
         const result=await guardianInteraction(env.DB,token,form,shareActive);
-        return json(result,{saved:200,invalid:400,not_found:404,rate_limited:429}[result.status] || 400);
+        return json(result,{saved:200,invalid:400,not_found:404,rate_limited:429,conflict:409}[result.status] || 400);
       }
       if((path.length===5 || path.length===6) && path[3]==='videos' && /^\d+$/.test(path[4]) && (path.length===5 || path[5]==='poster.jpg')){
         if(!['GET','HEAD'].includes(request.method))return respond('Method not allowed',405);
@@ -276,6 +310,11 @@ export default {
         const active=await env.DB.prepare(`SELECT 1 ${activeLink} WHERE ${activeCondition}`).bind(token).first();
         if(!active)return missing();const asset=await customerThemeAsset(path[4],env);
         return asset ? respond(asset.bytes,200,{"Content-Type":asset.type}) : missing();
+      }
+      if(path.length===6&&path[3]==='memories'&&path[4]==='photos'&&/^\d+$/.test(path[5])){
+        const id=Number(path[5]);if(!Number.isSafeInteger(id)||id<1||!env.MEDIA)return missing();
+        const current=await env.DB.prepare(`SELECT s.id AS stay_id,s.customer_id,s.checkin,s.status,d.id AS dog_id,d.customer_id AS dog_customer_id ${activeLink} WHERE ${activeCondition}`).bind(token).first();if(!current)return missing();
+        const row=await timelineMemoryPhoto(env.DB,current,id);if(!validCarePhotoKey(row?.object_key,id))return missing();const object=await env.MEDIA.get(row.object_key);return object?respond(object.body,200,{'Content-Type':'image/jpeg'}):missing();
       }
       if (path.length === 4 && path[3] === "timeline.pdf") return await timelinePdf(env, token, url);
       if (path.length === 4 && path[3] === "profile.jpg") return await profilePhoto(env, token);

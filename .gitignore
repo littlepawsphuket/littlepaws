@@ -18,3 +18,12 @@ cloudflare/wrangler.staging.toml
 # Private release backups and local deployment copies
 .release-backups/
 .release-build/
+
+# Local reports, previews and one-off production data maintenance
+artifacts/
+outputs/
+.DS_Store
+cloudflare/dev/
+public-site/**/originals/
+public-site/**/masters/
+public-site/**/ai-masters/

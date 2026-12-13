@@ -1,3 +1,4 @@
+import {eventVideoHearts} from './care_interactions.mjs';
 import {authorizedStaff} from './stay_payments.mjs';
 import {validJpeg} from './dog_photos.mjs';
 export const videoLimit=50_000_000;
@@ -74,8 +75,8 @@ export async function inspectStoredVideo(media,key,size){
 }
 export async function eventVideos(db,ids){
  if(!ids.length)return [];
- try{return (await db.prepare(`SELECT id,event_id,object_key,poster_key,byte_size,duration_ms,mime,codec FROM care_videos
-  WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY id`).bind(JSON.stringify(ids)).all()).results;}
+ try{const rows=(await db.prepare(`SELECT id,event_id,object_key,poster_key,byte_size,duration_ms,mime,codec FROM care_videos
+  WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY id`).bind(JSON.stringify(ids)).all()).results;if(!rows.length)return rows;const hearts=await eventVideoHearts(db,ids);const liked=new Set(hearts.map(h=>h.video_id));return rows.map(row=>({...row,hearted:liked.has(row.id)}));}
  catch(error){if(/no such table.*care_videos/i.test(String(error)))return [];throw error;}
 }
 async function clean(media,key){try{await media.delete(key);}catch{}}
@@ -151,4 +152,4 @@ export async function staffVideo(db,scope){return db.prepare(`SELECT v.* FROM ca
 export const videoCss=`.care-video-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.65rem;margin-top:.65rem}
 .care-video-tile{min-width:0;background:var(--tint,#eef6f3);border:1px solid var(--line,#c9ded2);border-radius:1rem;padding:.55rem}
 .care-video-tile video{display:block;width:100%;max-height:34rem;border-radius:.8rem;background:#152721;object-fit:contain}
-.care-video-tile p{margin:.3rem 0;font-size:.85rem}.care-video-tile a{overflow-wrap:anywhere}`;
+.care-video-heart{display:flex;width:max-content;max-width:100%}.care-video-tile p{margin:.3rem 0;font-size:.85rem}.care-video-tile a{overflow-wrap:anywhere}`;

@@ -1,3 +1,4 @@
+import {extraTypes,validExtraTypes} from './booking_extras.mjs';
 import {careTemplates,validCareTemplates,mergeCareTemplates} from "./care_templates.mjs";
 import {configuredRates,defaultRates} from "./booking_writes.mjs";
 import {validDay} from "./bookings.mjs";
@@ -8,7 +9,7 @@ export const themes = {
   songkran:"สงกรานต์",buddhist:"วันสำคัญทางพระพุทธศาสนา",japan:"ญี่ปุ่น",
 };
 
-const settingKeys = ["rates","capacity","care_link_hours","care_activities","care_templates","theme"];
+const settingKeys = ["extra_charge_types","rates","capacity","care_link_hours","care_activities","care_templates","theme"];
 const authorizedAdmin = `EXISTS (SELECT 1 FROM app_users u JOIN staff_access_identities a ON a.user_id=u.id
   WHERE u.id=? AND a.email=? AND u.active=1 AND u.is_admin=1)`;
 
@@ -33,7 +34,7 @@ export async function systemSettings(db) {
   const stored = Object.fromEntries(settings.results.map(({key,value}) => [key,value]));
   const revisions = Object.fromEntries(settingKeys.map((key) => [key,stored[key] ?? null]));
   return {
-    rates:configuredRates(stored.rates), capacity:decode(stored.capacity,0),
+    extra_charge_types:extraTypes(stored.extra_charge_types),rates:configuredRates(stored.rates), capacity:decode(stored.capacity,0),
     careLinkHours:decode(stored.care_link_hours,48), theme:themeName(decode(stored.theme,"classic")),
     activities:customActivities(stored.care_activities), standardActivities:Object.values(standardActivities),
     templates:careTemplates(stored.care_templates,{...standardActivities,...Object.fromEntries(customActivities(stored.care_activities).map(label=>["activity:"+label,label]))}),
@@ -66,7 +67,8 @@ export async function saveSystemSetting(db,form,actor) {
   const {section,revisions} = form;
   const expected = revisions && typeof revisions === "object" ? revisions : {};
   let changes;
-  if (section === "rates") {
+  if(section === "extras" && validExtraTypes(form.extra_charge_types)){changes={extra_charge_types:form.extra_charge_types.map(r=>({...r,name:r.name.trim()}))};}
+  else if (section === "rates") {
     const rates = normalizedRates(form.ratesCents);
     if (rates) changes = {rates};
   } else if (section === "capacity") {

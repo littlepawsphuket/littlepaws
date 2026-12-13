@@ -1,3 +1,4 @@
+import {missingCommentBody,missingCommentLevel} from './missing_reaction.mjs';
 import {authorizedStaff} from './stay_payments.mjs';
 
 const validId=id=>Number.isSafeInteger(id) && id>0;
@@ -9,7 +10,7 @@ export async function eventInteractions(db,eventIds,actor=null) {
   const ids=JSON.stringify(eventIds);
   const actorKey=actor ? 'staff:'+actor.id : 'guardian';
   const [comments,hearts]=await db.batch([
-    db.prepare(`SELECT c.id,c.event_id,c.parent_id,c.author_kind,
+    db.prepare(`SELECT c.id,c.event_id,c.parent_id,c.author_kind,c.request_key AS internal_key,
       CASE WHEN state.deleted_at IS NULL THEN c.body ELSE '' END AS body,c.created_at,state.updated_at,state.deleted_at,
       CASE WHEN state.deleted_at IS NULL AND ((?='guardian' AND c.author_kind='guardian') OR
         (?<>'guardian' AND c.author_kind='staff' AND 'staff:'||c.staff_user_id=?)) THEN 1 ELSE 0 END AS can_edit,
@@ -20,7 +21,13 @@ export async function eventInteractions(db,eventIds,actor=null) {
     db.prepare(`SELECT h.photo_id,p.event_id FROM care_photo_hearts h JOIN care_photos p ON p.id=h.photo_id
       WHERE p.event_id IN (SELECT value FROM json_each(?))`).bind(ids),
   ]);
-  return {comments:comments.results,hearts:hearts.results};
+  return {comments:comments.results.map(({internal_key,...comment})=>({...comment,reaction_level:missingCommentLevel({...comment,internal_key})})),hearts:hearts.results};
+}
+
+export async function eventVideoHearts(db,eventIds){
+ if(!eventIds.length)return [];
+ try{return (await db.prepare(`SELECT h.video_id,v.event_id FROM care_video_hearts h JOIN care_videos v ON v.id=h.video_id WHERE v.event_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(eventIds)).all()).results;}
+ catch(error){if(/no such table.*care_(?:video_hearts|videos)/i.test(String(error)))return [];throw error;}
 }
 
 // The household's link represents one guardian: one heart per photo, shared across their devices.
@@ -34,6 +41,40 @@ export async function guardianInteraction(db,token,form,activeSql) {
   const visible=`e.id=? AND e.customer_visible=1 AND ${guard}`;
   const args=[form.eventId,token];
   const now=new Date().toISOString();
+  if(form.action==='missing-reaction'){
+    const body=missingCommentBody(form.level);if(!body||!(form.expectedLevel===null||(Number.isInteger(form.expectedLevel)&&form.expectedLevel>=1&&form.expectedLevel<=10)))return {status:'invalid'};
+    const key='guardian-missing:'+form.eventId;
+    const current=await db.prepare(`SELECT c.id,c.event_id,c.body,c.request_key AS internal_key,state.deleted_at FROM care_events e LEFT JOIN care_comments c ON c.event_id=e.id AND c.request_key=? LEFT JOIN care_comment_state state ON state.comment_id=c.id WHERE ${visible}`).bind(key,...args).first();
+    if(!current)return {status:'not_found'};
+    const reactionResult=async status=>{const allowed=await db.prepare(`SELECT e.id FROM care_events e WHERE ${visible}`).bind(...args).first();return allowed?{status,comments:(await eventInteractions(db,[form.eventId])).comments}:{status:'not_found'};};
+    const existing=missingCommentLevel(current);
+    if(existing===form.level)return reactionResult('saved');
+    if(existing!==form.expectedLevel)return reactionResult('conflict');
+    if(!current.id){
+      await db.prepare(`INSERT INTO care_comments(event_id,author_kind,body,created_at,request_key) SELECT e.id,'guardian',?,?,? FROM care_events e WHERE ${visible} AND (SELECT COUNT(*) FROM care_comments c WHERE c.event_id=e.id AND c.author_kind='guardian')<100 ON CONFLICT(request_key) DO NOTHING`).bind(body,now,key,...args).run();
+    }else{
+      const changed=await db.prepare(`UPDATE care_comments SET body=? WHERE id=? AND body=? AND request_key=? AND EXISTS(SELECT 1 FROM care_events e WHERE e.id=care_comments.event_id AND ${visible}) AND (SELECT deleted_at FROM care_comment_state WHERE comment_id=care_comments.id) IS ?`).bind(body,current.id,current.body,key,...args,current.deleted_at||null).run();
+      if(changed.meta?.changes)await db.prepare(`INSERT INTO care_comment_state(comment_id,updated_at,deleted_at) SELECT c.id,?,NULL FROM care_comments c JOIN care_events e ON e.id=c.event_id WHERE c.id=? AND c.body=? AND ${visible} AND (SELECT deleted_at FROM care_comment_state WHERE comment_id=c.id) IS ? ON CONFLICT(comment_id) DO UPDATE SET updated_at=excluded.updated_at,deleted_at=NULL WHERE care_comment_state.deleted_at IS ?`).bind(now,current.id,body,...args,current.deleted_at||null,current.deleted_at||null).run();
+    }
+    const guarded=await reactionResult('saved');if(guarded.status==='not_found')return guarded;const result=guarded.comments;
+    return result.some(c=>c.reaction_level===form.level)?{status:'saved',comments:result}:{status:'conflict',comments:result};
+  }
+  if(form.action==='favorite') {
+    if(!validId(form.photoId)||typeof form.favorite!=='boolean')return {status:'invalid'};
+    const owned=`FROM care_photos p JOIN care_events e ON e.id=p.event_id JOIN stays owner_stay ON owner_stay.id=e.stay_id JOIN dogs owner_dog ON owner_dog.id=e.dog_id WHERE p.id=? AND owner_dog.customer_id=owner_stay.customer_id AND ${visible}`;
+    if(form.favorite)await db.prepare(`INSERT INTO family_photo_favorites(customer_id,photo_id,created_at) SELECT owner_stay.customer_id,p.id,? ${owned} ON CONFLICT(customer_id,photo_id) DO NOTHING`).bind(now,form.photoId,...args).run();
+    else await db.prepare(`DELETE FROM family_photo_favorites WHERE (customer_id,photo_id) IN (SELECT owner_stay.customer_id,p.id ${owned})`).bind(form.photoId,...args).run();
+    const allowed=await db.prepare(`SELECT EXISTS(SELECT 1 FROM family_photo_favorites f WHERE f.customer_id=owner_stay.customer_id AND f.photo_id=p.id) favorite ${owned}`).bind(form.photoId,...args).first();
+    return allowed?{status:'saved',favorite:!!allowed.favorite}:{status:'not_found'};
+  }
+  if(form.action==='video-heart') {
+    if(!validId(form.videoId)||typeof form.liked!=='boolean')return {status:'invalid'};
+    const scope=`FROM care_videos v JOIN care_events e ON e.id=v.event_id WHERE v.id=? AND ${visible}`;
+    if(form.liked)await db.prepare(`INSERT INTO care_video_hearts(video_id,created_at) SELECT v.id,? ${scope} ON CONFLICT(video_id) DO NOTHING`).bind(now,form.videoId,...args).run();
+    else await db.prepare(`DELETE FROM care_video_hearts WHERE video_id IN (SELECT v.id ${scope})`).bind(form.videoId,...args).run();
+    const allowed=await db.prepare(`SELECT v.id,EXISTS(SELECT 1 FROM care_video_hearts h WHERE h.video_id=v.id) liked ${scope}`).bind(form.videoId,...args).first();
+    return allowed?{status:'saved',liked:!!allowed.liked}:{status:'not_found'};
+  }
   if(form.action==='heart') {
     if(!validId(form.photoId) || typeof form.liked!=='boolean')return {status:'invalid'};
     if(form.liked)await db.prepare(`INSERT INTO care_photo_hearts(photo_id,created_at)
@@ -56,7 +97,7 @@ export async function guardianInteraction(db,token,form,activeSql) {
       AND (SELECT COUNT(*) FROM care_comments c WHERE c.event_id=e.id AND c.author_kind='guardian')<100
       AND NOT EXISTS(SELECT 1 FROM care_comments c JOIN care_events ce ON ce.id=c.event_id
         WHERE ce.stay_id=e.stay_id AND ce.dog_id=e.dog_id AND c.author_kind='guardian'
-          AND julianday(c.created_at)>julianday(?)-10.0/86400)
+          AND c.request_key NOT LIKE 'guardian-missing:%' AND julianday(c.created_at)>julianday(?)-10.0/86400)
     ON CONFLICT(request_key) DO NOTHING`).bind(form.body.trim(),now,form.key,...args,now).run();
   const allowed=await db.prepare(`SELECT e.id,EXISTS(SELECT 1 FROM care_comments c WHERE c.event_id=e.id
     AND c.author_kind='guardian' AND c.request_key=?) AS saved FROM care_events e WHERE ${visible}`)
@@ -105,6 +146,7 @@ async function commentMutation(db,form,scope,args,actor) {
       (form.action==='edit-comment' && (typeof form.body!=='string' || !form.body.trim() || form.body.trim().length>500)))return {status:'invalid'};
     const permitted=`${active} AND ${identity} AND c.body=?`;
     const bindings=[form.commentId,...args,...ownership,form.expectedBody];
+    if(form.action==='edit-comment'&&await db.prepare(`SELECT 1 FROM care_comments c JOIN care_events e ON e.id=c.event_id WHERE ${active} AND c.request_key='guardian-missing:'||e.id`).bind(form.commentId,...args).first())return {status:'invalid'};
     if(form.action==='delete-comment') {
       await db.prepare(`INSERT INTO care_comment_state(comment_id,deleted_at)
         SELECT c.id,? FROM care_comments c JOIN care_events e ON e.id=c.event_id WHERE ${permitted}
@@ -135,9 +177,17 @@ export async function staffCommentMutation(db,stayId,dogId,form,actor) {
 }
 
 export const interactionCss=`
+.care-comment.is-missing-reaction{border-color:var(--customer-rose,#c58b48);background:var(--customer-ivory,#fff8ef)}.care-comment.is-missing-reaction .care-comment-body{font-weight:600}
 .care-photo-tile{min-width:0;margin:0}.care-photo-tile>a{display:block}.care-media-gallery>.care-photo-tile:only-child{grid-column:1/-1}
 .care-heart{display:inline-flex;align-items:center;gap:7px;min-height:42px;margin:8px 0 0;padding:7px 14px;border:1px solid #e2b8c6;border-radius:999px;background:#fff5f8;color:#a3375b;font:inherit;cursor:pointer}
 .care-heart svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8}.care-heart[aria-pressed=true]{background:#ffe1eb}.care-heart[aria-pressed=true] svg{fill:currentColor}
+body .care-heart:is([data-photo],[data-video]){position:relative}
+body .care-heart:is([data-photo],[data-video])[aria-pressed=true] svg{fill:#dc3045;stroke:#dc3045}
+.care-heart.care-love-pop svg{animation:care-love-pop 520ms ease-out;transform-origin:center}
+.care-heart.care-love-pop::after{content:"";pointer-events:none;position:absolute;left:24px;top:50%;width:4px;height:4px;border-radius:50%;background:transparent;box-shadow:0 -17px #dc3045,15px -9px #ec7690,15px 9px #dc3045,0 17px #ec7690,-15px 9px #dc3045,-15px -9px #ec7690;animation:care-love-spark 550ms ease-out both}
+@keyframes care-love-pop{0%,100%{transform:scale(1)}30%{transform:scale(1.35)}55%{transform:scale(.9)}75%{transform:scale(1.12)}}
+@keyframes care-love-spark{0%{opacity:0;transform:translate(-50%,-50%) scale(.45)}20%{opacity:.9}100%{opacity:0;transform:translate(-50%,-50%) scale(1.7)}}
+@media(prefers-reduced-motion:reduce){.care-heart.care-love-pop svg{animation:none}.care-heart.care-love-pop::after{display:none;animation:none}}
 .care-discussion{margin:16px 0 0;padding:14px;border:1px solid var(--season-border,#d2e3d9);border-radius:16px;background:var(--season-card,#f6faf7)}
 .care-discussion h4{margin:0 0 10px;font-size:16px}.care-comment{padding:10px 12px;margin:8px 0;background:#fff;border-radius:12px;border:1px solid #dce9e1}
 .care-comment[data-author=staff]{margin-inline-start:20px;border-inline-start:3px solid #327965;background:#f1f8f5}
@@ -180,7 +230,7 @@ export const notificationCss=`
 #care-notification-count{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;line-height:19px;padding:0 3px;box-sizing:border-box;border-radius:999px;background:#ba3657;color:white;font-size:11px;font-weight:700}
 .staff-app .care-notifications{box-sizing:border-box;width:min(520px,calc(100vw - 24px));max-height:85vh;padding:20px;border-radius:22px;overflow:auto}
 .staff-app .care-notifications .heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.staff-app .care-notifications h3{margin:0;font-size:18px}
-.staff-app .care-notification-list{display:grid;gap:10px}.staff-app .care-notification-item{display:block;text-align:start;white-space:normal;width:100%;padding:14px;margin:0;border:1px solid var(--season-border,#c8ded4);background:var(--season-card,#f4faf5);color:var(--brand-teal,#155747);border-radius:14px}
-.staff-app .care-notification-item p{margin:6px 0;color:#30483b;overflow-wrap:anywhere;line-height:1.6}.staff-app .care-notification-item small{color:#6c8075}
+.staff-app .care-notification-list{display:grid;gap:10px}.staff-app .care-notification-item{display:block;text-align:start;white-space:normal;width:100%;padding:14px;margin:0;border:1px solid var(--season-border,#c8ded4);background:var(--brand-vanilla,#fff8ef);color:var(--brand-espresso,#4a2915);border-radius:14px}
+.staff-app .care-notification-item strong{color:inherit}.staff-app .care-notification-item p{margin:6px 0;color:inherit;overflow-wrap:anywhere;line-height:1.6}.staff-app .care-notification-item small{color:var(--brand-muted,#71523d);opacity:1}.staff-app .care-notification-item:hover{border-color:var(--brand-walnut,#80502d)}
 @media(max-width:480px){.staff-app .header-controls .care-notification-bell{width:38px;height:38px;min-width:38px}.staff-app .app-header{column-gap:8px}.staff-app .brand-title strong{font-size:13px!important}}
 `;

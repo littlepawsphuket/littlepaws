@@ -25,12 +25,12 @@ async function inlineAsset(media,key,type,limit) {
   return bytes.length <= limit ? "data:"+type+";base64,"+base64(bytes) : null;
 }
 
-export async function documentAssets(env) {
+export async function documentAssets(env,{includeMascot=true}={}) {
   const theme = await selectedTheme(env.DB);
   let budget = 5 * 1024 * 1024;
   async function asset(key,type,limit) {
     if (budget < 64) return null;
-    let value = await inlineAsset(env.MEDIA,key,type,Math.min(limit,Math.floor((budget-64)*3/4)));
+    let value = key === "brand/little-paws-logo.png" ? null : await inlineAsset(env.MEDIA,key,type,Math.min(limit,Math.floor((budget-64)*3/4)));
     const bundled = (typeof LITTLE_PAWS_EMBED_UI_ASSETS==='undefined'||LITTLE_PAWS_EMBED_UI_ASSETS) && key.startsWith("brand/") ? uiAssets[key.slice(6)] : null;
     if (!value && bundled && bundled[1].length*3/4<=limit && bundled[1].length+64<=budget) {
       value = "data:"+type+";base64,"+bundled[1];
@@ -44,7 +44,7 @@ export async function documentAssets(env) {
   }
   const font = await asset("brand/sukhumvit-set.woff2","font/woff2",512*1024);
   const logo = await asset("brand/little-paws-logo.png","image/png",512*1024);
-  const mascot = await asset("brand/"+(theme === "classic" ? "balen-gucci-relax" : "mascot-"+theme)+".webp","image/webp",768*1024);
+  const mascot = includeMascot ? await asset("brand/"+(theme === "classic" ? "balen-gucci-relax" : "mascot-"+theme)+".webp","image/webp",768*1024) : null;
   return {theme,font,logo,mascot,asset};
 }
 
@@ -62,7 +62,8 @@ export async function documentData(env, kind, id, paymentId, format, lang) {
     deposit = record.payments.find((payment) => payment.id === paymentId && payment.payment_type === "deposit");
     if (!deposit) return null;
   }
-  const dogIds = record.dogs.map((dog) => dog.id);
+  const compactDeposit=kind==="deposit" && format==="png";
+  const dogIds = compactDeposit ? [] : record.dogs.map((dog) => dog.id);
   const [photos,stayExtras] = await db.batch([
     db.prepare(`SELECT dog_id,object_key FROM dog_photos WHERE dog_id IN (SELECT value FROM json_each(?))`)
       .bind(JSON.stringify(dogIds)),
@@ -70,7 +71,7 @@ export async function documentData(env, kind, id, paymentId, format, lang) {
       (SELECT ${lang === "en" ? "COALESCE(terms_en,terms)" : "terms"} FROM stay_consents WHERE stay_id=s.id ORDER BY id DESC LIMIT 1) AS terms
       FROM stays s JOIN customers c ON c.id=s.customer_id WHERE s.id=?`).bind(kind === "stay" ? id : null),
   ]);
-  const {theme,font,logo,mascot,asset} = await documentAssets(env);
+  const {theme,font,logo,mascot,asset} = await documentAssets(env,{includeMascot:!compactDeposit&&!(kind==='booking'&&format==='png')});
   const extras = stayExtras.results[0] || {};
   const photoMap = new Map(photos.results.map((row) => [row.dog_id,row.object_key]));
   const dogs = [];

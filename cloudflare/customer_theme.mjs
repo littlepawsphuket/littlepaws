@@ -1,11 +1,7 @@
+import {themePalettes,presentationThemeCss} from './presentation_theme.mjs';
 import {storedUiAssetBytes} from './ui_asset_storage.mjs';
 import {uiAssets} from './ui_assets.mjs';
-const palettes={
-  classic:['#155747','#f2f7f3','#e7f2e9','#c8ded4'],christmas:['#185040','#f4f8f5','#e5f1e9','#bed8ca'],
-  valentine:['#85274f','#fff5f8','#f8e3eb','#eac3d3'],halloween:['#653767','#fbf5fa','#f1e6f8','#d9c4d9'],
-  songkran:['#0e5969','#f2fbfb','#dff6f6','#badce2'],buddhist:['#76511f','#fffaf1','#fbefd9','#e4d1a6'],
-  japan:['#873750','#fcf6fa','#f8edf0','#e3bdce'],
-};
+const palettes=Object.fromEntries(Object.entries(themePalettes).map(([name,p])=>[name,[p.accent,p.page,p.soft,p.border]]));
 export function customerTheme(raw){let theme;try{theme=JSON.parse(raw);}catch{}return Object.hasOwn(palettes,theme)?theme:'classic';}
 export function customerThemeCss(theme){const [accent,page,wash,line]=palettes[theme] || palettes.classic;
 return `:root{--brand-teal:${accent};--accent:${accent};--season-card:${wash};--season-border:${line}}
@@ -18,7 +14,7 @@ a,.section-label,h2{color:${accent}}nav a[aria-current]{background:${accent}}tim
 .customer-brand img{width:55px;height:55px;object-fit:contain;flex:none}.customer-brand strong{line-height:1.4}
 .customer-banner[data-theme=classic] .customer-brand{color:${accent};text-shadow:none}.customer-banner[data-theme=classic]{min-height:130px}
 @media(max-width:480px){main{padding:12px}.customer-banner{min-height:145px}.customer-brand{padding:12px;font-size:14px}.customer-brand img{width:44px;height:44px}.customer-mascot{width:135px}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}`;
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}${presentationThemeCss}`;
 }
 export function customerThemeBanner(theme,route){
  const asset=name=>route+'/theme/'+name;

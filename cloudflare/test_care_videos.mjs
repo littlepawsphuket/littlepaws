@@ -51,6 +51,8 @@ const sqlite=new DatabaseSync(':memory:');sqlite.exec(`PRAGMA foreign_keys=ON;
  CREATE TABLE system_settings(key PRIMARY KEY,value);CREATE TABLE dog_photos(dog_id,object_key);CREATE TABLE app_user_photos(object_key);CREATE TABLE transactions(receipt);
 `);
 sqlite.exec(await readFile(new URL('./care_videos.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('./care_interactions.sql',import.meta.url),'utf8'));
+// Current public timeline projects the stay dates and dog ownership.
+sqlite.exec("ALTER TABLE stays ADD COLUMN checkin TEXT DEFAULT '2026-11-20';ALTER TABLE stays ADD COLUMN checkout TEXT DEFAULT '2026-12-10';ALTER TABLE dogs ADD COLUMN customer_id INTEGER DEFAULT 1;");
 for(const [stay,dog,key] of [[1,1,'a'],[1,2,'b'],[2,1,'c']])sqlite.prepare('INSERT INTO care_share_links(stay_id,dog_id,token) VALUES(?,?,?)').run(stay,dog,key.repeat(43));
 const db={prepare(sql){return {bind:(...args)=>({first:async()=>sqlite.prepare(sql).get(...args),all:async()=>{if(/^\s*(?:SELECT|WITH|PRAGMA)\b/i.test(sql))return {results:sqlite.prepare(sql).all(...args)};const result=sqlite.prepare(sql).run(...args);return {results:[],meta:{changes:result.changes}};},run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})})};},async batch(statements){sqlite.exec('BEGIN');try{const result=[];for(const stmt of statements)result.push(await stmt.all());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
 const objects=new Map(),reads=[];

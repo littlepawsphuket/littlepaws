@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';import {monthExpiry,oneYearExpiry} from './rules.mjs';import {pricePreview,initialPlan} from './pricing.mjs';
+for(const [start,months,last] of [['2026-12-11T12:00:00+07:00',18,'2028-06-10'],['2026-01-31T23:59:59+07:00',1,'2026-02-28'],['2028-01-31T12:00:00+07:00',1,'2028-02-29'],['2028-02-29T12:00:00+07:00',12,'2029-02-28'],['2026-12-31T12:00:00+07:00',2,'2027-02-28'],['2026-01-15T12:00:00+07:00',1,'2026-02-14'],['2026-12-11T12:00:00+07:00',121,'2037-01-10'],['2026-12-31T17:30:00Z',1,'2027-01-31']]){const q=monthExpiry(start,months);assert.equal(q.last_valid_day,last);assert.equal(new Date(Date.parse(q.expires_exclusive)-1).toLocaleDateString('en-CA',{timeZone:'Asia/Bangkok'}),last);}
+for(const value of [0,-1,1.5,'18',NaN,Infinity,Number.MAX_SAFE_INTEGER])assert.throws(()=>monthExpiry('2026-12-11T00:00:00Z',value));
+for(const day of ['2026-11-26','2026-12-31','2027-02-28'])assert.deepEqual(monthExpiry(day+'T12:00:00+07:00',12),oneYearExpiry(day+'T12:00:00+07:00'));
+assert.equal(pricePreview({...initialPlan(),validity_months:121}).config.validity_months,121);
+console.log('Calendar month validity passed: flexible month counts, Thai boundary, anniversary day, month-end and leap day, unchanged ordinary 12-month dates.');

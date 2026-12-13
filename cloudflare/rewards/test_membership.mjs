@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
+import {sqliteAdapter,fixtureSql} from './test_rewards.mjs';
+import {assessMembership,spendingProgress,membershipView} from './membership.mjs';
+import {enrollMember,adjustStamps,walletBalance} from './repository.mjs';
+const actor={id:1,email:'admin@example.test'},sql=new DatabaseSync(':memory:');sql.exec(fixtureSql);
+for(const file of ['001_foundation.sql','002_membership_periods.sql'])sql.exec(await readFile(new URL('./migrations/'+file,import.meta.url),'utf8'));
+const db=sqliteAdapter(sql),start=new Date('2026-12-01T03:00:00.000Z');let tx=10;
+async function spend(memberId,amount,at){tx++;sql.prepare('INSERT INTO transactions(id,amount,customer_id,kind,payment_type) VALUES(?,?,?,?,?)').run(tx,amount/100,memberId,'income','additional');sql.prepare("INSERT INTO rewards_spending_transactions(id,member_id,source_transaction_id,source_line,source_hash,kind,amount_cents,occurred_at,recorded_at) VALUES(?,?,?,?,?,'boarding',?,?,?)").run(crypto.randomUUID(),memberId,tx,'test-line','synthetic',amount,at,at);}
+const one=(await enrollMember(db,1,actor,start)).member.id;await spend(one,999900,'2026-11-30T03:00:00.000Z');assert.equal((await assessMembership(db,one,actor,start)).tier,'member');
+await spend(one,100,start.toISOString());const upgrade=await assessMembership(db,one,actor,start);assert.equal(upgrade.kind,'qualification');assert.equal(upgrade.vip_expires_at,'2027-11-30T17:00:00.000Z');
+let member=sql.prepare('SELECT * FROM rewards_memberships WHERE id=?').get(one);assert.equal((await spendingProgress(db,member,start.toISOString())).spending_cents,0);
+await spend(one,1000000,'2026-12-02T03:00:00.000Z');assert.equal((await assessMembership(db,one,actor,new Date('2027-01-01T03:00:00.000Z'))).status,'ready');assert.equal(sql.prepare('SELECT COUNT(*) n FROM rewards_membership_periods').get().n,1);
+const operationCount=sql.prepare('SELECT COUNT(*) n FROM rewards_operations').get().n;const projected=await membershipView(db,sql.prepare('SELECT * FROM rewards_memberships WHERE id=?').get(one),upgrade.vip_expires_at);assert.equal(projected.tier,'vip');assert.equal(projected.vip_expires_at,'2028-11-30T17:00:00.000Z');assert.equal(sql.prepare('SELECT COUNT(*) n FROM rewards_operations').get().n,operationCount);
+const renewal=await assessMembership(db,one,actor,new Date(upgrade.vip_expires_at));assert.equal(renewal.kind,'renewal');assert.equal(renewal.vip_expires_at,'2028-11-30T17:00:00.000Z');assert.equal((await assessMembership(db,one,actor,new Date(upgrade.vip_expires_at))).status,'ready');
+member=sql.prepare('SELECT * FROM rewards_memberships WHERE id=?').get(one);assert.equal((await spendingProgress(db,member,upgrade.vip_expires_at)).spending_cents,0);
+const two=(await enrollMember(db,2,actor,start)).member.id;await spend(two,1000000,start.toISOString());const secondUpgrade=await assessMembership(db,two,actor,start);
+await adjustStamps(db,{member_id:two,expected_revision:1,delta_units:10000,key:'a'.repeat(32),reason:'Synthetic surviving lot'},actor,new Date('2027-01-01T03:00:00.000Z'));
+assert.equal((await membershipView(db,sql.prepare('SELECT * FROM rewards_memberships WHERE id=?').get(two),secondUpgrade.vip_expires_at)).tier,'member');
+const downgraded=await assessMembership(db,two,actor,new Date(secondUpgrade.vip_expires_at));assert.equal(downgraded.kind,'downgrade');assert.equal((await walletBalance(db,two,secondUpgrade.vip_expires_at)).balance_units,10000);
+assert.equal((await assessMembership(db,two,actor,new Date(secondUpgrade.vip_expires_at))).tier,'member');
+await spend(two,999900,'2027-12-01T03:00:00.000Z');assert.equal((await assessMembership(db,two,actor,new Date('2027-12-01T04:00:00.000Z'))).tier,'member');
+console.log('Rewards membership assessment passed: rolling threshold, exact qualifying-payment exclusion, one renewal per completed member-year, no excess carry, downgrade watermark and stamps preserved. Source attribution/hooks remain separate integration work.');

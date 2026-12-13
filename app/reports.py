@@ -37,7 +37,7 @@ def make_report(db, name, start, end, filters, lang, balance_sql):
         kind = filters.get('kind', '')
         category = filters.get('category', '')
         data = db.execute("""SELECT t.*,c.name customer FROM transactions t LEFT JOIN customers c ON c.id=t.customer_id
-             WHERE occurred_on BETWEEN ? AND ? AND (?='' OR kind=?) AND (?='' OR category=?)
+             WHERE COALESCE(t.payment_method,'')!='advance' AND occurred_on BETWEEN ? AND ? AND (?='' OR kind=?) AND (?='' OR category=?)
              ORDER BY occurred_on DESC,id DESC""", (*params, kind, kind, category, category)).fetchall()
         kinds = {'income': label('รายรับ', 'Income'), 'refund': label('เงินคืน', 'Refunds'), 'expense': label('รายจ่าย', 'Expenses')}
         methods = {'deposit': label('มัดจำ', 'Deposits'), 'checkin': label('รับวันเข้าพัก', 'Check-in payments'),

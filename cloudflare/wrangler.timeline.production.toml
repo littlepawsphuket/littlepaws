@@ -4,10 +4,31 @@ compatibility_date = "2026-11-17"
 keep_names = false
 # Production route serves token-scoped customer timelines; bucket stays private.
 workers_dev = true
+routes = [
+  { pattern = "littlepawsphuket.com", zone_id = "6b0cf889b119da7a76bf664112e5ba54", custom_domain = true },
+  { pattern = "www.littlepawsphuket.com", zone_id = "6b0cf889b119da7a76bf664112e5ba54", custom_domain = true },
+]
 preview_urls = false
 
+# Only allowlisted public homepage images and styles; customer media stays in R2.
+[assets]
+directory = "../public-site/private-club/dist"
+binding = "PUBLIC_SITE_ASSETS"
+# Script-free card frames require the exact allowlisted .html path (no extension redirect).
+html_handling = "none"
+run_worker_first = true
+
 [vars]
-PUBLIC_ORIGIN = "https://little-paws-timeline.jaturong.workers.dev"
+CUSTOMER_PASSWORD_LOGIN = "1"
+REWARDS_ENVIRONMENT = "production"
+REWARDS_ENABLED = "1"
+REWARDS_RELEASE = "v1.1-selected"
+REWARDS_WRITES = "1"
+REWARDS_SERVICE_WRITES = "1"
+REWARDS_AUTO_PROCESS = "1"
+REWARDS_AUTOMATION_ACTOR_ID = "1"
+REWARDS_PORTAL_PREVIEW = "1"
+PUBLIC_ORIGIN = "https://littlepawsphuket.com"
 
 [browser]
 binding = "BROWSER"

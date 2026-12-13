@@ -1,0 +1,14 @@
+{
+  "source": "User-supplied Photo 1.jpg on 2026-12-10",
+  "original_sha256": "6ce5732ccc5bc8e0ca710d518c7d81d91b84e6be62a91ceee72ff46b084e0f14",
+  "operations": [
+    "Tight crop around original wordmark, original paw, rules and slogan; no lettering or mark was redrawn",
+    "Display PNG resized proportionally to 640 x 332",
+    "Favicon is a square crop of the original paw only",
+    "Deterministic alpha extraction from original ink pixels, preserving glyph and symbol geometry; no AI redrawing",
+    "Espresso and Honey ink on transparent PNG, dark surfaces recolour alpha to light ink through CSS/Canvas",
+    "Removed isolated JPEG background speckles smaller than 12 source pixels; retained full-resolution alpha master",
+    "Transparent favicon cropped from the same original paw"
+  ],
+  "ai_generated": false
+}

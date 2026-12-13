@@ -1,0 +1,34 @@
+import {requireAdmin} from './repository.mjs';
+import {integer,instant,fail,refundStampUnits} from './rules.mjs';
+import {validDay} from '../bookings.mjs';
+import {overnightPricing,savedBoardingPrice} from '../boarding_pricing.mjs';
+import {bookingWarnings,bookingSnapshot} from '../booking_warnings.mjs';
+import {passBookingState} from '../stay_pass/booking_state.mjs';
+import {adminGuard,actorArgs,digest} from '../stay_pass/repository.mjs';
+import {validateServiceSnapshot} from './service_terms.mjs';
+import {additionalServiceTerms} from './stay_changes.mjs';
+export async function quoteRewardBookingChange(db,input,actor,now=new Date()){
+ await requireAdmin(db,actor);integer(input.booking_id,1);integer(input.member_id,1);integer(input.nights,1,366);
+ const booking=await db.prepare('SELECT a.*,ROUND(a.agreed_total*100) total_cents,m.id member_id,m.revision member_revision FROM appointments a JOIN rewards_memberships m ON m.customer_id=a.customer_id WHERE a.id=? AND m.id=?').bind(input.booking_id,input.member_id).first();if(!booking)fail('not_found');if(booking.status!=='pending'||booking.stay_id!==null)fail('booking_not_pending');
+ const price=await savedBoardingPrice(db,'booking',booking.id);if(!price?.rewards_redemption||booking.service_type!=='overnight')fail('reward_booking_required');
+ if(!validDay(input.checkin)||!validDay(input.checkout)||input.checkout<input.checkin||input.nights<booking.charged_nights)fail('shortening_review_required');
+ const notice=refundStampUnits({units:100,arrival:booking.checkin+'T'+price.checkin_time+':00+07:00',notified:now.toISOString(),cause:'customer'});if(notice.percent!==0)fail('close_date_change_review_required');
+ const pets=(await db.prepare('SELECT dog_id id,nightly_rate_cents FROM appointment_dogs WHERE appointment_id=? ORDER BY dog_id').bind(booking.id).all()).results;
+ const changed=overnightPricing({pricingVersion:1,service:'overnight',checkin:input.checkin,checkout:input.checkout,checkinTime:input.checkin_time,checkoutTime:input.checkout_time,quantity100:input.nights*100,dogs:pets.map(p=>({id:p.id,rate:p.nightly_rate_cents}))});if(!changed||Date.parse(input.checkin+'T'+input.checkin_time+':00+07:00')<=now.getTime())fail('invalid_booking_dates');if(price.grandfathered){changed.grandfathered=true;changed.percent=0;changed.fee_cents=0;for(const row of changed.rows)row.fee_cents=0;}
+ const record=await db.prepare('SELECT * FROM rewards_service_agreements WHERE booking_id=? AND source_revision=?').bind(booking.id,booking.cloud_revision).first();if(!record)fail('service_terms_missing');const original=validateServiceSnapshot(JSON.parse(record.snapshot));
+ const extra=additionalServiceTerms(original,record,booking,price,pets,{quantity100:input.nights*100,rows:changed.rows.map(r=>({dog_id:r.dog_id})),late_delta_cents:changed.fee_cents-price.fee_cents});
+ const warnings=await bookingWarnings(db,booking.id,input.checkin,input.checkout,pets.map(p=>p.id)),state=(await db.prepare(passBookingState).bind(booking.id).first()).state;
+ const q={member_id:booking.member_id,member_revision:booking.member_revision,booking_id:booking.id,revision:booking.cloud_revision,source_state:state,request:{checkin:input.checkin,checkout:input.checkout,checkin_time:input.checkin_time,checkout_time:input.checkout_time,nights:input.nights},old:{checkin:booking.checkin,checkout:booking.checkout,nights:booking.charged_nights,total_cents:booking.total_cents},total_cents:extra.total,added_cents:extra.added,snapshot:extra.snapshot,pricing:{...changed,rewards:price.rewards,rewards_redemption:price.rewards_redemption,...(price.booking_cash_adjustment_cents?{booking_cash_adjustment_cents:price.booking_cash_adjustment_cents}:{})},warnings:warnings.warnings,capacity:warnings.snapshot};return {status:'ready',...q,quote_hash:await digest(q)};
+}
+export async function changeRewardBooking(db,input,actor,now=new Date()){
+ await requireAdmin(db,actor);if(input.confirmed!==true||!/^[a-f0-9]{32}$/.test(input.key||'')||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>800)fail('invalid_request');const key='reward-booking-change:'+actor.id+':'+input.key,hash=await digest(input);
+ const prior=await db.prepare('SELECT request_hash FROM rewards_operations WHERE request_key=?').bind(key).first();if(prior){if(prior.request_hash!==hash)fail('idempotency_conflict');return {status:'saved',replayed:true};}
+ const q=await quoteRewardBookingChange(db,input,actor,now);if(q.quote_hash!==input.quote_hash)fail('redemption_quote_changed');if(q.warnings.some(w=>w!=='holiday')||q.warnings.length&&!input.warning_reviewed)fail('capacity_review_required');
+ const id=crypto.randomUUID(),revision=crypto.randomUUID(),at=now.toISOString(),warnings=await bookingWarnings(db,q.booking_id,q.request.checkin,q.request.checkout,q.pricing.rows.map(p=>p.dog_id));if(warnings.snapshot!==q.capacity)fail('redemption_quote_changed');
+ const rows=[db.prepare(`INSERT INTO rewards_operations(id,member_id,request_key,request_hash,kind,expected_revision,actor_id,recorded_at,reason) SELECT ?,m.id,?,?,'booking_change',m.revision,?,?,? FROM rewards_memberships m JOIN appointments a ON a.customer_id=m.customer_id WHERE m.id=? AND m.revision=? AND a.id=? AND a.cloud_revision=? AND a.stay_id IS NULL AND a.status='pending' AND ${adminGuard} AND (${passBookingState})=? AND (${bookingSnapshot})=?`).bind(id,key,hash,actor.id,at,input.reason.trim(),q.member_id,q.member_revision,q.booking_id,q.revision,...actorArgs(actor),q.booking_id,q.source_state,...warnings.params,q.capacity),
+ db.prepare('UPDATE appointments SET checkin=?,checkout=?,charged_nights=?,agreed_total=?/100.0,cloud_revision=? WHERE id=? AND EXISTS(SELECT 1 FROM rewards_operations WHERE id=?)').bind(q.request.checkin,q.request.checkout,q.request.nights,q.total_cents,revision,q.booking_id,id),
+ db.prepare('UPDATE boarding_charges SET details=? WHERE appointment_id=? AND EXISTS(SELECT 1 FROM rewards_operations WHERE id=?)').bind(JSON.stringify(q.pricing),q.booking_id,id),
+ db.prepare(`INSERT INTO rewards_service_agreements(id,member_id,booking_id,source_revision,snapshot,snapshot_hash,recorded_at,actor_id) SELECT ?,member_id,?,?,?,?,recorded_at,actor_id FROM rewards_operations WHERE id=?`).bind(crypto.randomUUID(),q.booking_id,revision,JSON.stringify(q.snapshot),await digest(q.snapshot),id),
+ db.prepare(`INSERT INTO rewards_audit_logs(id,operation_id,member_id,action,reason,actor_id,recorded_at,before_data,after_data) SELECT ?,id,member_id,kind,reason,actor_id,recorded_at,?,? FROM rewards_operations WHERE id=?`).bind(crypto.randomUUID(),JSON.stringify(q.old),JSON.stringify({request:q.request,total_cents:q.total_cents,warnings:q.warnings,warning_reviewed:!!input.warning_reviewed}),id)];
+ const result=await db.batch(rows);return {status:result[0].meta.changes?'saved':'conflict'};
+}

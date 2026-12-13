@@ -1,0 +1,8 @@
+import {readFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+process.env.REDEMPTION_D1_ONLY='1';process.env.CANCELLATION_CASH_D1_ONLY='1';process.env.PARTIAL_CASH_D1_ONLY='1';process.env.SELECTED_RELEASE_D1_ONLY='1';
+const {selectedFixture,selectedReleaseTests}=await import('./test_selected_release.mjs');
+const {Miniflare,convertV4MiniflareOptions}=await import(process.env.REWARDS_MINIFLARE_MODULE||'miniflare');
+const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:'rewards-selected-release-test',modules:true,script:"export default {fetch(){return new Response('Synthetic redemption test only')}}",compatibilityDate:'2026-11-17',d1Databases:['DB']}]}));
+const split=sql=>JSON.parse(execFileSync('python3',['-c',"import sqlite3,json,sys; out=[]; buf='';\nfor ch in sys.stdin.read():\n buf+=ch\n if ch==';' and sqlite3.complete_statement(buf): out.append(buf); buf=''\nassert not buf.strip(); print(json.dumps(out))"],{input:sql,encoding:'utf8'}));
+try{const db=await mf.getD1Database('DB');for(const sql of [selectedFixture,...await Promise.all(['001_foundation.sql','002_membership_periods.sql','003_service_earning.sql','006_redemptions.sql','007_cancellation_cash.sql','008_partial_cash_handoff.sql','010_refunds_birthdays.sql'].map(n=>readFile(new URL('./migrations/'+n,import.meta.url),'utf8')))])for(const stmt of split(sql))await db.prepare(stmt).run();await selectedReleaseTests(db);console.log('Selected release passed on native local D1: settings versions, free-night changes/extensions, source receipts, reports and CSV.');}finally{await mf.dispose();}

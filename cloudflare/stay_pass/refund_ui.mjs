@@ -46,7 +46,7 @@ export function passRefundUi({root,node,api,money,en,pass,lots,writes,onChanged}
   if(writes&&!data.refunds.some(r=>['requested','approved'].includes(r.status)))newRequest();
  }catch(error){status.textContent=error.message;}}
  function newRequest(){const purchase=lots.filter(l=>l.source_kind==='purchase');if(purchase.length!==1)return;const lot=purchase[0],max=lot.remaining_units-lot.reserved_units-lot.refund_held_units;if(max<1)return;
-  const box=node('details');box.append(node('summary',t('สร้างคำขอคืนเงิน','Create refund request')));section.append(box);
+  const box=node('section');box.append(node('h3',t('สร้างคำขอคืนเงิน','Create refund request')));section.append(box);
   box.append(node('p',t('คืนเงินเฉพาะโควตาที่ซื้อใหม่ โควตายกยอดคงสิทธิ์เดิมจนถึงวันหมดอายุแพ็กเกจใหม่','Refunds apply only to newly purchased credits. Carried credits retain their rights until this pass expires.')));
   const form=Object.assign(node('form'),{className:'sp-form'});form.onsubmit=e=>e.preventDefault();box.append(form);
   const kind=node('select');for(const [k,label] of Object.entries(causes))kind.append(new Option(label,k));field(form,t('ประเภทคำขอ','Refund type'),kind);

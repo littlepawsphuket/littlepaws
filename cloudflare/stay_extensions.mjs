@@ -1,5 +1,7 @@
+import {stayExtrasSql} from './booking_extras.mjs';
+import {rewardStayExtension,rewardExtensionGuard,rewardExtensionWrites} from './rewards/stay_changes.mjs';
 import {overnightPricing,savedBoardingPrice} from './boarding_pricing.mjs';
-import {authorizedStaff,normalizePayment} from './stay_payments.mjs';
+import {authorizedStaff,normalizePayment,stayCashAdjustment} from './stay_payments.mjs';
 import {stayPaymentSnapshot} from './stay_edits.mjs';
 import {bookingWarnings,bookingSnapshot} from './booking_warnings.mjs';
 
@@ -11,6 +13,7 @@ async function fingerprint(value){const hash=await crypto.subtle.digest('SHA-256
 // Preserve the agreed original total and discounts. Only the increase in the
 // existing boarding calculator is added; do not reprice past service.
 export function extensionPrice(stay,price,dogs,input){
+
  if(price?.stay_pass)return {status:'pass_review_required'};
  if(stay.service_type!=='overnight')return {status:'service_review_required'};
  const startTime=price?.checkin_time||stay.intake?.arrival_time;
@@ -39,8 +42,8 @@ export function extensionPrice(stay,price,dogs,input){
 
 async function load(db,id,actor){
  if(!Number.isSafeInteger(actor?.id)||typeof actor.email!=='string')return null;
- const stay=await db.prepare(`SELECT s.*,(SELECT details FROM boarding_charges WHERE stay_id=s.id) AS price_snapshot,ROUND(s.agreed_total*100) AS total_cents,(${stayPaymentSnapshot}) AS payment_snapshot,
-  COALESCE((SELECT SUM(ROUND(amount*100)) FROM transactions WHERE stay_id=s.id AND payment_type!=''),0) AS paid_cents
+ const stay=await db.prepare(`SELECT s.*,${stayExtrasSql()} extra_cents,(SELECT details FROM boarding_charges WHERE stay_id=s.id) AS price_snapshot,ROUND(s.agreed_total*100) AS total_cents,(${stayPaymentSnapshot}) AS payment_snapshot,
+  COALESCE((SELECT SUM(ROUND(amount*100)) FROM transactions WHERE stay_id=s.id AND payment_type!=''),0)+${stayCashAdjustment} AS paid_cents
   FROM stays s WHERE s.id=? AND ${authorizedStaff}`).bind(id,actor.id,actor.email).first();
  if(!stay)return null;
  try{stay.intake=JSON.parse(stay.intake)||{};}catch{stay.intake={};}
@@ -53,16 +56,16 @@ export async function quoteStayExtension(db,id,input,actor){
  const {stay,dogs,price}=source;
  if(stay.status!=='checked_in'||stay.cancelled_at)return {status:'stay_closed'};
  if(stay.payment_tracking!==1)return {status:'payment_review_required'};
- const quote=extensionPrice(stay,price,dogs,input);if(quote.status!=='ready')return quote;
- const warnings=await bookingWarnings(db,null,stay.checkin,input.checkout,dogs.map(d=>d.id),id);
- const state={id,revision:stay.cloud_revision,paymentSnapshot:stay.payment_snapshot,price,dogs,checkout:input.checkout,checkoutTime:input.checkoutTime,capacity:warnings.snapshot};
- return {...quote,paid_cents:stay.paid_cents,due_cents:Math.max(0,quote.total_cents-stay.paid_cents),warnings:warnings.warnings,
+ let quote=extensionPrice(stay,price,dogs,input);if(quote.status!=='ready')return quote;let reward;try{reward=await rewardStayExtension(db,stay,price,dogs,quote,actor);}catch(e){if(e.code)return {status:e.code};throw e;}if(reward)quote={...quote,added_cents:reward.added_cents,total_cents:reward.total_cents};
+ const warnings=await bookingWarnings(db,null,stay.checkout,input.checkout,dogs.map(d=>d.id),id);
+ const state={id,revision:stay.cloud_revision,paymentSnapshot:stay.payment_snapshot,price,dogs,checkout:input.checkout,checkoutTime:input.checkoutTime,capacity:warnings.snapshot,reward};
+ return {...quote,extra_cents:stay.extra_cents,billing_total_cents:quote.total_cents+stay.extra_cents,reward_change:reward,paid_cents:stay.paid_cents,due_cents:Math.max(0,quote.total_cents+stay.extra_cents-stay.paid_cents),warnings:warnings.warnings,
   quote_hash:await fingerprint(state),revision:stay.cloud_revision};
 }
 export async function extendStay(db,id,input,actor){
  if(typeof input.key!=='string'||!/^[a-f0-9]{32}$/.test(input.key)||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>500)return {status:'invalid'};
  const source=await load(db,id,actor);if(!source)return {status:'not_found'};
- const request={checkout:input.checkout,checkoutTime:input.checkoutTime,reason:input.reason.trim(),payment:input.payment||null};
+ const request={checkout:input.checkout,checkoutTime:input.checkoutTime,reason:input.reason.trim(),payment:input.payment||null,warningReviewed:input.warningReviewed===true};
  const requestHash=await fingerprint(request),history=source.price?.extensions||[];
  const previous=history.find(row=>row.key===input.key);
  if(previous)return previous.actor_id===actor.id&&previous.request_hash===requestHash ? {status:'saved',id,duplicate:true} : {status:'conflict'};
@@ -70,28 +73,31 @@ export async function extendStay(db,id,input,actor){
  if(quote.status!=='ready')return quote;
  if(quote.quote_hash!==input.quoteHash)return {status:'conflict'};
  // Capacity overrides for extensions are deliberately not implicit.
- if(quote.warnings.length)return {status:'capacity_review_required',warnings:quote.warnings};
+ if(quote.warnings.some(w=>w!=='holiday')||(quote.warnings.length&&input.warningReviewed!==true))return {status:'capacity_review_required',warnings:quote.warnings};
  const payment=input.payment ? normalizePayment({...input.payment,key:input.key}) : null;
  if(input.payment&&!payment)return {status:'invalid'};
  if(payment&&payment.amountCents>quote.due_cents)return {status:'payment_exceeds'};
  const {stay,dogs,price}=source;
- const warnings=await bookingWarnings(db,null,stay.checkin,input.checkout,dogs.map(d=>d.id),id);
+ const warnings=await bookingWarnings(db,null,stay.checkout,input.checkout,dogs.map(d=>d.id),id);
  // A second read is not allowed to quietly authorize a newer state.
  const current=await quoteStayExtension(db,id,input,actor);if(current.quote_hash!==quote.quote_hash)return {status:'conflict'};
- const revision=crypto.randomUUID(),entry={key:input.key,request_hash:requestHash,actor_id:actor.id,created_at:new Date().toISOString(),reason:request.reason,
+ const revision=crypto.randomUUID(),entry={key:input.key,request_hash:requestHash,actor_id:actor.id,created_at:new Date().toISOString(),reason:request.reason,warning_reviewed:input.warningReviewed===true,warnings:quote.warnings,
   before:{checkout:stay.checkout,time:quote.old_checkout_time,total_cents:stay.total_cents,quantity:stay.charged_nights,pricing:price?{...price,extensions:undefined}:null},
   after:{checkout:quote.checkout,time:quote.checkout_time,total_cents:quote.total_cents,quantity:quote.quantity100/100},added_cents:quote.added_cents,payment_cents:payment?.amountCents||0};
- const savedPrice={...quote.pricing,extensions:[...history,entry]};
+ const savedPrice={...quote.pricing,...(price?.rewards?{rewards:price.rewards}:{}),...(price?.rewards_redemption?{rewards_redemption:price.rewards_redemption}:{}),extensions:[...history,entry]};
+ const rewardGuard=rewardExtensionGuard(quote.reward_change,actor);
  const marker='EXISTS(SELECT 1 FROM stays WHERE id=? AND cloud_revision=?)';
- const statements=[db.prepare(`UPDATE stays AS s SET checkout=?,charged_nights=?,agreed_total=?,intake=?,cloud_revision=?
+ const discountUpdate=quote.reward_change?',discount_cents=COALESCE(discount_cents,0)+?':'';
+ const statements=[db.prepare(`UPDATE stays AS s SET checkout=?,charged_nights=?,agreed_total=?,intake=?,cloud_revision=?${discountUpdate}
   WHERE s.id=? AND s.cloud_revision IS ? AND s.status='checked_in' AND s.cancelled_at IS NULL AND s.payment_tracking=1
    AND ROUND(s.agreed_total*100)=? AND s.checkout=? AND (${stayPaymentSnapshot})=? AND ${authorizedStaff}
    AND (SELECT json_group_array(json_array(dog_id,nightly_rate_cents)) FROM (SELECT dog_id,nightly_rate_cents FROM stay_dogs WHERE stay_id=s.id ORDER BY dog_id))=?
-   AND (SELECT details FROM boarding_charges WHERE stay_id=s.id) IS ? AND (${bookingSnapshot})=?`)
-  .bind(quote.checkout,quote.quantity100/100,quote.total_cents/100,JSON.stringify({...stay.intake,pickup_time:quote.checkout_time}),revision,
-   id,stay.cloud_revision,stay.total_cents,stay.checkout,stay.payment_snapshot,actor.id,actor.email,JSON.stringify(dogs.map(d=>[d.id,d.nightly_rate_cents])),stay.price_snapshot??null,...warnings.params,warnings.snapshot),
+   AND (SELECT details FROM boarding_charges WHERE stay_id=s.id) IS ? AND (${bookingSnapshot})=? AND ${rewardGuard.sql}`)
+  .bind(quote.checkout,quote.quantity100/100,quote.total_cents/100,JSON.stringify({...stay.intake,pickup_time:quote.checkout_time}),revision,...(quote.reward_change?[quote.reward_change.added_discount_cents]:[]),
+   id,stay.cloud_revision,stay.total_cents,stay.checkout,stay.payment_snapshot,actor.id,actor.email,JSON.stringify(dogs.map(d=>[d.id,d.nightly_rate_cents])),stay.price_snapshot??null,...warnings.params,warnings.snapshot,...rewardGuard.args),
   db.prepare(`INSERT INTO boarding_charges(stay_id,details) SELECT ?,? WHERE ${marker} ON CONFLICT(stay_id) DO UPDATE SET details=excluded.details`)
    .bind(id,JSON.stringify(savedPrice),id,revision)];
+ statements.push(...rewardExtensionWrites(db,quote.reward_change,{id,revision,actor,reason:request.reason,key:input.key,requestHash}));
  if(payment)statements.push(db.prepare(`INSERT INTO transactions(occurred_on,kind,category,description,amount,customer_id,stay_id,payment_method,payment_type,payment_key,received_time)
   SELECT ?,'income','ค่าฝากเลี้ยง','ชำระเพิ่มเติม · ต่อวันเข้าพัก',?/100.0,s.customer_id,s.id,'','additional',?,? FROM stays s WHERE s.id=? AND s.cloud_revision=?`)
   .bind(payment.paymentDate,payment.amountCents,input.key,payment.paidAt,id,revision));

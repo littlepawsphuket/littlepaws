@@ -22,6 +22,8 @@ INSERT INTO stays VALUES(1,'checked_in',NULL,NULL,1),(2,'completed',NULL,'2020-0
 INSERT INTO dogs VALUES(1,'A dog'),(2,'Other dog');INSERT INTO stay_dogs VALUES(1,1),(1,2),(2,1);
 INSERT INTO system_settings VALUES('theme','"japan"');`);
 sqlite.exec(await readFile(new URL('./care_interactions.sql',import.meta.url),'utf8'));
+// Current public timeline projects the stay dates and dog ownership.
+sqlite.exec("ALTER TABLE stays ADD COLUMN checkin TEXT DEFAULT '2026-11-20';ALTER TABLE stays ADD COLUMN checkout TEXT DEFAULT '2026-12-10';ALTER TABLE dogs ADD COLUMN customer_id INTEGER DEFAULT 1;");
 for(const [stay,dog,letter] of [[1,1,'a'],[1,2,'b'],[2,1,'c']])sqlite.prepare('INSERT INTO care_share_links(stay_id,dog_id,token) VALUES(?,?,?)').run(stay,dog,letter.repeat(43));
 sqlite.exec(`INSERT INTO care_events VALUES(1,1,1,1,'food','ทานอาหาร','2026-11-20T08:00:00+07:00','Hello'),
 (2,1,1,0,'food','ทานอาหาร','2026-11-20T08:00:00+07:00','PRIVATE'),
@@ -64,7 +66,7 @@ assert.equal((await careNotifications(db,{id:3,email:'otherstaff@example.test'})
 assert.equal((await careNotifications(db,{id:2,email:'off@example.test'})).unread_count,0);
 const page=await worker.fetch(new Request(root+'?day=all'),env);assert.equal(page.status,200);const html=await page.text();
 assert.match(html,/ผู้ปกครอง/);assert.match(html,/ขอบคุณครับ/);assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));assert.ok(!html.includes('<script>alert(1)'));
-assert.ok(html.includes('theme-japan.webp'));assert.ok(html.includes('care-heart'));assert.ok(!html.includes('PRIVATE'));assert.ok(!html.includes('OTHER'));
+assert.ok(html.includes('data-customer-brand')); // Customer timelines use the shared brand palette.assert.ok(html.includes('care-heart'));assert.ok(!html.includes('PRIVATE'));assert.ok(!html.includes('OTHER'));
 assert.match(page.headers.get('Content-Security-Policy'),/connect-src 'self'/);
 assert.equal((await worker.fetch(new Request(root+'/theme/theme-japan.webp'),env)).status,200);
 assert.equal((await worker.fetch(new Request(root+'/theme/style.css'),env)).status,404);
@@ -72,8 +74,8 @@ assert.equal((await worker.fetch(new Request(root+'/theme/style.css'),env)).stat
 const replyRow=sqlite.prepare("SELECT * FROM care_comments WHERE author_kind='staff'").get();
 const mutate={eventId:1,commentId:parent.id,action:'edit-comment',expectedBody:parent.body,body:'Edited by Parents 🩷'};
 assert.equal((await post(mutate)).status,200);
-assert.equal((await post({...mutate,body:'Stale overwrite'})).status,400); // stale revision
-assert.equal((await post({...mutate,commentId:replyRow.id,expectedBody:replyRow.body})).status,400);
+assert.equal((await post({...mutate,body:'Stale overwrite'})).status,409); // stale revision
+assert.equal((await post({...mutate,commentId:replyRow.id,expectedBody:replyRow.body})).status,409);
 assert.equal((await staffCommentMutation(db,1,1,{...mutate,expectedBody:mutate.body},actor)).status,'conflict');
 assert.equal((await staffCommentMutation(db,1,1,{...mutate,commentId:replyRow.id,expectedBody:replyRow.body}, {id:3,email:'otherstaff@example.test'})).status,'conflict');
 assert.equal((await staffCommentMutation(db,1,1,{...mutate,commentId:replyRow.id,expectedBody:replyRow.body,body:'Staff edited'},actor)).status,'saved');

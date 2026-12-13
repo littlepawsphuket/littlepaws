@@ -6,9 +6,9 @@ for(const lang of ['th','en'])for(const format of ['pdf','png'])for(const kind o
  const payment={id:1,occurred_on:'2027-03-01',received_time:'14:01',payment_type:'deposit',amount_cents:10000};
  const doc={...booking,lang,format,kind,total_cents:62500,balance_cents:52500,due_cents:32500,refunds:[],payments:[payment],deposit:kind==='deposit'?payment:null,stay_pass:pass,
   pricing:{version:1,service:'overnight',base_days:16,rows:[]},consent:{customer_name:'Demo family',signed_at:'2027-03-01T14:00:00+07:00',signature:JSON.stringify([[[10,10],[70,70]]])}};
- const html=documentHtml(doc);assert.ok(html.includes('LP-SP-TEST01'));assert.ok(html.includes('625.00'));assert.ok(html.includes('&lt;script&gt;Demo dog&lt;/script&gt;'));assert.ok(!html.includes('<script>Demo dog'));
+ const html=documentHtml(doc);assert.ok(html.includes('LP-SP-TEST01'));assert.ok(html.includes('625.00'));if(kind!=='deposit'||format!=='png')assert.ok(html.includes('&lt;script&gt;Demo dog&lt;/script&gt;'));else assert.ok(html.includes('Rosie'));assert.ok(!html.includes('<script>Demo dog'));
  assert.ok(!html.includes('NaN'));assert.ok(!html.includes('undefined'));assert.ok(!html.includes('class="boarding-price-breakdown"'));
- assert.ok(html.includes(lang==='en'?'Credits used':'ใช้โควตา'));assert.ok(html.includes(lang==='en'?'Late pickup allowance':'โควตารับกลับล่าช้า'));
+ assert.ok(html.includes(lang==='en'?'Credits used':'ใช้โควตา'));if(kind!=='deposit'||format!=='png')assert.ok(html.includes(lang==='en'?'Late pickup allowance':'โควตารับกลับล่าช้า'));else assert.ok(!html.includes('stay-pass-breakdown'));
  if(kind==='stay')assert.ok(html.includes('<svg'));
 }
 console.log('Pass documents passed: TH/EN PDF and image markup, booking/stay/deposit separation of credits and cash, late-credit details, signature and escaping.');

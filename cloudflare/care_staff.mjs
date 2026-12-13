@@ -15,6 +15,17 @@ function shareToken() {
     .replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 }
 
+export async function createCheckinTimelineLinks(db,stayId,actor) {
+  const dogs=(await db.prepare(`SELECT sd.dog_id FROM stay_dogs sd JOIN stays s ON s.id=sd.stay_id
+    WHERE s.id=? AND s.status='checked_in' AND s.cancelled_at IS NULL AND ${authorizedStaff}`)
+    .bind(stayId,actor.id,actor.email).all()).results;
+  if(!dogs.length)return;
+  await db.batch(dogs.map(d=>db.prepare(`INSERT INTO care_share_links(stay_id,dog_id,token)
+    SELECT s.id,?,? FROM stays s WHERE s.id=? AND s.status='checked_in' AND s.cancelled_at IS NULL
+      AND ${authorizedStaff} ON CONFLICT(stay_id,dog_id) DO NOTHING`)
+    .bind(d.dog_id,shareToken(),stayId,actor.id,actor.email)));
+}
+
 export function timelineOrigin(value) {
   if (!value) return null;
   try {
@@ -47,7 +58,7 @@ export async function staffTimeline(db, stayId, dogId, day, before, origin, visi
   const videos=await eventVideos(db,items.map(event=>event.id));
   const feedback=await eventInteractions(db,items.map(event=>event.id),actor);
   for(const event of items){
-    event.videos=videos.filter(video=>video.event_id===event.id).map(video=>({id:video.id,key:video.object_key,has_poster:Boolean(video.poster_key),duration_ms:video.duration_ms,byte_size:video.byte_size,mime:video.mime,codec:video.codec}));
+    event.videos=videos.filter(video=>video.event_id===event.id).map(video=>({id:video.id,key:video.object_key,has_poster:Boolean(video.poster_key),hearted:Boolean(video.hearted),duration_ms:video.duration_ms,byte_size:video.byte_size,mime:video.mime,codec:video.codec}));
     event.comments=feedback.comments.filter(comment=>comment.event_id===event.id);
     for(const photo of event.photos)photo.hearted=feedback.hearts.some(heart=>heart.photo_id===photo.id);
   }

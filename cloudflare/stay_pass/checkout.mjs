@@ -1,3 +1,4 @@
+import {stayExtrasSql} from '../booking_extras.mjs';
 import {daycareTiming} from './daycare.mjs';
 import {stayCashRefunds} from './precheckin_cash.mjs';
 import {stayAgreement} from './effective_booking.mjs';
@@ -69,7 +70,7 @@ export async function quotePassCheckout(db,input,actor,now=new Date()){
  if(!Number.isSafeInteger(actor?.id)||typeof actor.email!=='string'||!await db.prepare(`SELECT 1 WHERE ${adminGuard}`).bind(...actorArgs(actor)).first())fail('forbidden');
  if(!input||Object.keys(input).some(k=>!['stayId','actualCheckoutAt','quantity100','extraAllocations'].includes(k))||!Number.isSafeInteger(input.stayId)||input.stayId<1)fail('invalid_request');
  const [records,allocations,lots,pets,payments,ledger,state]=await db.batch([
-  db.prepare(`SELECT s.*,c.booking_id,c.operation_id AS checkin_operation,p.id AS pass_id,p.pass_number,p.revision AS pass_revision,p.status AS pass_status,p.expires_at,p.customer_id AS pass_customer,l.cash_cents AS original_cash_cents,b.snapshot FROM stays s JOIN stay_pass_checkin_commits c ON c.stay_id=s.id JOIN stay_pass_booking_links l ON l.booking_id=c.booking_id JOIN stay_pass_booking_settlements b ON b.id=l.hold_operation_id JOIN stay_passes p ON p.id=l.pass_id WHERE s.id=?`).bind(input.stayId),
+  db.prepare(`SELECT s.*,${stayExtrasSql()} extra_cents,c.booking_id,c.operation_id AS checkin_operation,p.id AS pass_id,p.pass_number,p.revision AS pass_revision,p.status AS pass_status,p.expires_at,p.customer_id AS pass_customer,l.cash_cents AS original_cash_cents,b.snapshot FROM stays s JOIN stay_pass_checkin_commits c ON c.stay_id=s.id JOIN stay_pass_booking_links l ON l.booking_id=c.booking_id JOIN stay_pass_booking_settlements b ON b.id=l.hold_operation_id JOIN stay_passes p ON p.id=l.pass_id WHERE s.id=?`).bind(input.stayId),
   db.prepare(`SELECT a.* FROM stay_pass_booking_allocations a JOIN stay_pass_checkin_commits c ON c.booking_id=a.booking_id WHERE c.stay_id=? ORDER BY a.dog_id,a.lot_id`).bind(input.stayId),
   db.prepare(`SELECT l.* FROM stay_pass_credit_lots l JOIN stay_pass_booking_links b ON b.pass_id=l.pass_id JOIN stay_pass_checkin_commits c ON c.booking_id=b.booking_id WHERE c.stay_id=? ORDER BY l.id`).bind(input.stayId),
   db.prepare(`SELECT d.id,d.name,sd.nightly_rate_cents FROM stay_dogs sd JOIN dogs d ON d.id=sd.dog_id WHERE sd.stay_id=? ORDER BY d.id`).bind(input.stayId),
@@ -89,6 +90,7 @@ export async function quotePassCheckout(db,input,actor,now=new Date()){
   timing={...d,actual_checkout_at:d.checkout_at,scheduled_checkout_at:original.checkout_at,suggested_quantity100:100,quantity100:100,quantity_overridden:false,early:d.checkout_at<original.checkout_at,extra_minutes:0,late_percent:0,service:'daycare'};
  }else timing=checkoutTiming({checkinAt:row.actual_checkin_at,scheduledCheckoutAt:original.checkout_at,actualCheckoutAt:input.actualCheckoutAt,originalQuantity100:row.charged_nights*100,quantity100:input.quantity100});
  const settlement=checkoutSettlement({timing,original:original.settlement,allocations:allocations.results,lots:lots.results,nowAt:now.toISOString(),passStatus:row.pass_status,paidCents:paid,extraAllocations:input.extraAllocations,fixedCashCents:original.cancellation_cash_fees_cents??0,service:original.service});
+ if(settlement.cash_cents!==null){settlement.extra_cents=row.extra_cents;settlement.balance_cents=Math.max(0,settlement.cash_cents+row.extra_cents-paid);settlement.refund_review_cents=Math.max(0,paid-settlement.cash_cents-row.extra_cents);}
  const result={status:'ready',read_only:true,source_state:state.results[0].state,stay_id:row.id,pass_id:row.pass_id,pass_number:row.pass_number,booking_id:row.booking_id,pass_revision:row.pass_revision,timing,settlement,agreement_snapshot:original,original_agreement:{checkin_at:original.checkin_at,checkout_at:original.checkout_at,quantity100:row.charged_nights*100,cash_cents:row.original_cash_cents},warnings:[...(settlement.refund_review_cents?['cash_refund_review_required']:[]),...(settlement.expired_restored_units?['restored_credit_expired']:[])]};
  return {...result,quote_hash:await digest({...result,source:row,allocations:allocations.results,lots:lots.results,payments:payments.results})};
 }

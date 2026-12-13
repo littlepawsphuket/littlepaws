@@ -1,3 +1,5 @@
+import {staffBrandCss} from './brand_identity.mjs';
+import {presentationThemeCss} from './presentation_theme.mjs';
 import {themeName} from "./system_settings.mjs";
 
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g,(letter) =>
@@ -11,26 +13,25 @@ export function shellIcon(name) {
   return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
 }
 
-export function staffHeader(theme,isAdmin,displayName,language='th') {
+export function staffHeader(theme,isAdmin,displayName,language='th',rewards=false,stayPass=false) {
   theme = themeName(theme);
   const particles = '<div class="season-motion" aria-hidden="true">'+Array.from({length:25},() => "<span></span>").join("")+"</div>";
   const nav = [["dashboard","ภาพรวม"],["current","ฝากเลี้ยง"],["history","ประวัติการเข้าพัก"],["calendar","การจอง"],["customers","ลูกค้า"]];
-  if (isAdmin) nav.push(["settings","ตั้งค่าระบบ"]);
   return `<header class="app-header">
     <a class="brand" href="#dashboard" data-mode="dashboard" aria-label="Little Paws Homestay Phuket">
-      <img src="/static/little-paws-logo.png" width="94" height="88" alt="">
+      <img src="/static/little-paws-logo.png?v=royal-chocolate-20261210" width="94" height="88" alt="">
       <span class="brand-title"><strong>Little Paws Homestay Phuket</strong><small>Management System</small></span>
     </a>
     <nav class="primary-nav" aria-label="เมนูหลัก">${nav.map(([id,label]) =>
-      `<a href="#${id}" data-mode="${id}" ${id === "dashboard" ? 'aria-current="page"' : ""}${id === "settings" ? ' class="nav-settings-icon" aria-label="ตั้งค่าระบบ" title="ตั้งค่าระบบ"' : ""}>${id === "settings" ? shellIcon("settings") : label}</a>`).join("")}</nav>
+      `<a href="#${id}" data-mode="${id}" ${id === "dashboard" ? 'aria-current="page"' : ""}${id === "settings" ? ' class="nav-settings-icon" aria-label="ตั้งค่าระบบ" title="ตั้งค่าระบบ"' : ""}>${id === "settings" ? shellIcon("settings") : label}</a>`).join("")}${rewards&&isAdmin?'<a href="/rewards?lang='+language+'">Rewards</a>':''}${stayPass&&isAdmin?'<a href="/stay-pass?lang='+language+'">Stay Pass</a>':''}</nav>
     <div class="header-controls"><nav class="language-switch" aria-label="Language">
       <a href="/?lang=th" data-ui-language="th" aria-current="${language==='th'}" lang="th">TH</a>
       <a href="/?lang=en" data-ui-language="en" aria-current="${language==='en'}" lang="en">EN</a>
     </nav><button type="button" id="care-notification-bell" class="care-notification-bell" aria-label="ความคิดเห็นใหม่จากผู้ปกครอง" title="ความคิดเห็นใหม่จากผู้ปกครอง" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 21h6"/></svg><span id="care-notification-count" hidden>0</span></button><details class="account-menu"><summary class="account-avatar" aria-label="เมนูบัญชี" title="เมนูบัญชี">${shellIcon("user")}</summary>
-      <div class="account-menu-panel"><strong id="account-name">${escape(displayName)}</strong><p>เข้าสู่ระบบด้วย Cloudflare Access</p>
+      <div class="account-menu-panel"><strong id="account-name">${escape(displayName)}</strong><p id="account-signin-method">เข้าสู่ระบบด้วย Cloudflare Access</p>
       <button type="button" id="open-account">แก้ไขข้อมูลผู้ใช้ / รหัสผ่าน</button>
-      ${isAdmin ? '<button type="button" id="open-users">จัดการผู้ใช้งาน</button>' : ''}
-      <a href="/cdn-cgi/access/logout">ออกจากระบบ</a></div>
+      ${isAdmin ? '<a href="#settings" data-mode="settings" class="nav-settings-icon">'+(language==='en'?'System settings':'ตั้งค่าระบบ')+'</a><button type="button" id="open-users">จัดการผู้ใช้งาน</button>' : ''}
+      <a href="/auth/logout">ออกจากระบบ</a></div>
     </details></div>
   </header>
   <section id="staff-banner" class="season-decoration season-with-heading" aria-label="หัวข้อหน้าจอ">
@@ -46,9 +47,13 @@ export const staffFooter = `<footer class="site-footer"><div class="site-slogan"
   </div><small>Little Paws Homestay Phuket · Cloudflare</small></footer>`;
 
 export const macStyleBridge = `
+  .staff-app .care-discussion{background:var(--season-card,#f5eddf);border-color:var(--season-border,#dfcfb5)}.staff-app .care-comment{border-color:var(--season-border,#dfcfb5)}.staff-app .care-comment[data-author=staff]{background:var(--season-card,#f5eddf);border-inline-start-color:var(--brand-teal,#73583d)}.staff-app .care-comment-actions button{background:var(--season-card,#f5eddf);color:var(--brand-teal,#73583d)}.staff-app .care-comment-form textarea{color:inherit;border-color:var(--season-border,#dfcfb5)}
+  body.staff-app[data-theme=classic]{--brand-teal:#785a3d;--accent:#785a3d;--season-card:#f5ead8;--season-border:#dfcfb5;--brand-soft:#f5ead8;--line:#dfcfb5;--ink:#493a2e;--page:#fbf8f1;--wash:#f5ead8;background:#fbf8f1;color:#493a2e}.staff-app .care-heart{background:var(--season-card);color:var(--brand-teal);border-color:var(--season-border)}
   body.staff-app{color:#362b22;font-family:"Little Paws Sukhumvit","Sukhumvit Set",system-ui,sans-serif}
   .staff-app main{max-width:1220px;padding:0 18px;margin:22px auto 30px;min-height:65vh}
-  .staff-app header.app-header{gap:14px;padding-block:4px}
+  .staff-app header.app-header{position:relative;z-index:30;gap:14px;padding-block:4px}
+  .staff-app .header-controls{max-width:100%;min-width:0;flex-wrap:wrap}
+  .staff-app .header-controls .language-switch{order:0;width:auto;flex-basis:auto;max-width:100%;margin-inline:0}
   .staff-app .primary-nav{gap:3px;flex:none}
   .staff-app .primary-nav a{font-size:14px;white-space:nowrap}
   .staff-app #staff-banner{min-height:clamp(130px,15vw,220px)}
@@ -62,7 +67,7 @@ export const macStyleBridge = `
   .staff-app button{box-shadow:0 3px 7px #264b3c18;min-height:42px}
   .staff-app :is(button,input,select,textarea){font-family:inherit}
   .staff-app .text-button{display:block;padding:0;min-height:0;box-shadow:none;border:0;text-align:start;background:transparent;color:var(--brand-teal)}
-  .staff-app button.secondary,.staff-app button[aria-pressed=false]{background:#e1f0ed;color:var(--brand-teal);border:1px solid transparent}
+  .staff-app button.secondary,.staff-app button[aria-pressed=false]{background:var(--season-card);color:var(--brand-teal);border:1px solid var(--season-border)}
   .staff-app button[aria-pressed=true]{background:var(--brand-teal);color:white}
   .staff-app button.delete-deposit{background:#fff1ef;color:#9f4236}
   .staff-app :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;min-height:18px;accent-color:var(--brand-teal)}
@@ -81,6 +86,19 @@ export const macStyleBridge = `
   .staff-app .dashboard-month small{font-size:11px;white-space:nowrap}
   .staff-app .dashboard-bars{height:180px;display:flex;gap:5px;align-items:end;justify-content:center;border-bottom:1px solid #dbe3dc}
   .staff-app .dashboard-bar{width:30%;max-width:40px;border-radius:6px 6px 0 0}
+  .staff-app .finance-chart{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px;margin-top:16px;min-width:0}
+  .staff-app .finance-y-axis{position:relative;height:220px;margin-top:30px;min-width:66px;color:var(--brand-muted);font-size:11px;font-variant-numeric:tabular-nums}
+  .staff-app .finance-y-axis span{position:absolute;right:0;transform:translateY(50%);white-space:nowrap}
+  .staff-app .finance-chart-scroll{min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+  .staff-app .finance-labelled{padding:30px 0 8px;gap:14px;overflow:visible;width:max-content;min-width:100%;min-height:278px}
+  .staff-app .finance-labelled .dashboard-month{flex:1;min-width:190px}
+  .staff-app .finance-labelled .dashboard-bars{position:relative;height:220px;gap:10px;border:0}
+  .staff-app .finance-series{position:relative;width:50%;height:100%;min-width:0}
+  .staff-app .finance-labelled .dashboard-bar{position:absolute;width:44px;max-width:54%;left:50%;transform:translateX(-50%);border-radius:6px 6px 0 0;min-height:0}
+  .staff-app .finance-bar-value{position:absolute;left:0;right:0;white-space:nowrap;font:600 11px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--brand-espresso);text-align:center}
+  .staff-app .finance-grid-line{position:absolute;left:0;right:0;border-top:1px solid color-mix(in srgb,var(--brand-caramel) 45%,transparent);pointer-events:none}
+  .staff-app .finance-grid-line.is-zero{border-top-color:var(--brand-caramel)}
+
   .staff-app .category .track>div{min-width:0;border-radius:8px}
   .staff-app .dashboard-recent{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:.65rem;border-bottom:1px solid #edf1ed;padding:.65rem 0;align-items:center}
   .staff-app #finance-toolbar{padding:0;margin:0 0 20px;display:flex;flex-wrap:wrap;align-items:end;gap:12px}
@@ -129,7 +147,7 @@ export const macStyleBridge = `
   .staff-app .report-stat strong{font-size:24px;color:var(--brand-teal);margin-top:8px}
   .staff-app .report-filters{margin-top:18px}
   .staff-app .report-filters .formgrid,.staff-app .report-filters .actions{flex-basis:100%}
-`;
+${presentationThemeCss}${staffBrandCss}`;
 
 export function applyStaffTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -137,5 +155,5 @@ export function applyStaffTheme(theme) {
   const landscape = document.getElementById("staff-landscape");
   landscape.hidden = theme === "classic";
   if (!landscape.hidden) landscape.src = "/static/theme-"+theme+".webp";
-  document.getElementById("staff-mascot").src = "/static/"+(theme === "classic" ? "balen-gucci-relax" : "mascot-"+theme)+".webp";
+  document.getElementById("staff-mascot").src = "/static/balen-gucci-relax.webp";
 }

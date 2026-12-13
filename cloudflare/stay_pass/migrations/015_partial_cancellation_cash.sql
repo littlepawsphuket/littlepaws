@@ -32,7 +32,7 @@ CREATE TRIGGER IF NOT EXISTS stay_pass_precheckin_cash_finalize BEFORE UPDATE OF
  AND NOT EXISTS(SELECT 1 FROM stay_pass_booking_cash_records r JOIN transactions t ON t.id=r.transaction_id WHERE r.booking_id=c.booking_id AND (t.stay_id IS NOT c.stay_id OR t.kind!='refund' OR ROUND(t.amount*100)!=r.amount_cents))) THEN RAISE(ABORT,'stay_pass_precheckin_cash_mismatch') END;
 END;
 DROP TRIGGER IF EXISTS stay_pass_booking_clock_update_lock;
-CREATE TRIGGER stay_pass_booking_clock_update_lock BEFORE UPDATE ON boarding_charges
+CREATE TRIGGER stay_pass_booking_clock_update_lock BEFORE UPDATE OF details,appointment_id,stay_id ON boarding_charges
  WHEN EXISTS(SELECT 1 FROM stay_pass_booking_links WHERE booking_id=OLD.appointment_id OR booking_id=NEW.appointment_id)
  AND NOT EXISTS(SELECT 1 FROM stay_pass_booking_cash_records r JOIN stay_pass_operations o ON o.id=r.id JOIN appointments a ON a.id=r.booking_id
  WHERE r.booking_id=OLD.appointment_id AND o.kind='booking_cash_followup' AND o.result IS NULL AND a.status='pending' AND a.stay_id IS NULL AND r.direction='refund'

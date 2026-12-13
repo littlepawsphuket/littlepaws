@@ -1,0 +1,6 @@
+import {readFile} from 'node:fs/promises';import {execFileSync} from 'node:child_process';
+process.env.REWARDS_LIFECYCLE_D1_ONLY='1';const {lifeFixture,lifeMigrations,lifecycleTests}=await import('./test_refunds_birthdays.mjs');
+const {Miniflare,convertV4MiniflareOptions}=await import(process.env.REWARDS_MINIFLARE_MODULE||'miniflare');
+const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:'refund-birthday-local-test',modules:true,script:"export default {fetch(){return new Response('Local tests')}}",compatibilityDate:'2026-11-17',d1Databases:['DB']}]}));
+const split=sql=>JSON.parse(execFileSync('python3',['-c',"import sqlite3,json,sys;out=[];buf='';\nfor ch in sys.stdin.read():\n buf+=ch\n if ch==';' and sqlite3.complete_statement(buf):out.append(buf);buf=''\nassert not buf.strip();print(json.dumps(out))"],{input:sql,encoding:'utf8'}));
+try{const db=await mf.getD1Database('DB');for(const sql of [lifeFixture,...await Promise.all(lifeMigrations.map(n=>readFile(new URL('./migrations/'+n,import.meta.url),'utf8')))])for(const s of split(sql))await db.prepare(s).run();await lifecycleTests(db,{native:true});console.log('Native local D1 passed: refund source/stamp safety and concurrent replay; VIP review; multi-pet birthday eligibility, expense deduplication, delivery, expiry, privacy and admin authorization.');}finally{await mf.dispose();}

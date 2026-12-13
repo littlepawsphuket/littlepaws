@@ -1,7 +1,7 @@
 import {saleAvailability} from './availability.mjs';
 // Sale preparation and atomic orchestration. Browser writes require development/staging gates.
 import {adminGuard,actorArgs,digest} from './repository.mjs';
-import {fail,stamp,oneYearExpiry,releaseGates,thaiDay} from './rules.mjs';
+import {fail,stamp,monthExpiry,releaseGates,thaiDay} from './rules.mjs';
 export async function salesCustomers(db,actor){
  if(!Number.isSafeInteger(actor?.id)||typeof actor.email!=='string')fail('forbidden');
  const rows=await db.prepare(`SELECT c.id,c.name FROM customers c WHERE c.archived=0 AND ${adminGuard} ORDER BY c.name,c.id LIMIT 1000`).bind(...actorArgs(actor)).all();
@@ -14,7 +14,7 @@ export async function salesPets(db,customerId,actor){
 }
 export async function quoteSale(db,input,actor,now=new Date()){
  if(!Number.isSafeInteger(actor?.id)||typeof actor.email!=='string')fail('forbidden');
- if(!input||typeof input.planId!=='string'||!Number.isSafeInteger(input.customerId)||input.customerId<1||!['small','medium','large'].includes(input.size)||!Array.isArray(input.dogIds)||input.dogIds.length<1||input.dogIds.length>30||input.dogIds.some(n=>!Number.isSafeInteger(n)||n<1)||new Set(input.dogIds).size!==input.dogIds.length)fail('invalid_sale');
+ if(!input||typeof input.planId!=='string'||!Number.isSafeInteger(input.customerId)||input.customerId<1||!['small','medium','large','xl'].includes(input.size)||!Array.isArray(input.dogIds)||input.dogIds.length<1||input.dogIds.length>30||input.dogIds.some(n=>!Number.isSafeInteger(n)||n<1)||new Set(input.dogIds).size!==input.dogIds.length)fail('invalid_sale');
  const at=now.toISOString();
  const [access,owner,pets,price,sales]=await db.batch([
   db.prepare(`SELECT 1 AS allowed WHERE ${adminGuard}`).bind(...actorArgs(actor)),
@@ -37,9 +37,7 @@ export async function quoteSale(db,input,actor,now=new Date()){
  if(!amount||!Number.isSafeInteger(amount.sale_cents)||amount.sale_cents<=0)fail('invalid_price');
  const availability=await saleAvailability(db,input.planId,now),blockers=['sales_release_not_approved',...availability.blockers];
  if(row.policy_status!=='approved')blockers.push('policy_not_approved');
- let validity=null;
- if(config.validity_months===12){try{validity=oneYearExpiry(at);}catch(error){if(error.code==='leap_day_approval_required')blockers.push(error.code);else throw error;}}
- else blockers.push('validity_rule_approval_required');
+ const validity=monthExpiry(at,config.validity_months);
  const snapshot={package_name_th:config.name_th,package_name_en:config.name_en,plan_id:input.planId,plan_version_id:row.plan_version_id,package_version:row.package_version,price_version_id:row.price_id,price_version:row.price_version,policy_version_id:row.policy_id,policy_version:config.policy_version,policy_hash:row.content_hash,
   size:input.size,regular_cents:amount.regular_cents,paid_cents:amount.sale_cents,discount_bps:amount.discount_bps,credit_units:config.credit_units,validity_months:config.validity_months,benefits_th:config.benefits_th,benefits_en:config.benefits_en,
   unit_value:{numerator_cents:amount.sale_cents,denominator_units:config.credit_units},purchase_at:at,purchase_day:thaiDay(at),expires_at:validity?.expires_exclusive||null,last_valid_day:validity?.last_valid_day||null};

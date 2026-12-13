@@ -1,3 +1,4 @@
+import {stayExtrasSql} from './booking_extras.mjs';
 // Staff handlers must verify the session before calling this operation.
 const bankDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit",
@@ -17,8 +18,8 @@ export const refundableBalance = `MAX(0,COALESCE((
     WHEN t.kind='refund' THEN -ROUND(t.amount*100) ELSE 0 END)
   FROM transactions t WHERE t.stay_id=s.id AND t.auto_stay=0),0))`;
 
-export const stayCashAdjustment = `COALESCE((SELECT CASE WHEN json_valid(b.details) THEN CASE WHEN json_type(b.details,'$.stay_pass')='object' THEN -COALESCE((SELECT SUM(ROUND(r.amount*100)) FROM transactions r WHERE r.stay_id=s.id AND r.kind='refund'),0) ELSE 0 END ELSE 0 END FROM boarding_charges b WHERE b.stay_id=s.id),0)`;
-export const stayBalance = `MAX(0, ROUND(s.agreed_total*100) - COALESCE((
+export const stayCashAdjustment = `COALESCE((SELECT CASE WHEN json_valid(b.details) THEN CASE WHEN json_type(b.details,'$.stay_pass')='object' THEN -COALESCE((SELECT SUM(ROUND(r.amount*100)) FROM transactions r WHERE r.stay_id=s.id AND r.kind='refund'),0) WHEN json_type(b.details,'$.rewards_redemption')='object' THEN COALESCE(json_extract(b.details,'$.rewards_redemption.precheckin_cash_adjustment_cents'),0) ELSE 0 END ELSE 0 END FROM boarding_charges b WHERE b.stay_id=s.id),0)`;
+export const stayBalance = `MAX(0, ROUND(s.agreed_total*100)+${stayExtrasSql()} - COALESCE((
   SELECT SUM(ROUND(t.amount*100)) FROM transactions t WHERE t.stay_id=s.id AND t.payment_type!=''
 ),0) - ${stayCashAdjustment})`;
 
@@ -70,6 +71,31 @@ function reasonText(form) {
   return reason && [...reason].length <= 500 ? reason : null;
 }
 
+// Keep receipt identities referenced by immutable Rewards ledgers. The deletion
+// audit is the void record; financial totals use the zeroed source amount.
+async function voidRewardWrites(db, stayId, timestamp, attempt) {
+  if (!await db.prepare("SELECT 1 FROM sqlite_master WHERE name='rewards_spending_transactions'").first()) return [];
+  return [db.prepare(`INSERT OR IGNORE INTO rewards_spending_transactions
+    (id,member_id,source_transaction_id,source_line,source_hash,kind,amount_cents,occurred_at,recorded_at)
+    SELECT lower(hex(randomblob(16))),p.member_id,p.source_transaction_id,'payment-void:'||p.id,
+      p.source_hash,'reversal',-p.amount_cents,p.occurred_at,?
+    FROM rewards_spending_transactions p JOIN stay_payment_deletions d ON d.cloud_transaction_id=p.source_transaction_id
+    WHERE d.stay_id=? AND d.cloud_attempt=? AND p.kind!='reversal'`).bind(timestamp,stayId,attempt),
+    db.prepare(`INSERT OR IGNORE INTO rewards_exceptions(id,member_id,source_reference,code,details,status,recorded_at)
+      SELECT lower(hex(randomblob(16))),p.member_id,'payment-void:'||p.source_transaction_id,
+        'payment_void_membership_review',json_object('transaction_id',p.source_transaction_id,'stay_id',?), 'open',?
+      FROM rewards_spending_transactions p JOIN stay_payment_deletions d ON d.cloud_transaction_id=p.source_transaction_id
+      WHERE d.stay_id=? AND d.cloud_attempt=? AND p.kind!='reversal'`).bind(stayId,timestamp,stayId,attempt),
+    db.prepare(`UPDATE rewards_memberships SET revision=revision+1 WHERE id IN(
+      SELECT p.member_id FROM rewards_spending_transactions p JOIN stay_payment_deletions d ON d.cloud_transaction_id=p.source_transaction_id
+      WHERE d.stay_id=? AND d.cloud_attempt=?)`).bind(stayId,attempt),
+    db.prepare(`INSERT INTO rewards_audit_logs(id,member_id,action,reason,actor_id,recorded_at,before_data,after_data)
+      SELECT lower(hex(randomblob(16))),p.member_id,'payment_void',d.reason,d.cloud_deleted_by,?,
+        json_object('transaction_id',d.cloud_transaction_id,'amount_cents',ROUND(d.amount*100)),json_object('amount_cents',0)
+      FROM stay_payment_deletions d JOIN rewards_receipt_imports r ON r.transaction_id=d.cloud_transaction_id
+      JOIN rewards_service_agreements p ON p.id=r.agreement_id WHERE d.stay_id=? AND d.cloud_attempt=?`).bind(timestamp,stayId,attempt)];
+}
+
 export async function removeStayPayment(db,stayId,paymentId,form,actor) {
   const {requestKey,paymentKey,amountCents,occurredOn,receivedTime,paymentType} = form;
   const reason = reasonText(form);
@@ -80,11 +106,13 @@ export async function removeStayPayment(db,stayId,paymentId,form,actor) {
       typeof occurredOn !== "string" || occurredOn.length > 30 ||
       (paymentKey !== null && (typeof paymentKey !== "string" || paymentKey.length > 128)) ||
       (receivedTime !== null && (typeof receivedTime !== "string" || receivedTime.length > 20))) return "invalid";
-  const scope = "t.id=? AND t.stay_id=? AND t.payment_key IS ? AND t.payment_type=? AND t.occurred_on=? AND t.received_time IS ? AND ROUND(t.amount*100)=?";
+  const scope = "t.id=? AND t.stay_id=? AND t.payment_key IS ? AND t.payment_type=? AND t.occurred_on=? AND t.received_time IS ? AND ROUND(t.amount*100)=? AND t.amount>0";
   const fields = [paymentId,stayId,paymentKey,paymentType,occurredOn,receivedTime,amountCents];
   const identity = [actor.id,actor.email];
   const attempt = crypto.randomUUID();
-  const [audit,removed,lookup] = await db.batch([
+  const timestamp = new Date().toISOString();
+  const rewardWrites = await voidRewardWrites(db,stayId,timestamp,attempt);
+  const results = await db.batch([
     db.prepare(`INSERT INTO stay_payment_deletions
       (stay_id,payment_type,occurred_on,received_time,amount,payment_key,deleted_at,reason,
        cloud_request_key,cloud_transaction_id,cloud_deleted_by,cloud_attempt)
@@ -92,8 +120,9 @@ export async function removeStayPayment(db,stayId,paymentId,form,actor) {
       FROM transactions t JOIN stays s ON s.id=t.stay_id
       WHERE ${scope} AND ${mutableStay} AND ${authorizedStaff}
       ON CONFLICT(stay_id,cloud_request_key) DO NOTHING`)
-      .bind(new Date().toISOString(),reason,requestKey,actor.id,attempt,...fields,...identity),
-    db.prepare(`DELETE FROM transactions AS t WHERE ${scope}
+      .bind(timestamp,reason,requestKey,actor.id,attempt,...fields,...identity),
+    ...rewardWrites,
+    db.prepare(`UPDATE transactions AS t SET amount=0 WHERE ${scope}
       AND EXISTS(SELECT 1 FROM stay_payment_deletions d WHERE d.stay_id=t.stay_id
         AND d.cloud_request_key=? AND d.cloud_attempt=?)
       AND EXISTS(SELECT 1 FROM stays s WHERE s.id=t.stay_id AND ${mutableStay})
@@ -102,6 +131,7 @@ export async function removeStayPayment(db,stayId,paymentId,form,actor) {
         (SELECT cloud_transaction_id FROM stay_payment_deletions WHERE stay_id=s.id AND cloud_request_key=?) AS removed_id
       FROM stays s WHERE s.id=?`).bind(...identity,requestKey,stayId),
   ]);
+  const audit=results[0],removed=results.at(-2),lookup=results.at(-1);
   const stay = lookup.results[0];
   if (!stay) return "not_found";
   if (!stay.authorized) return "forbidden";
@@ -114,21 +144,27 @@ export async function cancelStay(db,stayId,form,actor) {
   const reason = reasonText(form);
   if (!reason) return "invalid";
   const timestamp = new Date().toISOString();
+  const attempt=crypto.randomUUID();
   const identity = [actor.id,actor.email];
   const target = `SELECT s.id FROM stays s WHERE s.id=? AND s.status!='completed'
     AND s.cancelled_at IS NULL AND ${authorizedStaff}`;
-  const [, , ,updated,lookup] = await db.batch([
+  const rewardWrites=await voidRewardWrites(db,stayId,timestamp,attempt);
+  const results = await db.batch([
     db.prepare(`INSERT INTO stay_payment_deletions
-      (stay_id,payment_type,occurred_on,received_time,amount,payment_key,deleted_at,reason,cloud_transaction_id,cloud_deleted_by)
-      SELECT stay_id,payment_type,occurred_on,received_time,amount,payment_key,?,?,id,?
-      FROM transactions WHERE stay_id IN (${target}) AND ${stayPayment}`)
-      .bind(timestamp,reason,actor.id,stayId,...identity),
-    db.prepare(`DELETE FROM transactions WHERE stay_id IN (${target}) AND ${stayPayment}`).bind(stayId,...identity),
+      (stay_id,payment_type,occurred_on,received_time,amount,payment_key,deleted_at,reason,cloud_transaction_id,cloud_deleted_by,cloud_attempt)
+      SELECT stay_id,payment_type,occurred_on,received_time,amount,payment_key,?,?,id,?,?
+      FROM transactions WHERE stay_id IN (${target}) AND ${stayPayment} AND amount>0`)
+      .bind(timestamp,reason,actor.id,attempt,stayId,...identity),
+    ...rewardWrites,
+    db.prepare(`UPDATE transactions SET amount=0 WHERE stay_id IN (${target}) AND ${stayPayment}`).bind(stayId,...identity),
     db.prepare(`UPDATE transactions SET amount=0 WHERE stay_id IN (${target}) AND auto_stay=1`).bind(stayId,...identity),
+    db.prepare(`UPDATE appointments SET status='cancelled',cloud_revision=?
+      WHERE stay_id IN (${target}) AND status!='cancelled'`).bind(crypto.randomUUID(),stayId,...identity),
     db.prepare(`UPDATE stays SET status='cancelled',cancel_reason=?,cancelled_at=? WHERE id IN (${target})`)
       .bind(reason,timestamp,stayId,...identity),
     db.prepare(`SELECT cancelled_at,(${authorizedStaff}) AS authorized FROM stays WHERE id=?`).bind(...identity,stayId),
   ]);
+  const updated=results.at(-2),lookup=results.at(-1);
   const stay = lookup.results[0];
   if (!stay) return "not_found";
   if (!stay.authorized) return "forbidden";

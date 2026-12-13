@@ -72,7 +72,7 @@
   </form>
   {% endif %}
   {% endif %}
-  <p class="muted">{{ _('ลูกค้าเห็นเฉพาะกิจกรรมที่เลือกแชร์ ลิงก์ใช้ผ่าน Wi‑Fi เดียวกันและหมดอายุ {hours} ชั่วโมงหลังเช็กเอาต์').format(hours=expiry_hours) }}</p>
+  <p class="muted">{% if expiry_hours == 0 %}{{ _('ลิงก์ไม่มีวันหมดอายุ') }}{% else %}{{ _('ลูกค้าเห็นเฉพาะกิจกรรมที่เลือกแชร์ ลิงก์ใช้ผ่าน Wi‑Fi เดียวกันและหมดอายุ {hours} ชั่วโมงหลังเช็กเอาต์').format(hours=expiry_hours) }}{% endif %}</p>
   {% if share_exists or share_allowed %}
   <form method="post" action="{{url_for('manage_care_share',sid=sid,dog_id=dog_id)}}">
     <input type="hidden" name="_csrf" value="{{csrf}}"><input type="hidden" name="day" value="{{day}}">

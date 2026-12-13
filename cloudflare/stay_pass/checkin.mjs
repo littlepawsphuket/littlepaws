@@ -1,3 +1,4 @@
+import {bookingExtrasSql} from '../booking_extras.mjs';
 import {bookingCashRefunds} from './precheckin_cash.mjs';
 import {bookingAmendment} from './effective_booking.mjs';
 // Gated development orchestration. Existing consent/payment validation is reused.
@@ -17,7 +18,7 @@ export async function linkedPassBooking(db,bookingId,actor){
 export async function quotePassCheckin(db,bookingId,actor,now=new Date()){
  const link=await linkedPassBooking(db,bookingId,actor);if(!link)fail('not_found');
  const [booking,pass,allocation,pets,payments,state]=await db.batch([
-  db.prepare('SELECT * FROM appointments WHERE id=?').bind(bookingId),db.prepare('SELECT p.* FROM stay_passes p JOIN customers c ON c.id=p.customer_id WHERE p.id=? AND c.archived=0').bind(link.pass_id),
+  db.prepare(`SELECT a.*,${bookingExtrasSql()} extra_cents FROM appointments a WHERE id=?`).bind(bookingId),db.prepare('SELECT p.* FROM stay_passes p JOIN customers c ON c.id=p.customer_id WHERE p.id=? AND c.archived=0').bind(link.pass_id),
   db.prepare('SELECT * FROM stay_pass_booking_allocations WHERE booking_id=? AND pass_id=? ORDER BY dog_id,lot_id').bind(bookingId,link.pass_id),
   db.prepare(`SELECT d.id,d.customer_id,d.size,d.archived,pp.pass_id FROM appointment_dogs ad JOIN dogs d ON d.id=ad.dog_id LEFT JOIN stay_pass_pets pp ON pp.dog_id=d.id AND pp.pass_id=? WHERE ad.appointment_id=? ORDER BY d.id`).bind(link.pass_id,bookingId),
   db.prepare(`SELECT id,kind,payment_type,ROUND(amount*100) cents FROM transactions WHERE deposit_appointment_id=? AND payment_type!='' ORDER BY id`).bind(bookingId),
@@ -32,12 +33,12 @@ export async function quotePassCheckin(db,bookingId,actor,now=new Date()){
  if(allocations.reduce((n,r)=>n+r.reserved_units,0)!==frozen.settlement.covered_units||allocation.results.some(r=>r.consumed_units!==0))fail('ledger_mismatch');
  if(frozen.settlement.rows.some(r=>r.covered_units!==allocations.filter(a=>a.dog_id===r.dog_id).reduce((n,a)=>n+a.reserved_units,0)))fail('ledger_mismatch');
  if(payments.results.some(t=>t.kind!=='income'||t.payment_type!=='deposit'||!Number.isSafeInteger(t.cents)||t.cents<0))fail('existing_payment_review_required');
- const refunded=await bookingCashRefunds(db,bookingId);const deposit=payments.results.reduce((n,t)=>n+t.cents,0)-refunded.refunded_cents;if(!Number.isSafeInteger(deposit)||deposit<0||deposit>link.cash_cents)fail('deposit_excess_review_required');
+ const refunded=await bookingCashRefunds(db,bookingId);const deposit=payments.results.reduce((n,t)=>n+t.cents,0)-refunded.refunded_cents;if(!Number.isSafeInteger(deposit)||deposit<0||deposit>link.cash_cents+a.extra_cents)fail('deposit_excess_review_required');
  const warning=await bookingWarnings(db,bookingId,a.checkin,a.checkout,pets.results.map(d=>d.id));if(warning.warnings.length)fail('booking_warning_review_required');
  const q={booking_id:bookingId,pass_id:p.id,pass_number:p.pass_number,pass_revision:p.revision,booking_revision:a.cloud_revision,
   customer_id:a.customer_id,checkin:a.checkin,checkout:a.checkout,charged_nights:a.charged_nights,service:a.service_type,
   checkin_at:frozen.checkin_at,checkout_at:frozen.checkout_at,original_total_cents:link.original_total_cents,cash_cents:link.cash_cents,
-  precheckin_cash:refunded,deposit_cents:deposit,balance_cents:link.cash_cents-deposit,credit_units:frozen.settlement.covered_units,allocations,
+  precheckin_cash:refunded,extra_cents:a.extra_cents,deposit_cents:deposit,balance_cents:link.cash_cents+a.extra_cents-deposit,credit_units:frozen.settlement.covered_units,allocations,
   ...(frozen.daycare?{daycare:frozen.daycare}:{}),cancellation_cash_fees_cents:frozen.cancellation_cash_fees_cents??0,settlement:frozen.settlement,financial_snapshot:state.results[0].state,capacity_snapshot:warning.snapshot};
  return {status:'ready',...q,quote_hash:await digest(q)};
 }

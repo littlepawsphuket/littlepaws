@@ -19,6 +19,11 @@ for(const lang of ['th','en'])for(const [admin,preview,writes] of [[true,true,tr
  const html=await outstandingPage(admin,false,'classic','Test',lang,preview,writes).text();
  assert.equal(html.includes('function passCheckoutUi('),admin&&preview);
  const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
- new Function(script);if(admin&&preview)assert.ok(script.includes('},'+writes+',function passExtensionUi'));else assert.ok(script.endsWith(',null,false,null,false)'));assert.ok(script.endsWith(',false)'));
+ // Optional staff modules now follow the checkout arguments; do not depend on the last argument.
+ new Function(script);if(admin&&preview)assert.match(script,new RegExp('},'+writes+',\\s*function passExtensionUi'));else assert(!script.includes('function passCheckoutUi('));
+}
+for(const lang of ['th','en'])for(const rewards of [false,true]){
+ const html=await outstandingPage(true,false,'classic','Test',lang,true,true,false,rewards,true).text();
+ const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];new Function(script);assert(!script.includes('<nav'));assert.equal((html.slice(0,html.indexOf('</header>')).match(/href="\/rewards\?lang=/g)||[]).length,rewards?1:0);
 }
 console.log('Staff checkout entry: fresh routing, Pass legacy-bypass prevention, normal checkout, stale/error/double-click safety and TH/EN preview/admin/write gates passed.');

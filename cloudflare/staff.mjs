@@ -1,3 +1,19 @@
+import {googleEnabled,googleSession,createGoogleChallenge,finishGoogleLogin,logoutGoogle,isGoogleCookie} from './staff_google_auth.mjs';
+import {staffGooglePrivacy,staffGooglePage} from './staff_google_pages.mjs';
+import {googleUserAdmin} from './staff_google_admin.mjs';
+import {customerAdvanceRoute} from './customer_advance_routes.mjs';
+import {dailyCareRoute} from './daily_care.mjs';
+import {careBatchTargets,copyCareEvent} from './care_batch.mjs';
+import {writeBookingExtra} from './booking_extras.mjs';
+import {staffFamilyExperience} from './family_experience_staff.mjs';
+import {purgeExpiredPublicDrafts} from './public_booking_cleanup.mjs';
+import {publicIntakeDetail,publicIntakePhoto,reviewPublicIntake} from './public_booking_admin.mjs';
+import {pendingCustomerRequests,reviewCustomerRequest,customerRequestDetail} from './customer_booking.mjs';
+import {reconcileFinancialRefunds} from './rewards/hooks.mjs';
+import {customerRewards} from './rewards/staff_customer.mjs';
+import {serviceRewardsEnabled,queueServiceRewards,scheduledRewards,newCustomerRewards} from './rewards/hooks.mjs';
+import {isRewardsRoute,rewardsRoute} from './rewards/routes.mjs';
+import {rewardsEnabled} from './rewards/timeline.mjs';
 import {processExpirations} from './stay_pass/lifecycle.mjs';
 import {linkedPassBooking,quotePassCheckin,checkInPassBooking} from './stay_pass/checkin.mjs';
 import {isStayPassRoute,stayPassRoute,stayPassEnabled,bookingWritesEnabled,checkoutWritesEnabled,extensionWritesEnabled} from './stay_pass/routes.mjs';
@@ -8,7 +24,7 @@ import { receiveStayPayment, stayBalance, authorizedStaff } from "./stay_payment
 import { validDay, pendingBookings, bookingCalendar, bookingDetails, receiveBookingDeposit, deleteBookingDeposit } from "./bookings.mjs";
 import { listCoupons, couponDetails, saveCoupon, archiveCoupon } from "./coupon_admin.mjs";
 import { addCarePhoto, removeCarePhoto } from "./care_media.mjs";
-import { staffTimeline, staffCarePhoto, manageTimelineLink, writeCareEvent, timelineOrigin } from "./care_staff.mjs";
+import { staffTimeline, staffCarePhoto, manageTimelineLink, writeCareEvent, timelineOrigin, createCheckinTimelineLinks } from "./care_staff.mjs";
 import { exportCare } from "./care_exports.mjs";
 import { exportDocument } from "./document_exports.mjs";
 import { dashboardFinance } from "./dashboard_finance.mjs";
@@ -22,9 +38,10 @@ import { stayHistory } from "./stay_history.mjs";
 import { removeStayPayment, cancelStay, recordStayRefund } from "./stay_payments.mjs";
 import { checkInBooking, checkInDirect, previewDirectStay, previewCheckInCoupon, checkInTerms } from "./check_in.mjs";
 import { saveBooking, archiveBooking, bookingRates } from "./booking_writes.mjs";
-import { searchCustomers, customerDetails, saveCustomer, archiveCustomer } from "./customers.mjs";
+import { customerDirectoryOptions, searchCustomers, customerDetails, saveCustomer, archiveCustomer } from "./customers.mjs";
 import { dogPhoto, saveDogPhoto, photoLimit } from "./dog_photos.mjs";
 import { saveDog, archiveDog } from "./dogs.mjs";
+import {breedDirectory,saveBreed} from './dog_breeds.mjs';
 import {selectedTheme,systemSettings,saveSystemSetting,writeHoliday} from "./system_settings.mjs";
 import { outstandingPage } from "./staff_ui.mjs";
 import {accountDetails,userDirectory,saveUser,saveProfile,changePassword,userPhoto,saveUserPhoto,recheckIn} from './staff_users.mjs';
@@ -45,8 +62,18 @@ function json(body, status = 200) {
   return new Response(JSON.stringify(body), {status, headers: JSON_HEADERS});
 }
 
+export function careStaffRoute(path,method){
+ if(path==='/'||/^\/static\/[a-zA-Z0-9._-]+$/.test(path))return method==='GET'||method==='HEAD';
+ if(/^\/api\/account(?:\/(profile|photo))?$/.test(path))return true;
+ if(['/api/daily-care','/api/family-experience','/api/care/notifications','/api/care/batch-targets'].includes(path))return true;
+ if(/^\/api\/customers\/\d+\/dogs\/\d+\/photo$/.test(path))return method==='GET'||method==='HEAD';
+ return /^\/api\/stays\/\d+\/dogs\/\d+\/timeline(?:\/(?:events|photos|videos)(?:\/|$).*)?$/.test(path)&&!path.endsWith('/export.png')&&!path.endsWith('/export.pdf');
+}
+
 async function authorizedUser(env, ctx, request) {
-  // Only the trusted Workers Access context can attest to login.
+  const session=await googleSession(env,request);if(session)return session;
+  if(env.STAFF_LOGIN_ORIGIN===new URL(request.url).origin&&!ctx?.access)return null;
+  // Preserve the existing Access identity as the recovery path during rollout.
   if (!env.ACCESS_AUDIENCE || ctx?.access?.aud !== env.ACCESS_AUDIENCE) {
     console.warn('staff_access_denied', {reason: !env.ACCESS_AUDIENCE ? 'audience_unconfigured' : !ctx?.access ? 'trusted_context_missing' : 'audience_mismatch'});
     return null;
@@ -99,7 +126,7 @@ async function smallJson(request, limit = 2048) {
   }
 }
 
-async function checkout(db, stayId, user) {
+async function checkout(db, stayId, user, env) {
   if (!Number.isSafeInteger(stayId) || stayId < 1) return json({status: "invalid"}, 400);
   const [change, lookup] = await db.batch([
     db.prepare(`UPDATE stays SET status='completed',actual_checkout_at=?
@@ -112,6 +139,7 @@ async function checkout(db, stayId, user) {
   if (!stay) return json({status: "not_found"}, 404);
   if (!stay.authorized) return json({status: "forbidden"}, 403);
   if (change.meta.changes === 1 || (stay.status === "completed" && !stay.cancelled_at)) {
+    await queueServiceRewards(env,{stayId},user);
     return json({status: "completed"});
   }
   return json({status: "not_checked_in"}, 409);
@@ -145,6 +173,8 @@ async function privateFile(request, env, receiptMatch) {
 
 export default {
   async scheduled(event,env){
+    try{await purgeExpiredPublicDrafts(env);}catch{console.warn('public_draft_cleanup_deferred');}
+    try{await scheduledRewards(env);}catch{console.warn('rewards_schedule_deferred');}
     if(!stayPassEnabled(env)||env.STAY_PASS_LIFECYCLE_WRITES!=='1'||env.STAY_PASS_AUTO_EXPIRY!=='1')return;
     const id=Number(env.STAY_PASS_EXPIRY_ACTOR_ID);if(!Number.isSafeInteger(id)||id<1)return;
     const actor=await env.DB.prepare('SELECT u.id,a.email FROM app_users u JOIN staff_access_identities a ON a.user_id=u.id WHERE u.id=? AND u.active=1 AND u.is_admin=1 ORDER BY a.email LIMIT 1').bind(id).first();
@@ -152,6 +182,29 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if(url.pathname==='/auth/privacy'&&request.method==='GET')return staffGooglePrivacy(uiLanguage(url));
+    if(url.pathname==='/auth/brand.png'&&['GET','HEAD'].includes(request.method))return staffAsset(request,'little-paws-logo.png',env);
+    if(['/login','/auth/google','/auth/logout'].includes(url.pathname)){
+      const enabled=googleEnabled(env,request);
+      if(url.pathname==='/login'&&request.method==='GET'){
+        const challenge=enabled?await createGoogleChallenge(env,request):null;
+        if(enabled&&!challenge)return new Response(uiLanguage(url)==='en'?'Too many sign-in attempts. Please wait a minute.':'ลองเข้าสู่ระบบหลายครั้ง กรุณารอ 1 นาทีแล้วลองใหม่',{status:429,headers:{'Cache-Control':'no-store','Retry-After':'60','Content-Type':'text/plain; charset=utf-8'}});
+        const response=staffGooglePage({clientId:enabled?env.STAFF_GOOGLE_CLIENT_ID:'',nonce:challenge?.nonce||'',configured:!!challenge,lang:uiLanguage(url)});
+        if(challenge)response.headers.append('Set-Cookie',challenge.cookie);return response;
+      }
+      if(url.pathname==='/auth/google'&&request.method==='POST'){
+        if(!enabled)return json({status:'not_configured'},503);
+        if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);
+        if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);
+        const body=await smallJson(request,20000);if(!body)return json({status:'invalid'},400);
+        const result=await finishGoogleLogin(env,request,body);const {cookie,clearChallenge,...publicResult}=result;const response=json(publicResult,result.status==='signed_in'?200:result.status==='rate_limited'?429:401);if(cookie)response.headers.append('Set-Cookie',cookie);if(clearChallenge)response.headers.append('Set-Cookie',clearChallenge);return response;
+      }
+      if(url.pathname==='/auth/logout'){
+        if(request.method==='GET'){if(!enabled||!isGoogleCookie(request))return new Response(null,{status:303,headers:{Location:'/cdn-cgi/access/logout','Cache-Control':'no-store'}});return staffGooglePage({logout:true,lang:uiLanguage(url)});}
+        if(request.method==='POST'&&enabled){const cookie=await logoutGoogle(env,request);return cookie?new Response(null,{status:303,headers:{Location:'/login','Set-Cookie':cookie,'Cache-Control':'no-store'}}):json({status:'invalid_origin'},403);}
+      }return json({status:'method_not_allowed'},405);
+    }
+    const googleUsers=url.pathname==='/api/staff-google/users';
     const match = /^\/api\/stays\/(\d+)\/(payments|check-out)$/.exec(url.pathname);
     const depositMatch = /^\/api\/bookings\/(\d+)\/deposits(?:\/(\d+))?$/.exec(url.pathname);
     const dogMatch = /^\/api\/customers\/(\d+)\/dogs(?:\/(\d+))?$/.exec(url.pathname);
@@ -160,6 +213,10 @@ export default {
     const videoReadMatch=/^\/api\/stays\/(\d+)\/dogs\/(\d+)\/timeline\/videos\/(\d+)(\/poster\.jpg)?$/.exec(url.pathname);
     const videoWriteMatch=/^\/api\/stays\/(\d+)\/dogs\/(\d+)\/timeline\/events\/(\d+)\/videos(?:\/(\d+)(\/poster)?)?$/.exec(url.pathname);
     const careMediaMatch = /^\/api\/stays\/(\d+)\/dogs\/(\d+)\/timeline\/events\/(\d+)\/photos(?:\/(\d+))?$/.exec(url.pathname);
+    const extraMatch=/^\/api\/bookings\/(\d+)\/extras$/.exec(url.pathname);
+    const dailyCare=url.pathname==='/api/daily-care';
+    const familyExperienceRoute=url.pathname==='/api/family-experience';
+    const batchTargetsRoute=url.pathname==='/api/care/batch-targets';
     const careNotificationRoute = url.pathname === "/api/care/notifications";
     const timelineMatch = /^\/api\/stays\/(\d+)\/dogs\/(\d+)\/timeline(?:\/photos\/(\d+))?$/.exec(url.pathname);
     const extensionMatch = /^\/api\/stays\/(\d+)\/extension(?:\/(quote))?$/.exec(url.pathname);
@@ -174,11 +231,14 @@ export default {
     const receiptMatch = /^\/api\/receipts\/(\d+)$/.exec(url.pathname);
     const isFile = receiptMatch || url.pathname === "/api/payment-qr.jpg";
     const settings = url.pathname === "/api/settings";
+    const requestRoute=/^\/api\/booking-requests(?:\/((?:new-)?\d+)(?:\/photo\/([a-f0-9]{32}))?)?$/.exec(url.pathname);
+    const breedsRoute=url.pathname==='/api/settings/breeds';
     const holidayMatch = /^\/api\/settings\/holidays(?:\/(\d+))?$/.exec(url.pathname);
     const history = url.pathname === "/api/stays/history";
     const stayChangeMatch = /^\/api\/stays\/(\d+)\/(cancel|refund|payments\/(\d+))$/.exec(url.pathname);
     const ledgerMatch = /^\/api\/transactions(?:\/(new|\d+))?$/.exec(url.pathname);
     const assetMatch = /^\/static\/([a-zA-Z0-9._-]+)$/.exec(url.pathname);
+    const advanceRoute=/^\/api\/customer-advances\/\d+(?:\/(?:targets|quote|commit|cancelled\/\d+))?$/.test(url.pathname);
     const overview = url.pathname === "/api/dashboard";
     const reportMatch = /^\/api\/reports\/(finance|balances|boarding|coupons|customers)(?:\.(html|pdf|png|xlsx))?$/.exec(url.pathname);
     const userMatch = /^\/api\/users(?:\/(\d+))?$/.exec(url.pathname);
@@ -186,11 +246,39 @@ export default {
     const reopenMatch = /^\/api\/stays\/(\d+)\/recheck-in$/.exec(url.pathname);
     const backupRoute=['/api/backup/snapshot','/api/backup/media'].includes(url.pathname);
     const manualMatch=/^\/api\/manual\/(?:(usage|backup)\.html|images\/([a-z]+)\.webp)$/.exec(url.pathname);
-    if (!isStayPassRoute(url.pathname) && !videoReadMatch && !videoWriteMatch && !careNotificationRoute && !backupRoute && !manualMatch && !userMatch && !accountMatch && !reopenMatch && !match && !stayChangeMatch && !depositMatch && !dogMatch && !customerMatch && !bookingMatch && !checkInMatch && !couponMatch && !documentMatch && !directCheckIn && !directPreview && !couponPreview && !extensionMatch && !staySummaryMatch && !timelineMatch && !careMediaMatch && !careExportMatch && !isFile && !settings && !holidayMatch && !history && !ledgerMatch && !assetMatch && !overview && !reportMatch && !["/", "/api/account", "/api/dashboard/finance", "/api/customers", "/api/bookings", "/api/bookings/rates", "/api/bookings/calendar", "/api/bookings/pending", "/api/stays/outstanding", "/api/stays/current"].includes(url.pathname)) return json({error: "not_found"}, 404);
+    if (!googleUsers && !advanceRoute && !dailyCare && !batchTargetsRoute && !extraMatch && !familyExperienceRoute && !requestRoute && !breedsRoute && !isRewardsRoute(url.pathname) && !isStayPassRoute(url.pathname) && !videoReadMatch && !videoWriteMatch && !careNotificationRoute && !backupRoute && !manualMatch && !userMatch && !accountMatch && !reopenMatch && !match && !stayChangeMatch && !depositMatch && !dogMatch && !customerMatch && !bookingMatch && !checkInMatch && !couponMatch && !documentMatch && !directCheckIn && !directPreview && !couponPreview && !extensionMatch && !staySummaryMatch && !timelineMatch && !careMediaMatch && !careExportMatch && !isFile && !settings && !holidayMatch && !history && !ledgerMatch && !assetMatch && !overview && !reportMatch && !["/", "/api/account", "/api/dashboard/finance", "/api/customers", "/api/bookings", "/api/bookings/rates", "/api/bookings/calendar", "/api/bookings/pending", "/api/stays/outstanding", "/api/stays/current"].includes(url.pathname)) return json({error: "not_found"}, 404);
     try {
       const user = await authorizedUser(env, ctx, request);
-      if (!user) return json({error: "access_required"}, 403);
+      if (!user){if((googleEnabled(env,request)||url.origin===env.STAFF_LOGIN_ORIGIN)&&request.method==='GET'&&url.pathname==='/')return new Response(null,{status:303,headers:{Location:'/login','Cache-Control':'no-store'}});return json({error:'access_required'},googleEnabled(env,request)?401:403);}
+      if(user.care_only&&!careStaffRoute(url.pathname,request.method))return json({error:'care_role_required'},403);
+      if(googleUsers){if(!user.is_admin)return json({status:'forbidden'},403);if(request.method==='GET')return json({...await googleUserAdmin(env.DB,user),configured:env.STAFF_GOOGLE_LOGIN==='1'&&/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(env.STAFF_GOOGLE_CLIENT_ID||'')});if(request.method!=='POST')return json({status:'method_not_allowed'},405);if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);const input=await smallJson(request,8192);if(!input)return json({status:'invalid'},400);const result=await googleUserAdmin(env.DB,user,input);return json(result,result.status==='saved'?200:result.status==='forbidden'?403:409);}
       if (user.needs_password && !accountMatch && !assetMatch && url.pathname!=='/') return json({error:'password_change_required'},403);
+      if(extraMatch){if(request.method!=='POST')return json({status:'method_not_allowed'},405);if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);const form=await smallJson(request,160000);if(!form)return json({status:'invalid'},400);const result=await writeBookingExtra(env.DB,Number(extraMatch[1]),form,user);return json(result,{saved:200,invalid:400,not_found:404,conflict:409,booking_closed:409,payment_exceeds:409}[result.status]||409);}
+      if(advanceRoute)return customerAdvanceRoute(request,env,user,source=>queueServiceRewards(env,source,user));
+      if(dailyCare)return dailyCareRoute(request,env,user);
+      if(familyExperienceRoute)return staffFamilyExperience(request,env,user);
+      if(requestRoute){
+        if(request.method==='GET'&&requestRoute[2]){if(!requestRoute[1].startsWith('new-'))return json({status:'not_found'},404);const photo=await publicIntakePhoto(env,Number(requestRoute[1].slice(4)),requestRoute[2]);return photo?new Response(photo.body,{headers:{...JSON_HEADERS,'Content-Type':'image/jpeg'}}):json({status:'not_found'},404);}
+        if(request.method==='GET'&&requestRoute[1]){const result=await (requestRoute[1].startsWith('new-')?publicIntakeDetail:customerRequestDetail)(env.DB,Number(requestRoute[1].replace('new-','')));return result?json(result):json({status:'not_found'},404);}
+        if(request.method==='GET'&&!requestRoute[1])return json({...await pendingCustomerRequests(env.DB,{after:Number(url.searchParams.get('after')||0)}),public_booking_url:new URL('/book',env.TIMELINE_ORIGIN).href});
+        if(request.method!=='POST'||!requestRoute[1])return json({status:'method_not_allowed'},405);
+        if(!user.is_admin)return json({status:'forbidden'},403);
+        if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);
+        if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);
+        const form=await smallJson(request,4096);if(!form)return json({status:'invalid'},400);
+        const result=requestRoute[1].startsWith('new-')?await reviewPublicIntake(env,Number(requestRoute[1].slice(4)),form,user):await reviewCustomerRequest(env.DB,Number(requestRoute[1]),form,user,rewardsEnabled(env));
+        return json(result,{saved:200,warning:200,price_changed:200,access_ready:200,existing_customer_review_required:200,not_found:404,forbidden:403}[result.status]||409);
+      }
+      if(breedsRoute){
+        if(request.method==='GET')return json({breeds:await breedDirectory(env.DB,{inactive:user.is_admin&&url.searchParams.get('all')==='1'})});
+        if(request.method!=='POST')return json({status:'method_not_allowed'},405);
+        if(!user.is_admin)return json({status:'forbidden'},403);
+        if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);
+        if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);
+        const body=await smallJson(request,8192);if(!body)return json({status:'invalid'},400);
+        const result=await saveBreed(env.DB,body,user);return json(result,{saved:200,conflict:409,forbidden:403}[result.status]||400);
+      }
+      if(isRewardsRoute(url.pathname))return rewardsRoute(request,env,user,{theme:await selectedTheme(env.DB),lang:uiLanguage(url),displayName:user.display_name});
       if(isStayPassRoute(url.pathname))return stayPassRoute(request,env,user,{theme:await selectedTheme(env.DB),lang:uiLanguage(url)});
       if(backupRoute){
         if(!user.is_admin)return json({error:'admin_required'},403);
@@ -226,7 +314,7 @@ export default {
             const photo=await userPhoto(env,user);
             return photo ? new Response(photo.body,{headers:{...JSON_HEADERS,'Content-Type':'image/jpeg'}}) : json({error:'not_found'},404);
           }
-          return json({...await accountDetails(env.DB,user.id),displayName:user.display_name,isAdmin:!!user.is_admin});
+          const account=await accountDetails(env.DB,user.id);return json({...account,displayName:user.display_name,isAdmin:!!user.is_admin,authMethod:user.auth_method||'access',email:user.google_email||account.email,needs_password:user.auth_method==='google'?0:account.needs_password});
         }
         const expected=userMatch ? (id===null ? 'POST' : 'PUT') : reopenMatch ? 'POST' : action==='photo' && request.method==='DELETE' ? 'DELETE' : 'PUT';
         if (request.method!==expected || (accountMatch && !action)) return json({error:'method_not_allowed'},405);
@@ -254,6 +342,7 @@ export default {
         if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid_content_type'},415);
         const form=await smallJson(request,8192);if(!form)return json({status:'invalid'},400);
         const result=await (extensionMatch[2] ? quoteStayExtension : extendStay)(env.DB,Number(extensionMatch[1]),form,user);
+        if(!extensionMatch[2]&&result.status==='saved')await queueServiceRewards(env,{stayId:Number(extensionMatch[1])},user);
         return json(result,{ready:200,saved:200,not_found:404,invalid:400}[result.status]||409);
       }
       if(staySummaryMatch && request.method==='PUT'){
@@ -263,8 +352,9 @@ export default {
         if(request.headers.get('Content-Type')?.split(';',1)[0].trim().toLowerCase()!=='application/json')return json({error:'invalid_content_type'},415);
         const form=await smallJson(request,32768);if(!form)return json({status:'invalid'},400);
         const result=await editStay(env.DB,id,form,user);
+        if(result.status==='saved')await queueServiceRewards(env,{stayId:id},user);
         return json(result,{saved:200,warning:409,invalid:400,not_found:404,stay_closed:409,conflict:409,
-          payment_exceeds:422,coupon_invalid:400,coupon_unavailable:422,coupon_minimum:422,coupon_exceeds:422}[result.status] || 400);
+          reward_review_required:409,payment_exceeds:422,coupon_invalid:400,coupon_unavailable:422,coupon_minimum:422,coupon_exceeds:422}[result.status] || 400);
       }
       if (reportMatch) {
         if (!user.is_admin) return json({error:"admin_required"},403);
@@ -308,6 +398,7 @@ export default {
           if (!form || Array.isArray(form) || typeof form !== "object") return json({status:"invalid"},400);
           result = await saveLedgerEntry(env,id,form,data.get("receipt"),user);
         } else return json({error:"invalid_content_type"},415);
+        if(["created","saved"].includes(result.status))await reconcileFinancialRefunds(env,user);
         return json(result,{created:201,saved:200,deleted:200,invalid:400,invalid_receipt:400,
           not_found:404,conflict:409,storage_unavailable:503}[result.status]);
       }
@@ -323,11 +414,15 @@ export default {
         }
         const form = await smallJson(request,8192);
         if (!form) return json({status:"invalid"},400);
-        const status = paymentId !== null ? await removeStayPayment(env.DB,stayId,paymentId,form,user)
+        let status;
+        try{status = paymentId !== null ? await removeStayPayment(env.DB,stayId,paymentId,form,user)
           : action === "cancel" ? await cancelStay(env.DB,stayId,form,user)
-          : await recordStayRefund(env.DB,stayId,form,user);
+          : await recordStayRefund(env.DB,stayId,form,user);}catch(error){
+          if(/rewards_.*locked|stay_pass_.*locked/.test(String(error)))status='reward_review_required';else throw error;
+        }
+        if(["deleted","cancelled","duplicate","saved"].includes(status))await queueServiceRewards(env,{stayId},user);
         return json({status},{deleted:200,cancelled:200,duplicate:200,saved:201,invalid:400,forbidden:403,
-          not_found:404,conflict:409,stay_closed:409,refund_exceeded:422}[status]);
+          not_found:404,conflict:409,stay_closed:409,reward_review_required:409,refund_exceeded:422}[status]);
       }
       if (settings || holidayMatch) {
         if (!user.is_admin) return json({error:"admin_required"},403);
@@ -422,6 +517,7 @@ export default {
         }
         return json({status},{saved:200,invalid:400,conflict:409}[status]);
       }
+      if(batchTargetsRoute){if(request.method!=='GET')return json({error:'method_not_allowed'},405);return json(await careBatchTargets(env.DB,user));}
       if(careNotificationRoute){
         if(request.method!=="GET")return json({error:"method_not_allowed"},405);
         return json(await careNotifications(env.DB,user));
@@ -459,14 +555,15 @@ export default {
         const form = await smallJson(request);
         if (!form) return json({error:"invalid"},400);
         if (form.action === "create" && !origin) return json({status:"origin_missing"},503);
-        const result = form.action === "read-comments" ? await markCareCommentsRead(env.DB,stayId,dogId,form,user)
+        const result = form.action === "copy-event" ? await copyCareEvent(env.DB,env.MEDIA,stayId,dogId,form,user)
+          : form.action === "read-comments" ? await markCareCommentsRead(env.DB,stayId,dogId,form,user)
           : ["edit-comment","delete-comment","like-comment"].includes(form.action) ? await staffCommentMutation(env.DB,stayId,dogId,form,user)
           : form.action === "reply-comment" ? await staffReply(env.DB,stayId,dogId,form,user)
           : ["add-event","edit-event","remove-event"].includes(form.action)
           ? await writeCareEvent(env.DB,env.MEDIA,stayId,dogId,form,user)
           : await manageTimelineLink(env.DB,stayId,dogId,form,user);
         const payload = typeof result === "string" ? {status:result} : result;
-        return json(payload,{saved:200,invalid:400,conflict:409}[payload.status]);
+        return json(payload,{saved:200,invalid:400,conflict:409,unavailable:503}[payload.status]);
       }
       if (couponMatch) {
         if (!user.is_admin) return json({error:"admin_required"},403);
@@ -518,7 +615,12 @@ export default {
         }
         const passResult=passLinked?await checkInPassBooking(env.DB,id,form,user).catch(error=>{if(error.code)return {status:error.code};throw error;}):null;
         const result = passResult || (couponPreview ? await previewCheckInCoupon(env.DB,form,user) : directPreview ? await previewDirectStay(env.DB,form,user)
-          : directCheckIn ? await checkInDirect(env.DB,form,user) : await checkInBooking(env.DB,id,form,user));
+          : directCheckIn ? await checkInDirect(env.DB,form,user,serviceRewardsEnabled(env)) : await checkInBooking(env.DB,id,form,user));
+        if(result.status==='created'&&!result.replayed){
+          const stayId=result.stayId||(id?(await env.DB.prepare('SELECT stay_id FROM appointments WHERE id=?').bind(id).first())?.stay_id:null);
+          if(stayId)try{await createCheckinTimelineLinks(env.DB,stayId,user);}catch{result.timeline_link_pending=true;}
+        }
+        if(["created","saved","already_checked_in"].includes(result.status))await queueServiceRewards(env,directCheckIn?{stayId:result.stayId}:{bookingId:id},user);
         return json(result, {ready:200,created:201,saved:200,invalid:400,consent_required:422,not_found:404,conflict:409,warning:409,coupon_invalid:400,
           coupon_unavailable:409,coupon_minimum:422,coupon_exceeds:422,payment_exceeds:422,already_checked_in:200,pass_timing_review_required:409,pass_not_active:409,booking_confirmation_required:409,deposit_excess_review_required:409,idempotency_conflict:409,forbidden:403}[result.status]||409);
       }
@@ -536,9 +638,10 @@ export default {
           }
           const form = await smallJson(request, 8192);
           if (!form) return json({error:"invalid"}, 400);
-          result = await saveBooking(env.DB, id, form, user);
+          result = await saveBooking(env.DB, id, form, user,serviceRewardsEnabled(env));
+          if(["created","saved"].includes(result.status))await queueServiceRewards(env,{bookingId:result.id},user);
         }
-        return json(result, {created:201,saved:200,removed:200,invalid:400,not_found:404,conflict:409,warning:409}[result.status]);
+        return json(result, {created:201,saved:200,removed:200,invalid:400,not_found:404,conflict:409,warning:409,reward_review_required:409}[result.status]);
       }
       if (customerMatch?.[2] && request.method === "PUT") {
         if (request.headers.get("Origin") !== url.origin) return json({error:"invalid_origin"}, 403);
@@ -587,12 +690,13 @@ export default {
           const form = await smallJson(request, 12288);
           if (!form) return json({error:"invalid"}, 400);
           result = await saveCustomer(env.DB, id, form, user);
+          if(["created","saved"].includes(result.status))result.profile=await newCustomerRewards(env,result.id,user);
         }
         return json(result, {created:201,saved:200,archived:200,invalid:400,not_found:404}[result.status]);
       }
       if (!match && !depositMatch) {
         if (request.method !== "GET") return json({error: "method_not_allowed"}, 405);
-        if (url.pathname === "/") return outstandingPage(Boolean(user.is_admin),Boolean(env.BROWSER),await selectedTheme(env.DB),user.display_name,uiLanguage(url),stayPassEnabled(env),checkoutWritesEnabled(env),extensionWritesEnabled(env));
+        if (url.pathname === "/") return outstandingPage(Boolean(user.is_admin),Boolean(env.BROWSER),await selectedTheme(env.DB),user.display_name,uiLanguage(url),stayPassEnabled(env),checkoutWritesEnabled(env),extensionWritesEnabled(env),rewardsEnabled(env),serviceRewardsEnabled(env),bookingWritesEnabled(env),!!user.care_only);
         if (url.pathname === "/api/account") {
           return json({id: user.id, displayName: user.display_name, isAdmin: !!user.is_admin});
         }
@@ -628,12 +732,13 @@ export default {
           const offset = Number(url.searchParams.get("offset") || 0);
           if (!Number.isSafeInteger(offset) || offset < 0) return json({error: "invalid_cursor"}, 400);
           const details = await customerDetails(env.DB, id, offset);
+          if(details&&!offset&&rewardsEnabled(env)){try{details.rewards=await customerRewards(env,id);}catch{details.rewards={status:"unavailable"};}}
           return details ? json(details) : json({error: "not_found"}, 404);
         }
         if (url.pathname === "/api/bookings") return json({error:"method_not_allowed"},405);
         if (url.pathname === "/api/bookings/calendar") {
           const calendar = await bookingCalendar(env.DB,url.searchParams.get("start"),url.searchParams.get("end"));
-          return calendar ? json(calendar) : json({error:"invalid_range"},400);
+          if(!calendar)return json({error:"invalid_range"},400);const queue=await pendingCustomerRequests(env.DB,{start:url.searchParams.get("start"),end:url.searchParams.get("end"),limit:1000});return json({...calendar,requests:queue.items,requests_truncated:!!queue.nextAfter});
         }
         if (url.pathname === "/api/bookings/rates") return json(await bookingRates(env.DB));
         if (bookingMatch) {
@@ -649,7 +754,10 @@ export default {
           if (!Number.isSafeInteger(after) || after < 0 || search.length > 100) {
             return json({error: "invalid_search"}, 400);
           }
-          return json(await (url.pathname === "/api/customers" ? searchCustomers : pendingBookings)(env.DB, after, search));
+          const page=url.searchParams.has('page')?Number(url.searchParams.get('page')):null;
+          if(page!==null&&(!Number.isSafeInteger(page)||page<1||page>100000))return json({error:'invalid_page'},400);
+          if(url.pathname==='/api/customers'){let options;try{options=customerDirectoryOptions(url.searchParams);}catch{return json({error:'invalid_customer_filter'},400);}const modern=page!==null||['segment','membership','recency','size','sort','due','min','max'].some(key=>url.searchParams.has(key));return json(await searchCustomers(env.DB,after,search,page,modern?options:null));}
+          return json(await pendingBookings(env.DB,after,search,page));
         }
         const cursor = Number(url.searchParams.get("before") || Number.MAX_SAFE_INTEGER);
         if (!Number.isSafeInteger(cursor) || cursor < 1) return json({error: "invalid_cursor"}, 400);
@@ -670,7 +778,7 @@ export default {
       }
       if (request.method !== (depositMatch?.[2] ? "DELETE" : "POST")) return json({error: "method_not_allowed"}, 405);
       if (request.headers.get("Origin") !== url.origin) return json({error: "invalid_origin"}, 403);
-      if (match?.[2] === "check-out") return checkout(env.DB, Number(match[1]), user);
+      if (match?.[2] === "check-out") return checkout(env.DB, Number(match[1]), user,env);
       if (request.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
         return json({error: "invalid_content_type"}, 415);
       }
@@ -678,11 +786,13 @@ export default {
       if (!payment) return json({error: "invalid"}, 400);
       if (depositMatch?.[2]) {
         const status = await deleteBookingDeposit(env.DB, Number(depositMatch[1]), Number(depositMatch[2]), payment, user);
+        if(status==="deleted")await queueServiceRewards(env,{bookingId:Number(depositMatch[1])},user);
         return json({status}, {deleted:200, invalid:400, forbidden:403, not_found:404, booking_closed:409}[status]);
       }
       const status = depositMatch
         ? await receiveBookingDeposit(env.DB, Number(depositMatch[1]), payment, user)
         : await receiveStayPayment(env.DB, Number(match[1]), payment, user);
+      if(["saved","duplicate"].includes(status))await queueServiceRewards(env,depositMatch?{bookingId:Number(depositMatch[1])}:{stayId:Number(match[1])},user);
       return json({status}, {saved: 201, duplicate: 200, invalid: 400, forbidden: 403,
         not_found: 404, balance_exceeded: 409, booking_closed: 409}[status]);
     } catch {

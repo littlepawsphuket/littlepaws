@@ -42,7 +42,7 @@ CREATE TRIGGER IF NOT EXISTS stay_pass_booking_dog_update_lock BEFORE UPDATE ON 
 CREATE TRIGGER IF NOT EXISTS stay_pass_booking_dog_delete_lock BEFORE DELETE ON appointment_dogs
  WHEN EXISTS(SELECT 1 FROM stay_pass_booking_links WHERE booking_id=OLD.appointment_id)
  BEGIN SELECT RAISE(ABORT,'stay_pass_booking_locked'); END;
-CREATE TRIGGER IF NOT EXISTS stay_pass_booking_clock_update_lock BEFORE UPDATE ON boarding_charges
+CREATE TRIGGER IF NOT EXISTS stay_pass_booking_clock_update_lock BEFORE UPDATE OF details,appointment_id,stay_id ON boarding_charges
  WHEN EXISTS(SELECT 1 FROM stay_pass_booking_links WHERE booking_id=OLD.appointment_id OR booking_id=NEW.appointment_id)
  BEGIN SELECT RAISE(ABORT,'stay_pass_booking_locked'); END;
 CREATE TRIGGER IF NOT EXISTS stay_pass_booking_clock_delete_lock BEFORE DELETE ON boarding_charges

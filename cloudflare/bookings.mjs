@@ -1,3 +1,5 @@
+import {bookingExtrasSql,stayExtrasSql,bookingExtras,extraCatalog} from './booking_extras.mjs';
+import {bookingRewardRefunds} from './rewards/precheckin_cash.mjs';
 import {addPassBadges} from './stay_pass/booking_badges.mjs';
 import {bookingCashRefunds} from './stay_pass/precheckin_cash.mjs';
 import {savedBoardingPrice} from "./boarding_pricing.mjs";
@@ -7,53 +9,56 @@ import {authorizedStaff, normalizePayment} from "./stay_payments.mjs";
 const quotePending = `(NOT EXISTS (SELECT 1 FROM appointment_dogs ad WHERE ad.appointment_id=a.id)
   OR EXISTS (SELECT 1 FROM appointment_dogs ad
              WHERE ad.appointment_id=a.id AND ad.nightly_rate_cents IS NULL))`;
-const deposited = `(COALESCE((SELECT SUM(ROUND(t.amount * 100)) FROM transactions t
+export const bookingDepositedSql = `(COALESCE((SELECT SUM(ROUND(t.amount * 100)) FROM transactions t
   WHERE t.deposit_appointment_id=a.id AND t.payment_type='deposit'), 0) + COALESCE((SELECT CASE WHEN json_valid(details) THEN json_extract(details,'$.booking_cash_adjustment_cents') ELSE 0 END FROM boarding_charges WHERE appointment_id=a.id),0))`;
+
+const deposited=bookingDepositedSql;
 
 // Aggregate the full waiting queue, independently of page size and calendar cells.
 export async function bookingForecast(db) {
   return db.prepare(`SELECT COUNT(*) AS booking_count,
     COALESCE(SUM(CASE WHEN ${quotePending} THEN 1 ELSE 0 END),0) AS unpriced_count,
-    COALESCE(SUM(CASE WHEN ${quotePending} THEN 0 ELSE ROUND(a.agreed_total*100) END),0) AS total_cents,
+    COALESCE(SUM(CASE WHEN ${quotePending} THEN 0 ELSE (ROUND(a.agreed_total*100)+${bookingExtrasSql()}) END),0) AS total_cents,
     COALESCE(SUM(${deposited}),0) AS deposit_cents,
     COALESCE(SUM(CASE WHEN ${quotePending} THEN 0
-      ELSE MAX(0,ROUND(a.agreed_total*100)-${deposited}) END),0) AS balance_cents
+      ELSE MAX(0,(ROUND(a.agreed_total*100)+${bookingExtrasSql()})-${deposited}) END),0) AS balance_cents
     FROM appointments a WHERE a.status='pending' AND a.stay_id IS NULL`).bind().first();
 }
 
 // Search pending bookings without exposing notes, contact details, or payment records.
 export async function pendingBookings(db, after, search) {
   const {results} = await db.prepare(`
-    SELECT a.id, a.booking_number, a.checkin, a.checkout, a.charged_nights,${bookingCardDogs} AS dog_photos,
+    SELECT a.id, a.booking_number, a.checkin, a.checkout, a.charged_nights,CAST(julianday(a.checkin)-julianday(date('now','+7 hours')) AS INTEGER) AS days_until,${bookingCardDogs} AS dog_photos,
       c.name AS customer,
       (SELECT group_concat(d.name, ', ') FROM appointment_dogs ad
        JOIN dogs d ON d.id=ad.dog_id WHERE ad.appointment_id=a.id) AS dogs,
-      ROUND(a.agreed_total * 100) AS total_cents,
+      (ROUND(a.agreed_total*100)+${bookingExtrasSql()}) AS total_cents,
       ${deposited} AS deposit_cents,
       ${quotePending} AS quote_pending
     FROM appointments a JOIN customers c ON c.id=a.customer_id
-    WHERE a.status='pending' AND a.stay_id IS NULL AND a.id>?
+    WHERE a.status='pending' AND a.stay_id IS NULL AND (?=0 OR a.checkin>(SELECT checkin FROM appointments WHERE id=?) OR (a.checkin=(SELECT checkin FROM appointments WHERE id=?) AND a.id>?))
       AND (?='' OR instr(lower(a.booking_number),?)>0 OR instr(lower(c.name),?)>0
         OR EXISTS (SELECT 1 FROM appointment_dogs ad JOIN dogs d ON d.id=ad.dog_id
                    WHERE ad.appointment_id=a.id AND instr(lower(d.name),?)>0))
-    ORDER BY a.id LIMIT 26
-  `).bind(after, search, search, search, search).all();
+    ORDER BY a.checkin,a.id LIMIT 26
+  `).bind(after,after,after,after, search, search, search, search).all();
   const bookings = await addPassBadges(db,results.slice(0, 25));
   return {bookings, forecast:await bookingForecast(db), nextAfter: results.length > bookings.length ? bookings.at(-1).id : null};
 }
 
 export async function bookingDetails(db, id) {
   const [details, dogs, payments] = await db.batch([
-    db.prepare(`SELECT a.id,a.customer_id,a.cloud_revision,a.booking_number,a.checkin,a.checkout,a.charged_nights,a.service_type,
+    db.prepare(`SELECT a.id,a.customer_id,a.cloud_revision,a.booking_number,a.booked_at,a.checkin,a.checkout,a.charged_nights,a.service_type,
       a.status,a.stay_id,a.note,a.discount_cents,a.rounding_cents,c.name AS customer,
       COALESCE(NULLIF(TRIM(c.owner_phone || ' / ' || c.line_id,' /'),''),c.contact) AS contact,
-      ROUND(COALESCE(s.agreed_total,a.agreed_total)*100) AS total_cents
+      ROUND(COALESCE(s.agreed_total,a.agreed_total)*100) AS boarding_cents,
+      ROUND(COALESCE(s.agreed_total,a.agreed_total)*100)+${bookingExtrasSql()} AS total_cents
       FROM appointments a JOIN customers c ON c.id=a.customer_id LEFT JOIN stays s ON s.id=a.stay_id
       WHERE a.id=? AND a.status!='cancelled'`).bind(id),
-    db.prepare(`SELECT d.id,d.name,ad.nightly_rate_cents
+    db.prepare(`SELECT d.id,d.name,d.size,d.profile,ad.nightly_rate_cents
       FROM appointment_dogs ad JOIN dogs d ON d.id=ad.dog_id
       WHERE ad.appointment_id=? ORDER BY d.name,d.id`).bind(id),
-    db.prepare(`SELECT t.id,t.payment_key,t.occurred_on,t.received_time,t.payment_type,ROUND(t.amount*100) AS amount_cents
+    db.prepare(`SELECT t.id,t.payment_key,t.occurred_on,t.received_time,t.payment_type,t.payment_method,ROUND(t.amount*100) AS amount_cents
       FROM appointments a JOIN transactions t
         ON (a.stay_id IS NOT NULL AND t.stay_id=a.stay_id)
         OR (a.stay_id IS NULL AND t.deposit_appointment_id=a.id)
@@ -64,10 +69,10 @@ export async function bookingDetails(db, id) {
   if (!booking) return null;
   const quotePending = !dogs.results.length || dogs.results.some((dog) => dog.nightly_rate_cents === null);
   const pricing=await savedBoardingPrice(db,booking.stay_id ? "stay" : "booking",booking.stay_id || id);
-  const paidCents = payments.results.reduce((sum, payment) => sum + payment.amount_cents, 0)+(booking.stay_id?pricing?.stay_pass?.precheckin_cash_adjustment_cents||0:pricing?.booking_cash_adjustment_cents||0);
-  const cashHistory=booking.stay_id?pricing?.stay_pass?.precheckin_cash_history||[]:pricing?.booking_cash_adjustment_cents?(await bookingCashRefunds(db,id)).history:[];
+  const paidCents = payments.results.reduce((sum, payment) => sum + payment.amount_cents, 0)+(booking.stay_id?pricing?.stay_pass?.precheckin_cash_adjustment_cents||pricing?.rewards_redemption?.precheckin_cash_adjustment_cents||0:pricing?.booking_cash_adjustment_cents||0);
+  const cashHistory=booking.stay_id?pricing?.stay_pass?.precheckin_cash_history||pricing?.rewards_redemption?.precheckin_cash_history||[]:pricing?.booking_cash_adjustment_cents?(pricing?.rewards_redemption?(await bookingRewardRefunds(db,id,pricing))?.history||[]:(await bookingCashRefunds(db,id)).history):[];
   return {
-    ...booking, refunds:cashHistory.map(row=>({date:row.occurred_on,received_time:row.received_time,amount:row.amount_cents/100,note:''})),pricing, dogs: dogs.results, payments: payments.results, paid_cents: paidCents,
+    ...booking, extra_charges:await bookingExtras(db,id),extra_snapshot:(await db.prepare('SELECT extra_charges FROM boarding_charges WHERE appointment_id=?').bind(id).first())?.extra_charges??null,extra_types:await extraCatalog(db), refunds:cashHistory.map(row=>({date:row.occurred_on,received_time:row.received_time,amount:row.amount_cents/100,note:''})),pricing, dogs: dogs.results, payments: payments.results, paid_cents: paidCents,
     balance_cents: quotePending ? null : Math.max(0, booking.total_cents - paidCents),
   };
 }
@@ -88,7 +93,7 @@ export async function receiveBookingDeposit(db, bookingId, payment, actor) {
       FROM appointments a
       WHERE a.id=? AND ${authorizedStaff} AND ${pending}
         AND NOT (${recorded})
-        AND (${quotePending} OR ${deposited}+? <= ROUND(a.agreed_total*100))`)
+        AND (${quotePending} OR ${deposited}+? <= (ROUND(a.agreed_total*100)+${bookingExtrasSql()}))`)
       .bind(paymentDate, amountCents, key, paidAt, bookingId, actor.id, actor.email, key, key, amountCents),
     db.prepare(`SELECT (${recorded}) AS recorded, (${authorizedStaff}) AS authorized,
       (${pending}) AS pending FROM appointments a WHERE a.id=?`)

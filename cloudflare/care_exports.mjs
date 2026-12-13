@@ -1,3 +1,5 @@
+import {customerColors} from './customer_palette.mjs';
+import {customerDocumentCss} from './customer_document_theme.mjs';
 import {videoQr} from './care_video_documents.mjs';
 import {eventVideos,validPosterKey} from './care_videos.mjs';
 import {careImageCss,customerImageViewport} from "./customer_image_styles.mjs";
@@ -10,8 +12,8 @@ const dateFormat = (lang) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "
   dateStyle:"medium",timeZone:"Asia/Bangkok",
 });
 const dogFacts = {
-  th:{small:"เล็ก",medium:"กลาง",large:"ใหญ่",female:"เพศเมีย",male:"เพศผู้"},
-  en:{small:"Small",medium:"Medium",large:"Large",female:"Female",male:"Male"},
+  th:{small:"เล็ก",medium:"กลาง",large:"ใหญ่",xl:"ใหญ่พิเศษ (XL)",female:"เพศเมีย",male:"เพศผู้"},
+  en:{small:"Small",medium:"Medium",large:"Large",xl:"XL",female:"Female",male:"Male"},
 };
 
 function exportLimit(lang) {
@@ -72,7 +74,7 @@ export function careDocumentHtml({dog,profileImage,events,theme,logo,font,mascot
   const title = en ? "Activity summary" : "สรุปกิจกรรมของน้อง";
   const slogan = en ? "Because every little paw deserves a whole lot of love."
     : "เพราะทุกอุ้งเท้าเล็ก ๆ สมควรได้รับความรักที่ยิ่งใหญ่";
-  const [accent,tint] = palette[theme] || palette.classic;
+  const [accent,tint] = [customerColors.charcoal,customerColors.soft];
   const formatter = dateFormat(lang);
   const displayDay = (date) => Number.isFinite(Date.parse(date)) ? formatter.format(new Date(date)) : "—";
   let profile = {};
@@ -133,7 +135,7 @@ export function careDocumentHtml({dog,profileImage,events,theme,logo,font,mascot
     @page{size:A4;margin:11mm}
     @media print{body{background:white}main{padding:0}.photos img{max-height:53mm}.photos[data-count="1"] img{max-height:104mm}}
     @media(max-width:480px){main{padding:11px}.profile{padding:13px;gap:10px}.profile img,.dog-icon{width:69px;height:69px}h1{font-size:28px}article{padding:10px}}
-    ${format === "png" ? careImageCss : ""}</style></head><body><main>
+    ${format === "png" ? careImageCss : ""}${customerDocumentCss}</style></head><body><main>
     <header class="brand">${picture(logo,"Little Paws","logo")}<strong>Little Paws Homestay Phuket</strong>${picture(mascot,"","mascot")}</header>
     <section class="profile">${picture(profileImage,dog.name) || dogIcon}<div><small>${escape(title)}</small><h1>${escape(dog.name)}</h1>
     <strong>${en?"Owner":"เจ้าของ"} · ${escape(dog.owner)}</strong>${meta ? `<p>${escape(meta)}</p>` : ""}<p>${escape(dates)}</p></div></section>

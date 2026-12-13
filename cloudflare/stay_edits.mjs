@@ -1,3 +1,4 @@
+import {stayExtrasSql} from './booking_extras.mjs';
 import {savedBoardingPrice,freezeLegacyPrice} from "./boarding_pricing.mjs";
 import {bookingValues} from './booking_writes.mjs';
 import {bookingWarnings,bookingSnapshot} from './booking_warnings.mjs';
@@ -10,7 +11,7 @@ export const stayPaymentSnapshot=`SELECT json_group_array(json_array(id,amount,p
   (SELECT id,amount,payment_type FROM transactions WHERE stay_id=s.id ORDER BY id)`;
 
 export async function editStay(db,id,form,actor) {
-  const source=await db.prepare(`SELECT s.*,ROUND(agreed_total*100) AS total,
+  const source=await db.prepare(`SELECT s.*,${stayExtrasSql()} extra_cents,ROUND(agreed_total*100) AS total,
     (${stayPaymentSnapshot}) AS payment_snapshot,
     COALESCE((SELECT SUM(ROUND(t.amount*100)) FROM transactions t WHERE t.stay_id=s.id AND t.payment_type!=''),0) AS paid,
     (SELECT u.discount_cents FROM coupon_uses u WHERE u.stay_id=s.id) AS coupon_discount,
@@ -18,6 +19,7 @@ export async function editStay(db,id,form,actor) {
     FROM stays s WHERE s.id=? AND ${authorizedStaff}`).bind(id,actor.id,actor.email).first();
   if(!source)return {status:'not_found'};
   const previousPrice=await savedBoardingPrice(db,'stay',id);
+  if(previousPrice?.rewards_redemption)return {status:'reward_review_required'};
   const legacyPrice=form.pricingVersion===1 && (!previousPrice || previousPrice.grandfathered);
   const data=bookingValues(form,legacyPrice ? source : null),intake=normalizeIntake(form.intake);
   if(!data || data.quotePending || !intake || (form.revision!==null &&
@@ -33,7 +35,7 @@ export async function editStay(db,id,form,actor) {
   if(form.couponCode){
     if(unchanged)discount=source.coupon_discount;
     else{
-      const quote=await quoteCoupon(db,form.couponCode,data.subtotal,form.discountCents,source.paid);
+      const quote=await quoteCoupon(db,form.couponCode,data.subtotal,form.discountCents,Math.max(0,source.paid-source.extra_cents));
       if(quote.status)return quote;
       coupon=quote.coupon;discount=quote.discount;
     }
@@ -42,7 +44,7 @@ export async function editStay(db,id,form,actor) {
   if(totalDiscount>data.subtotal)return {status:'invalid'};
   const raw=data.subtotal-totalDiscount;
   const net=legacyPrice ? source.total : source.total+source.rounding_cents===raw && source.discount_cents===totalDiscount ? source.total : raw-raw%100;
-  if(source.paid>net)return {status:'payment_exceeds'};
+  if(source.paid>net+source.extra_cents)return {status:'payment_exceeds'};
   const warnings=await bookingWarnings(db,null,form.checkin,form.checkout,data.dogIds,id);
   if(warnings.token && form.warningToken!==warnings.token)return {status:'warning',warnings:warnings.warnings,token:warnings.token};
   const revision=crypto.randomUUID(),stamp=new Date().toISOString();

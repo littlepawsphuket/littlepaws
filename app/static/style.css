@@ -931,3 +931,93 @@ summary.account-avatar::-webkit-details-marker { display:none; }
   .booking-forecast dl{grid-template-columns:repeat(2,minmax(0,1fr))}
   .booking-forecast dl div:last-child{grid-column:1/-1}
 }
+/* Little Paws global brand identity */
+:root{--brand-espresso:#4a2915;--brand-walnut:#80502d;--brand-honey:#c58b48;--brand-caramel:#e6c6a0;--brand-linen:#f4e5d1;--brand-vanilla:#fff8ef;--brand-muted:#71523d;--brand-gold-light:#f0d9b8;--brand-gold-dark:#80502d;--brand-highlight:#f0d9b8;--vip-espresso:#29180f;--vip-walnut:#563626;--vip-honey:#d4af37;--vip-caramel:#b8860b;--vip-linen:#fff4d9;--vip-vanilla:#fff8ef;--vip-muted:#79614b;--vip-gold-light:#f9e28a;--vip-gold-dark:#b8860b;--vip-highlight:#ffe69a;}body.family-vip,body.rewards-vip-timeline,[data-membership-theme=vip]{--brand-espresso:#29180f;--brand-walnut:#563626;--brand-honey:#d4af37;--brand-caramel:#b8860b;--brand-linen:#fff4d9;--brand-vanilla:#fff8ef;--brand-muted:#79614b;--brand-gold-light:#f9e28a;--brand-gold-dark:#b8860b;--brand-highlight:#ffe69a;}
+body[data-theme]{--lp-accent:var(--brand-walnut);--lp-page:var(--brand-linen);--lp-soft:var(--brand-caramel);--lp-border:var(--brand-caramel);--lp-surface:var(--brand-vanilla);--lp-ink:var(--brand-espresso);--brand-teal:var(--brand-walnut);--brand-brown:var(--brand-espresso);--accent:var(--brand-walnut);--season-card:var(--brand-vanilla);--season-border:var(--brand-caramel);--brand-soft:var(--brand-linen);--line:var(--brand-caramel);--ink:var(--brand-espresso);--page:var(--brand-linen);--wash:var(--brand-linen);background:var(--brand-linen);color:var(--brand-espresso)}
+body[data-theme] :is(h1,h2,h3,h4){color:var(--brand-espresso)}
+body[data-theme] header.app-header{background:var(--brand-vanilla);border-bottom:1px solid var(--brand-caramel);box-shadow:none}
+body[data-theme] :is(.card,.intake-details,.customer-directory-card,.reservation-card,.stat,dialog,.account-menu-panel){background:var(--brand-vanilla);border-color:var(--brand-caramel);box-shadow:0 5px 18px #4a291508}
+body[data-theme] #staff-banner{background:linear-gradient(115deg,var(--brand-vanilla),var(--brand-linen));border-color:var(--brand-caramel)}
+body[data-theme] #staff-landscape,body[data-theme] #staff-banner .season-motion{display:none}
+body[data-theme] #staff-banner .screen-heading{color:var(--brand-espresso);text-shadow:none}
+body[data-theme] #staff-banner .screen-heading p{color:var(--brand-muted)}
+body[data-theme] :is(input,select,textarea){background:var(--brand-vanilla);color:var(--brand-espresso);border-color:color-mix(in srgb,var(--brand-walnut) 60%,var(--brand-caramel));accent-color:var(--brand-walnut)}
+body[data-theme] button:not([aria-pressed=false]):not(.secondary):not(.text-button):not(.danger):not(.calendar-booking):not(.calendar-event):not(.care-heart):not([role=tab]):not(.care-comment-like):not(.care-notification-item){background-color:var(--brand-walnut);border-color:var(--brand-walnut);color:var(--brand-vanilla)}
+/* Composite primary buttons keep their labels and supporting text on the same readable surface. */
+body[data-theme] button:not([aria-pressed=false]):not(.secondary):not(.text-button):not(.danger):not(.calendar-booking):not(.calendar-event):not(.care-heart):not([role=tab]):not(.care-comment-like):not(.care-notification-item) :is(p,small,strong,h2,h3){color:inherit;opacity:1}
+body[data-theme] .staff-subnav button[aria-pressed=false]{background:var(--brand-vanilla);color:var(--brand-espresso);border:1px solid var(--brand-caramel);box-shadow:none}
+body[data-theme] button.text-button{background:transparent;color:var(--brand-espresso);border:0;border-radius:0;box-shadow:none;text-align:start}
+body[data-theme] :is(button.secondary,.primary-nav a,.language-switch a){background:var(--brand-vanilla);color:var(--brand-espresso);border-color:var(--brand-caramel)}
+body[data-theme] :is(.primary-nav a[aria-current=page],.language-switch a[aria-current=true],button[aria-selected=true],button[aria-pressed=true]:not(.care-heart)){background:var(--brand-walnut);color:var(--brand-vanilla);border-color:var(--brand-walnut)}
+body[data-theme] .rewards .rewards-overview article:nth-child(2),body[data-theme] .lp-rewards-view .lp-card.vip{background:linear-gradient(130deg,#29180f,#563626)!important;color:#fff4d9!important;border-color:#d4af37!important}
+body[data-theme] .lp-card.vip :is(h1,h2,h3,.lp-tier,.lp-value,.lp-eyebrow){color:#d4af37!important}
+body[data-theme] .dashboard-pet-portrait{display:inline-flex;flex:none;flex-direction:column;align-items:center;gap:5px;width:64px;align-self:flex-start;padding-top:6px}
+body[data-theme] .dashboard-vip-photo{position:relative;display:block;width:64px;height:64px;flex:none}
+body[data-theme] .dashboard-vip-photo .dog-avatar{width:64px;height:64px;margin:0;border:2px solid var(--vip-honey);box-shadow:0 0 0 1px var(--vip-gold-dark)}
+body[data-theme] .dashboard-vip-crown{position:absolute;right:-6px;top:-9px;display:grid;place-items:center;width:25px;height:25px;border-radius:50%;border:1px solid var(--vip-honey);background:var(--vip-matte);color:var(--vip-gold-light);pointer-events:none}
+body[data-theme] .dashboard-vip-crown svg{width:18px;height:18px}
+body[data-theme] .dashboard-vip-label{display:block;width:64px;padding:3px 2px;text-align:center;white-space:nowrap;font-size:10px;font-weight:650;line-height:1.4;letter-spacing:.02em;border-radius:6px;border:1px solid var(--vip-honey);background:var(--vip-matte);color:var(--vip-gold-light)}
+body[data-theme] .site-footer{background:var(--brand-vanilla);color:var(--brand-espresso);border-top:1px solid var(--brand-caramel)}
+body[data-theme] :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--brand-walnut);outline-offset:3px}
+
+/* The image is the supplied wordmark, including its original paw and slogan. */
+body .brand>img[src*="little-paws-logo"],body .brand>img[src*="brand/logo"],body.family-private .family-brand>img,body .timeline-brand>img,body .wordmark>img{width:178px;height:92px;object-fit:contain;flex:none;border-radius:0;background:transparent;padding:0}
+body .brand-title,body[data-public-club] .brand>span,.masthead .wordmark>span,.family-brand>div,.timeline-brand>div{display:none}
+body .timeline-brand{min-width:0}.timeline-brand img{background:transparent;padding:0;box-sizing:border-box}
+body .family-brand{padding-bottom:0;border-bottom:0}
+body[data-public-club] .site-header .brand>img{width:164px;height:84px}
+body[data-public-club] .site-footer .brand>img{width:225px;height:116px;background:transparent;padding:0}
+body .family-topbar{align-items:center}
+/* Transparent original artwork; adapt ink only on dark surfaces. */
+body img:is([src*="little-paws-logo"],[src*="brand/logo"]){background:transparent}
+body[data-customer-brand] .timeline-header .timeline-brand>img,body[data-public-club] .site-footer .brand>img,body[data-public-club] .profile-preview .preview-top>img,body .hero .brand>img[src*="brand/logo"]{background:transparent;padding:0;filter:brightness(0) invert(1)}
+
+@media(max-width:560px){body.family-private .family-brand>img,body .timeline-brand>img,body .wordmark>img{width:152px;height:78px}.staff-app header.app-header .brand>img{width:168px;height:86px}body[data-public-club] .site-header .brand>img{width:146px;height:75px}}
+
+:root{--vip-gold-foil:linear-gradient(115deg,var(--vip-gold-dark) 0%,var(--vip-honey) 18%,var(--vip-highlight) 35%,var(--vip-honey) 52%,var(--vip-gold-light) 70%,var(--vip-gold-dark) 100%);--vip-matte:linear-gradient(135deg,var(--vip-espresso),var(--vip-walnut) 62%,var(--vip-espresso));--vip-double-ring:inset 0 0 0 6px var(--vip-espresso),inset 0 0 0 7px color-mix(in srgb,var(--vip-honey) 55%,transparent)}
+body.family-private.family-vip,body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline{background:var(--vip-espresso);color:var(--vip-linen)}
+body[data-customer-brand].family-private.family-vip :is(.family-hero,.family-contact),body[data-customer-brand][data-journal][data-theme] .timeline-header.is-vip,body[data-public-club] .membership-card.vip{background:var(--vip-matte);color:var(--vip-linen);border:1px solid var(--vip-honey);box-shadow:var(--vip-double-ring),0 12px 30px #140b0620}
+body[data-customer-brand].family-private.family-vip :is(.virtual-card,.virtual-points),body[data-customer-brand].family-private.family-vip #family-wallet .lp-card.lp-wallet.vip,body[data-customer-brand].family-private.family-vip #family-passes .lp-card.lp-pass{background:var(--vip-matte)!important;color:var(--vip-linen)!important;border:1px solid var(--vip-honey)!important;box-shadow:var(--vip-double-ring)}
+body[data-customer-brand].family-private.family-vip :is(.virtual-card,.family-hero) h3,body[data-customer-brand].family-private.family-vip .family-welcome h1,body[data-customer-brand].family-private.family-vip #family-wallet .lp-wallet.vip .lp-value,body[data-customer-brand].family-private.family-vip #family-passes :is(h3,.lp-value),body[data-customer-brand][data-journal][data-theme] .timeline-header.is-vip h1,body[data-public-club] .membership-card.vip h3{background:var(--vip-gold-foil);background-clip:text;-webkit-background-clip:text;color:var(--vip-highlight);-webkit-text-fill-color:transparent}
+body[data-customer-brand].family-private.family-vip :is(.virtual-card small,.virtual-tier,.virtual-edition,.family-club-tier,.family-club-valid),body[data-customer-brand].family-private.family-vip #family-wallet .lp-wallet.vip :is(.lp-eyebrow,.lp-points-heading),body[data-customer-brand].family-private.family-vip #family-passes :is(p,.lp-eyebrow,.lp-muted,small){color:var(--vip-gold-light)}
+body[data-customer-brand].family-private.family-vip .virtual-card-bottom{border-color:color-mix(in srgb,var(--vip-honey) 45%,transparent)}
+body[data-customer-brand].family-private.family-vip .virtual-card::after{content:'LP';font:180px/1 Georgia,serif;top:48px;right:10px;width:auto;height:auto;border:0;border-radius:0;box-shadow:none;color:var(--vip-honey);opacity:.055}
+body[data-customer-brand].family-private.family-vip :is(.virtual-card::before,.family-club-membership){border-color:color-mix(in srgb,var(--vip-honey) 55%,transparent)}
+body[data-customer-brand].family-private.family-vip .family-section>h2,body[data-customer-brand].family-private.family-vip .family-section>summary{color:var(--vip-gold-light)}
+body[data-customer-brand].family-private.family-vip :is(.family-quick a,.family-row>a,.family-row h3,.family-row>.lp-muted,.family-booking-dates span){color:var(--vip-linen)}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline :is(.journal-heading h2,.journal-heading>span,.journal-stories>.journal-muted,main>footer){color:var(--vip-linen)}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline :is(.journal-event,.journal-postcard,.journal-favorites,.journal-day-note,.journal-loading){color:var(--vip-espresso)}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline .journal-day-note{background:var(--vip-vanilla)}
+body[data-customer-brand].family-private.family-vip :is(.family-toolbar a,.family-toolbar button,.family-footer,.family-section-label,.family-empty,.family-status,.virtual-details,.virtual-status){color:var(--vip-linen)}
+body[data-customer-brand].family-private.family-vip :is(.family-pet-card,.family-booking,.family-record,.family-experience,.family-pass,.experience-card){color:var(--vip-espresso)}
+body[data-customer-brand].family-private.family-vip :is(.family-toolbar button,.family-toolbar a){background:transparent;border-color:var(--vip-honey)}
+body[data-customer-brand].family-private.family-vip :is(.family-pet-card,.family-photo,.family-pet-photo),body[data-customer-brand][data-journal][data-theme] .timeline-header.is-vip :is(.timeline-avatar,.pet-avatar,.timeline-portrait){border-color:var(--vip-honey);box-shadow:0 0 0 2px var(--vip-espresso),0 0 0 3px var(--vip-gold-dark)}
+body[data-customer-brand].family-private.family-vip progress::-webkit-progress-value,body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline progress::-webkit-progress-value{background:var(--vip-gold-foil)!important}
+body[data-customer-brand].family-private.family-vip progress::-moz-progress-bar,body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline progress::-moz-progress-bar{background:var(--vip-gold-foil)!important}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline :is(.journal-stories-head h2,.journal-day-heading,.journal-day-summary,.journal-day-summary h3,.journal-stories-head p,.journal-stories-head small){color:var(--vip-linen)}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline nav.journal-days{background:color-mix(in srgb,var(--vip-espresso) 96%,transparent);border-color:var(--vip-honey)}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline nav.journal-days a{background:var(--vip-walnut);color:var(--vip-linen);border-color:var(--vip-gold-dark)}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline nav.journal-days a[aria-current]{background:var(--vip-gold-foil);color:var(--vip-espresso);border-color:var(--vip-honey)}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline .journal-event time{background:var(--vip-gold-light);color:var(--vip-espresso);font-weight:600;font-variant-numeric:tabular-nums;border:1px solid var(--vip-honey)}
+/* Inline SVG keeps the gold marker clear without emoji or remote image assets. */
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline .journal-event:before{display:none}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline .journal-paw-marker{display:block;position:absolute;left:-29px;top:24px;width:22px;height:24px;color:var(--vip-gold-light);pointer-events:none}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline .journal-paw-marker svg{display:block;width:100%;height:100%}
+/* A foil fill uses only the alpha of the original supplied wordmark. */
+body[data-customer-brand].family-private.family-vip :is(.family-brand,.virtual-brand),body[data-customer-brand][data-journal][data-theme] .timeline-header.is-vip .timeline-brand{position:relative}
+body[data-customer-brand].family-private.family-vip :is(.family-brand,.virtual-brand)>img,body[data-customer-brand][data-journal][data-theme] .timeline-header.is-vip .timeline-brand>img{opacity:0}
+body[data-customer-brand].family-private.family-vip :is(.family-brand,.virtual-brand)::before,body[data-customer-brand][data-journal][data-theme] .timeline-header.is-vip .timeline-brand::before{content:'';position:absolute;inset:0;max-width:178px;background:var(--vip-gold-foil);mask:url('/family/brand/logo.png?v=royal-chocolate-20261210') left center/contain no-repeat;-webkit-mask:url('/family/brand/logo.png?v=royal-chocolate-20261210') left center/contain no-repeat;pointer-events:none}
+body[data-customer-brand].family-private.family-vip .virtual-brand::before{max-width:128px}
+body[data-customer-brand].family-private.family-vip .family-brand::before{max-width:178px}
+.virtual-edition{font:10px/1.5 system-ui,sans-serif;letter-spacing:.16em;margin-top:-10px}
+body[data-membership-theme=vip][data-customer-brand]{background:var(--vip-espresso);color:var(--vip-linen)}
+body[data-membership-theme=vip][data-customer-brand] :is(h1,header strong,header a){color:var(--vip-gold-light)}
+body[data-membership-theme=vip][data-customer-brand] .booking-form{background:var(--vip-vanilla);color:var(--vip-espresso);border-color:var(--vip-honey)}
+body.staff-app .lp-vip-badge{background:var(--vip-matte);color:var(--vip-gold-light);border:1px solid var(--vip-honey)}
+body[data-theme] .lp-rewards-view .lp-card.vip{background:var(--vip-matte)!important;color:var(--vip-linen)!important;border:1px solid var(--vip-honey)!important;box-shadow:var(--vip-double-ring)}
+body[data-theme] .lp-rewards-view .lp-card.vip :is(.lp-tier,.lp-value){background:var(--vip-gold-foil);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+body[data-theme] .lp-rewards-view .lp-card.vip progress::-webkit-progress-value{background:var(--vip-gold-foil)}
+/* Supporting copy on dark VIP cards must not inherit the light-page muted ink. */
+body[data-theme] .lp-rewards-view .lp-card.vip :is(p,small,.lp-muted,.lp-caption,.lp-facts strong),body[data-customer-brand].family-private .lp-rewards-view .lp-card.vip :is(p,small,.lp-muted,.lp-caption,.lp-facts strong),body[data-customer-brand].family-private #family-wallet .lp-wallet.vip :is(p,small,.lp-muted,.lp-caption,.lp-facts strong){color:var(--vip-linen);opacity:1}
+@media(forced-colors:active){body .virtual-brand>img,body .family-brand>img,body .timeline-brand>img{opacity:1!important}body .virtual-brand::before,body .family-brand::before,body .timeline-brand::before{display:none!important}body :is(.virtual-card h3,.family-welcome h1,.timeline-header h1){-webkit-text-fill-color:currentColor!important;background:none!important}}
+
