@@ -1,3 +1,4 @@
+import {languageSwitch,languageSwitchCss} from './language_switch.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(name)=>`<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${{
  paw:'<ellipse cx="10" cy="8" rx="3" ry="4"/><ellipse cx="22" cy="8" rx="3" ry="4"/><ellipse cx="5" cy="15" rx="2.7" ry="3.6"/><ellipse cx="27" cy="15" rx="2.7" ry="3.6"/><path d="M8 25c0-4 4-10 8-10s8 6 8 10c0 5-5 2-8 2s-8 3-8-2Z"/>',
@@ -11,12 +12,12 @@ export function timelineHeader({name,profile='',route,language='th',day='all',pd
  const langHref=`${route}?day=${encodeURIComponent(day)}&amp;lang=${en?'th':'en'}`;
  const action=(html,type)=>html.replace('>',`>${icon(type)}`);
  return `<header class="timeline-header${vip?' is-vip':''}" aria-label="${en?'Pet activity timeline':'ไทม์ไลน์กิจกรรมของน้อง'}">
- <div class="timeline-brand-row"><div class="timeline-brand"><img src="${esc(route)}/theme/little-paws-logo.png?v=royal-chocolate-20261210" width="54" height="54" alt="Little Paws Homestay Phuket"><div><strong>Little Paws</strong><span>HOMESTAY PHUKET</span></div></div><a class="timeline-language" href="${langHref}" aria-label="${en?'เปลี่ยนเป็นภาษาไทย':'Switch to English'}"><span${en?'':' aria-current="true"'}>TH</span> / <span${en?' aria-current="true"':''}>EN</span></a></div>
+ <div class="timeline-brand-row"><div class="timeline-brand"><img src="${esc(route)}/theme/little-paws-logo.png?v=royal-chocolate-20261210" width="54" height="54" alt="Little Paws Homestay Phuket"><div><strong>Little Paws</strong><span>HOMESTAY PHUKET</span></div></div>${languageSwitch(language,langHref,{className:'timeline-language'})}</div>
  <div class="timeline-header-content"><div class="timeline-pet"><div class="timeline-avatar">${profile||`<span class="timeline-photo-placeholder">${icon('paw')}</span>`}${vip&&badge?`<span class="timeline-avatar-crown">${icon('crown')}</span>`:''}</div><div class="timeline-pet-info"><span class="timeline-caption">${en?'A little diary of':'ไทม์ไลน์กิจกรรมของ'}</span><h1>${esc(name)}</h1>${badge?`<span class="timeline-tier">${icon(rewards.tier==='vip'?'crown':'paw')}<span>PAWS ${rewards.tier==='vip'?'VIP':'MEMBER'}</span></span>`:''}</div></div>
  ${familyEntry||pdf?`<div class="timeline-header-actions">${action(familyEntry,'family')}${action(pdf,'download')}${pickupEntry}</div>`:''}</div></header>`;
 }
 
-export const timelineHeaderCss=`
+export const timelineHeaderCss=`${languageSwitchCss}
 main>header.timeline-header{--header-ink:#62401f;--header-gold:#bc9357;--header-line:#c4a16b;--header-fill:#8a5d32;position:relative;isolation:isolate;overflow:hidden;margin:0 0 16px;padding:20px 24px;border:1px solid #dbc7aa;border-radius:28px;background:linear-gradient(120deg,#fffcf5,#f4e9da);color:var(--header-ink);box-shadow:inset 0 0 0 3px #ffffff9c,0 8px 24px #62401f12}
 main>header.timeline-header.is-vip{--header-ink:#fff6dd;--header-gold:#e4c477;--header-line:#c7ad66;--header-fill:#edce80;background:linear-gradient(120deg,#154d3c,#073b2c 80%);border-color:#bca56b;box-shadow:inset 0 0 0 3px #e9d39560,0 8px 24px #113d2e20}
 .timeline-header.is-vip::after{content:'';position:absolute;z-index:-1;inset:auto -8% -55px;height:70px;border-top:5px solid #d9b760;border-radius:50%;transform:rotate(-4deg);background:linear-gradient(90deg,#aa7d35,#f6e2a2,#a77934);opacity:.8;pointer-events:none}

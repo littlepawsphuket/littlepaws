@@ -1,3 +1,5 @@
+import {staffDepthCss} from './staff_depth.mjs';
+import {languageSwitch,languageSwitchCss} from './language_switch.mjs';
 import {staffBrandCss} from './brand_identity.mjs';
 import {presentationThemeCss} from './presentation_theme.mjs';
 import {themeName} from "./system_settings.mjs";
@@ -24,10 +26,7 @@ export function staffHeader(theme,isAdmin,displayName,language='th',rewards=fals
     </a>
     <nav class="primary-nav" aria-label="เมนูหลัก">${nav.map(([id,label]) =>
       `<a href="#${id}" data-mode="${id}" ${id === "dashboard" ? 'aria-current="page"' : ""}${id === "settings" ? ' class="nav-settings-icon" aria-label="ตั้งค่าระบบ" title="ตั้งค่าระบบ"' : ""}>${id === "settings" ? shellIcon("settings") : label}</a>`).join("")}${rewards&&isAdmin?'<a href="/rewards?lang='+language+'">Rewards</a>':''}${stayPass&&isAdmin?'<a href="/stay-pass?lang='+language+'">Stay Pass</a>':''}</nav>
-    <div class="header-controls"><nav class="language-switch" aria-label="Language">
-      <a href="/?lang=th" data-ui-language="th" aria-current="${language==='th'}" lang="th">TH</a>
-      <a href="/?lang=en" data-ui-language="en" aria-current="${language==='en'}" lang="en">EN</a>
-    </nav><button type="button" id="care-notification-bell" class="care-notification-bell" aria-label="ความคิดเห็นใหม่จากผู้ปกครอง" title="ความคิดเห็นใหม่จากผู้ปกครอง" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 21h6"/></svg><span id="care-notification-count" hidden>0</span></button><details class="account-menu"><summary class="account-avatar" aria-label="เมนูบัญชี" title="เมนูบัญชี">${shellIcon("user")}</summary>
+    <div class="header-controls"><nav class="language-switch" aria-label="Language">${languageSwitch(language,`/?lang=${language==='en'?'th':'en'}`,{staff:true})}</nav><button type="button" id="care-notification-bell" class="care-notification-bell" aria-label="ความคิดเห็นใหม่จากผู้ปกครอง" title="ความคิดเห็นใหม่จากผู้ปกครอง" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 21h6"/></svg><span id="care-notification-count" hidden>0</span></button><details class="account-menu"><summary class="account-avatar" aria-label="เมนูบัญชี" title="เมนูบัญชี">${shellIcon("user")}</summary>
       <div class="account-menu-panel"><strong id="account-name">${escape(displayName)}</strong><p id="account-signin-method">เข้าสู่ระบบด้วย Cloudflare Access</p>
       <button type="button" id="open-account">แก้ไขข้อมูลผู้ใช้ / รหัสผ่าน</button>
       ${isAdmin ? '<a href="#settings" data-mode="settings" class="nav-settings-icon">'+(language==='en'?'System settings':'ตั้งค่าระบบ')+'</a><button type="button" id="open-users">จัดการผู้ใช้งาน</button>' : ''}
@@ -46,7 +45,7 @@ export const staffFooter = `<footer class="site-footer"><div class="site-slogan"
   <p lang="th">เพราะทุกอุ้งเท้าเล็ก ๆ สมควรได้รับความรักที่ยิ่งใหญ่ ❤️</p>
   </div><small>Little Paws Homestay Phuket · Cloudflare</small></footer>`;
 
-export const macStyleBridge = `
+export const macStyleBridge = `${languageSwitchCss}
   .staff-app .care-discussion{background:var(--season-card,#f5eddf);border-color:var(--season-border,#dfcfb5)}.staff-app .care-comment{border-color:var(--season-border,#dfcfb5)}.staff-app .care-comment[data-author=staff]{background:var(--season-card,#f5eddf);border-inline-start-color:var(--brand-teal,#73583d)}.staff-app .care-comment-actions button{background:var(--season-card,#f5eddf);color:var(--brand-teal,#73583d)}.staff-app .care-comment-form textarea{color:inherit;border-color:var(--season-border,#dfcfb5)}
   body.staff-app[data-theme=classic]{--brand-teal:#785a3d;--accent:#785a3d;--season-card:#f5ead8;--season-border:#dfcfb5;--brand-soft:#f5ead8;--line:#dfcfb5;--ink:#493a2e;--page:#fbf8f1;--wash:#f5ead8;background:#fbf8f1;color:#493a2e}.staff-app .care-heart{background:var(--season-card);color:var(--brand-teal);border-color:var(--season-border)}
   body.staff-app{color:#362b22;font-family:"Little Paws Sukhumvit","Sukhumvit Set",system-ui,sans-serif}
@@ -147,7 +146,7 @@ export const macStyleBridge = `
   .staff-app .report-stat strong{font-size:24px;color:var(--brand-teal);margin-top:8px}
   .staff-app .report-filters{margin-top:18px}
   .staff-app .report-filters .formgrid,.staff-app .report-filters .actions{flex-basis:100%}
-${presentationThemeCss}${staffBrandCss}`;
+${presentationThemeCss}${staffBrandCss}${staffDepthCss}`;
 
 export function applyStaffTheme(theme) {
   document.documentElement.dataset.theme = theme;
