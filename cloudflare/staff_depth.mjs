@@ -22,23 +22,47 @@ body.staff-app[data-theme] .site-footer{background:transparent!important;border-
 @media(max-width:600px){body.staff-app[data-theme] header.app-header{margin:12px 12px 16px;padding:18px 16px;border-radius:23px;gap:14px}body.staff-app[data-theme] #staff-banner{margin:0 12px 18px;border-radius:21px;min-height:124px}body.staff-app[data-theme] .primary-nav{gap:4px;justify-content:center}body.staff-app[data-theme] .primary-nav a{padding:9px 10px;font-size:13px}body.staff-app[data-theme] main{padding-inline:12px}body.staff-app[data-theme] .staff-care-home{padding:24px 20px}body.staff-app[data-theme] dialog{border-radius:23px}body.staff-app[data-theme]{background-attachment:scroll}}
 @media(prefers-reduced-motion:reduce){body.staff-app[data-theme] :is(button,.primary-nav a){transition:none!important;transform:none!important}}
 
-/* Compact, consistently sized header tools and aligned mobile navigation. */
-body.staff-app[data-theme] header.app-header .header-controls{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:auto;min-width:0;flex:0 0 auto}
+/* Two clear desktop rows; one scrollable mobile navigation rail. */
+body.staff-app[data-theme] header.app-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:20px 24px 14px;gap:16px 24px}
+body.staff-app[data-theme] header.app-header .brand{grid-column:1;grid-row:1;justify-content:flex-start;min-width:0;width:auto;margin:0}
+body.staff-app[data-theme] header.app-header .brand>img{width:184px;height:auto;max-width:100%;object-fit:contain}
+body.staff-app[data-theme] header.app-header .header-controls{grid-column:2;grid-row:1;display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:8px;width:auto;min-width:0;margin:0;order:0}
 body.staff-app[data-theme] .header-controls :is(.header-icon-button,.care-notification-bell,.account-avatar){box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:14px;flex:none}
 body.staff-app[data-theme] .header-controls .header-icon-button{border:1px solid #D9B98E;background:linear-gradient(140deg,#92613C,#80502D);color:#FFF8EF}
 body.staff-app[data-theme] .header-controls .header-icon-button svg{width:22px;height:22px;flex:none}
 body.staff-app[data-theme] .header-controls .account-menu{flex:none;margin:0}
-@media(max-width:600px){
- body.staff-app[data-theme] header.app-header{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;padding:20px 16px 16px;gap:16px}
- body.staff-app[data-theme] header.app-header .brand{justify-self:center;justify-content:center;width:auto;margin:0;min-width:0;max-width:100%}
- body.staff-app[data-theme] header.app-header .brand>img{width:188px;max-width:65vw;height:auto;object-fit:contain}
- body.staff-app[data-theme] header.app-header .header-controls{margin:0;justify-content:center;justify-self:center;order:1}
- body.staff-app[data-theme] header.app-header .primary-nav{box-sizing:border-box;order:2;width:100%;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;margin:0;padding:14px 0 0;border-top:1px solid #D9B98E66}
- body.staff-app[data-theme] header.app-header .primary-nav>a{grid-column:span 3;align-self:stretch;box-sizing:border-box;min-width:0;min-height:44px;text-align:center;justify-content:center;padding:8px 4px;font-size:12px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;border-radius:12px}
- body.staff-app[data-theme] header.app-header .primary-nav:has(>a:nth-child(7))>a:nth-child(n+5){grid-column:span 4}
- body.staff-app[data-theme] header.app-header .primary-nav:not(:has(>a:nth-child(6)))>a{grid-column:span 4}
- body.staff-app[data-theme] header.app-header .primary-nav:not(:has(>a:nth-child(6)))>a:nth-child(n+4){grid-column:span 6}
- body.staff-app[data-theme][data-staff-care-only="1"] header.app-header .primary-nav{display:none}
+body.staff-app[data-theme] header.app-header .primary-nav{box-sizing:border-box;grid-column:1/-1;grid-row:2;order:0;display:flex;flex-wrap:nowrap;align-items:stretch;justify-content:stretch;gap:6px;width:100%;min-width:0;margin:0;padding:14px 0 0;border-top:1px solid #D9B98E66}
+body.staff-app[data-theme] header.app-header .primary-nav>a{flex:1 1 0;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:9px;box-sizing:border-box;min-width:0;min-height:48px;padding:10px 12px;border-radius:13px;line-height:1.4;font-size:14px;white-space:nowrap;overflow-wrap:normal;text-align:center}
+body.staff-app[data-theme] header.app-header .primary-nav>a>svg{width:19px;height:19px;flex:none;opacity:.8}
+body.staff-app[data-theme] header.app-header .primary-nav>a[aria-current=page]>svg{opacity:1}
+/* Banner spacing must use its own container, never viewport-wide gutters. */
+body.staff-app[data-theme] #staff-banner{display:grid;grid-template-columns:minmax(0,1fr) 180px;align-items:center;gap:28px;padding:24px 32px!important;min-height:130px;width:auto}
+body.staff-app[data-theme] #staff-banner .screen-heading{position:relative;width:auto;min-width:0;max-width:none;margin:0;padding:0;flex:none;text-shadow:none}
+body.staff-app[data-theme] #staff-banner .screen-heading h1{margin:0 0 8px;font-size:clamp(23px,2.2vw,30px);line-height:1.35;white-space:normal;word-break:normal;overflow-wrap:normal}
+body.staff-app[data-theme] #staff-banner .screen-heading p{margin:0;max-width:760px;font-size:15px;font-weight:500;line-height:1.65;white-space:normal;word-break:normal;overflow-wrap:normal}
+body.staff-app[data-theme] #staff-banner .season-mascot{position:relative;width:180px;max-width:100%;height:auto;align-self:center;justify-self:end;grid-column:2;grid-row:1}
+@media(max-width:1024px){body.staff-app[data-theme] header.app-header .primary-nav{justify-content:flex-start;overflow-x:auto;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#D9B98E transparent;scroll-padding-inline:4px}body.staff-app[data-theme] header.app-header .primary-nav>a{flex:0 0 auto;flex-direction:column;min-width:80px;min-height:64px;font-size:13px;gap:6px;padding:8px 12px}body.staff-app[data-theme] header.app-header .primary-nav>a>svg{width:20px;height:20px}}
+@media(max-width:760px){
+ body.staff-app[data-theme] header.app-header{grid-template-columns:minmax(0,1fr) auto;padding:16px 14px 10px;gap:12px;margin-inline:12px;border-radius:22px}
+ body.staff-app[data-theme] header.app-header .brand>img{width:124px;height:auto}
+ body.staff-app[data-theme] header.app-header .header-controls{gap:4px}
+ body.staff-app[data-theme] header.app-header .primary-nav{display:flex;justify-content:flex-start;gap:5px;overflow-x:auto;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#D9B98E transparent;padding:10px 0 5px;scroll-padding-inline:4px}
+ body.staff-app[data-theme] header.app-header .primary-nav>a{flex:0 0 auto;flex-direction:column;gap:6px;min-width:80px;min-height:64px;padding:8px 12px;font-size:12px;white-space:nowrap}
+ body.staff-app[data-theme] header.app-header .primary-nav>a>svg{width:20px;height:20px}
+ body.staff-app[data-theme] #staff-banner{grid-template-columns:minmax(0,1fr) 96px;gap:14px;min-height:116px;padding:22px 20px!important;margin-inline:12px}
+ body.staff-app[data-theme] #staff-banner .screen-heading h1{font-size:22px;margin-bottom:6px}
+ body.staff-app[data-theme] #staff-banner .screen-heading p{font-size:13px;line-height:1.6}
+ body.staff-app[data-theme] #staff-banner .season-mascot{width:96px}
 }
-
+@media(max-width:380px){
+ body.staff-app[data-theme] header.app-header{grid-template-columns:minmax(0,1fr);justify-items:center;gap:10px}
+ body.staff-app[data-theme] header.app-header .brand{grid-column:1;grid-row:1;justify-self:center}
+ body.staff-app[data-theme] header.app-header .brand>img{width:142px}
+ body.staff-app[data-theme] header.app-header .header-controls{grid-column:1;grid-row:2;justify-self:center}
+ body.staff-app[data-theme] header.app-header .primary-nav{grid-row:3}
+ body.staff-app[data-theme] #staff-banner{grid-template-columns:minmax(0,1fr) 68px;padding:18px 16px!important;gap:10px}
+ body.staff-app[data-theme] #staff-banner .season-mascot{width:68px}
+ body.staff-app[data-theme] #staff-banner .screen-heading h1{font-size:20px}
+}
+body.staff-app[data-theme][data-staff-care-only="1"] header.app-header .primary-nav{display:none}
 `;

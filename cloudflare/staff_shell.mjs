@@ -10,6 +10,13 @@ const escape = (value) => String(value ?? "").replace(/[&<>"']/g,(letter) =>
 export function shellIcon(name) {
   const paths = {
     user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
+    dashboard:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+    current:'<path d="M3 17h18M4 17V9m16 8V9M6 9h12v8H6Z"/><path d="M8 9V6h8v3M4 21v-4m16 4v-4"/>',
+    history:'<path d="M3 11a9 9 0 1 1 2.7 7M3 5v6h6"/><path d="M12 7v5l3 2"/>',
+    calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-13 4h2m4 0h2"/>',
+    customers:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v2"/>',
+    rewards:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/>',
+    pass:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-13 5h3"/>',
     settings:'<path d="m10 3-.6 2.3-1.8 1-2.3-.6-2 3.5L5 11v2l-1.7 1.8 2 3.5 2.3-.6 1.8 1L10 21h4l.6-2.3 1.8-1 2.3.6 2-3.5L19 13v-2l1.7-1.8-2-3.5-2.3.6-1.8-1L14 3Z"/><circle cx="12" cy="12" r="3"/>',
   };
   return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
@@ -25,7 +32,7 @@ export function staffHeader(theme,isAdmin,displayName,language='th',rewards=fals
       <span class="brand-title"><strong>Little Paws Homestay Phuket</strong><small>Management System</small></span>
     </a>
     <nav class="primary-nav" aria-label="เมนูหลัก">${nav.map(([id,label]) =>
-      `<a href="#${id}" data-mode="${id}" ${id === "dashboard" ? 'aria-current="page"' : ""}${id === "settings" ? ' class="nav-settings-icon" aria-label="ตั้งค่าระบบ" title="ตั้งค่าระบบ"' : ""}>${id === "settings" ? shellIcon("settings") : label}</a>`).join("")}${rewards&&isAdmin?'<a href="/rewards?lang='+language+'">Rewards</a>':''}${stayPass&&isAdmin?'<a href="/stay-pass?lang='+language+'">Stay Pass</a>':''}</nav>
+      `<a href="#${id}" data-mode="${id}" ${id === "dashboard" ? 'aria-current="page"' : ""}${id === "settings" ? ' class="nav-settings-icon" aria-label="ตั้งค่าระบบ" title="ตั้งค่าระบบ"' : ""}>${shellIcon(id)}<span>${label}</span></a>`).join("")}${rewards&&isAdmin?'<a href="/rewards?lang='+language+'">'+shellIcon('rewards')+'<span>Rewards</span></a>':''}${stayPass&&isAdmin?'<a href="/stay-pass?lang='+language+'">'+shellIcon('pass')+'<span>Stay Pass</span></a>':''}</nav>
     <div class="header-controls"><nav class="language-switch" aria-label="Language">${languageSwitch(language,`/?lang=${language==='en'?'th':'en'}`,{staff:true})}</nav><button type="button" id="care-notification-bell" class="care-notification-bell" aria-label="ความคิดเห็นใหม่จากผู้ปกครอง" title="ความคิดเห็นใหม่จากผู้ปกครอง" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 21h6"/></svg><span id="care-notification-count" hidden>0</span></button><details class="account-menu"><summary class="account-avatar" aria-label="เมนูบัญชี" title="เมนูบัญชี">${shellIcon("user")}</summary>
       <div class="account-menu-panel"><strong id="account-name">${escape(displayName)}</strong><p id="account-signin-method">เข้าสู่ระบบด้วย Cloudflare Access</p>
       <button type="button" id="open-account">แก้ไขข้อมูลผู้ใช้ / รหัสผ่าน</button>
@@ -155,4 +162,12 @@ export function applyStaffTheme(theme) {
   landscape.hidden = theme === "classic";
   if (!landscape.hidden) landscape.src = "/static/theme-"+theme+".webp";
   document.getElementById("staff-mascot").src = "/static/balen-gucci-relax.webp";
+}
+
+// Keep the selected tab visible inside the mobile rail without moving the page.
+export function installStaffNavigation(){
+ const nav=document.querySelector('.app-header .primary-nav');if(!nav||nav.dataset.railReady)return;nav.dataset.railReady='1';
+ const align=()=>{const current=nav.querySelector('[aria-current="page"]');if(!current||nav.scrollWidth<=nav.clientWidth)return;const a=current.getBoundingClientRect(),r=nav.getBoundingClientRect();nav.scrollLeft+=a.left-r.left-(nav.clientWidth-a.width)/2;};
+ new MutationObserver(align).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-current']});
+ addEventListener('resize',align);requestAnimationFrame(align);
 }
