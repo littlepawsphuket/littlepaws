@@ -1,4 +1,5 @@
 import {bookingAmendment} from './stay_pass/effective_booking.mjs';
+import {staffWordmark} from './staff_build.mjs';
 import {storedUiAssetBytes} from './ui_asset_storage.mjs';
 import {bookingDetails} from "./bookings.mjs";
 import {staySummary} from "./stay_summary.mjs";
@@ -31,7 +32,8 @@ export async function documentAssets(env,{includeMascot=true}={}) {
   async function asset(key,type,limit) {
     if (budget < 64) return null;
     let value = key === "brand/little-paws-logo.png" ? null : await inlineAsset(env.MEDIA,key,type,Math.min(limit,Math.floor((budget-64)*3/4)));
-    const bundled = (typeof LITTLE_PAWS_EMBED_UI_ASSETS==='undefined'||LITTLE_PAWS_EMBED_UI_ASSETS) && key.startsWith("brand/") ? uiAssets[key.slice(6)] : null;
+    const embedded = (typeof LITTLE_PAWS_EMBED_UI_ASSETS==='undefined'||LITTLE_PAWS_EMBED_UI_ASSETS) && key.startsWith("brand/") ? uiAssets[key.slice(6)] : null;
+    const bundled = key === "brand/little-paws-logo.png" ? staffWordmark || embedded : embedded;
     if (!value && bundled && bundled[1].length*3/4<=limit && bundled[1].length+64<=budget) {
       value = "data:"+type+";base64,"+bundled[1];
     }
