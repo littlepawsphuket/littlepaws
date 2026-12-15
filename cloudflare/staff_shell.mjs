@@ -83,6 +83,9 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app #ledger-toolbar,.staff-app #coupon-toolbar{background:linear-gradient(155deg,var(--season-card,#fff),#fff 65%);border:1px solid var(--season-border,#eddfce);border-radius:18px;padding:20px;margin:0 0 20px}
   .staff-app .boarding-list article{margin:0;padding:13px;display:grid;align-content:start;box-shadow:0 4px 12px #27463813}
   .staff-app .current-boarding{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+  /* Keep upcoming photos clipped even when the separate shared stylesheet is unavailable. */
+  .staff-app .upcoming-dog-heading .dog-avatar:has(>img[src^="/api/customers/"]){display:inline-grid;width:64px;height:64px;box-sizing:border-box;overflow:hidden;border-radius:14px;flex:none}
+  .staff-app .upcoming-dog-heading .dog-avatar>img[src^="/api/customers/"]{display:block;width:100%;height:100%;object-fit:cover}
   .staff-app .boarding-list .current-dog-identity .dog-avatar{margin:0;flex:none}
   .staff-app .boarding-list .boarding-duration{font-size:12px}
   .staff-app .boarding-checkout-actions button{padding:7px 10px;font-size:14px}
