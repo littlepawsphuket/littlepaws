@@ -1,3 +1,4 @@
+import {staffRevision} from './staff_build.mjs';
 import {staffDepthCss} from './staff_depth.mjs';
 import {languageSwitch,languageSwitchCss} from './language_switch.mjs';
 import {staffBrandCss} from './brand_identity.mjs';
@@ -47,10 +48,10 @@ export function staffHeader(theme,isAdmin,displayName,language='th',rewards=fals
   </section>`;
 }
 
-export const staffFooter = `<footer class="site-footer"><div class="site-slogan">
+export const staffFooter = (language) => `<footer class="site-footer"><div class="site-slogan">
   <strong lang="en">🐾 Little Paws, Big Love.</strong>
   <p lang="th">เพราะทุกอุ้งเท้าเล็ก ๆ สมควรได้รับความรักที่ยิ่งใหญ่ ❤️</p>
-  </div><small>Little Paws Homestay Phuket · Cloudflare</small></footer>`;
+  </div><small>Little Paws Homestay Phuket · Cloudflare<br><span class="staff-build-version">${language==='en'?'Version':'เวอร์ชัน'} ${staffRevision || (language==='en'?'local build':'สำหรับทดสอบในเครื่อง')}</span></small></footer>`;
 
 export const macStyleBridge = `${languageSwitchCss}
   .staff-app .care-discussion{background:var(--season-card,#f5eddf);border-color:var(--season-border,#dfcfb5)}.staff-app .care-comment{border-color:var(--season-border,#dfcfb5)}.staff-app .care-comment[data-author=staff]{background:var(--season-card,#f5eddf);border-inline-start-color:var(--brand-teal,#73583d)}.staff-app .care-comment-actions button{background:var(--season-card,#f5eddf);color:var(--brand-teal,#73583d)}.staff-app .care-comment-form textarea{color:inherit;border-color:var(--season-border,#dfcfb5)}

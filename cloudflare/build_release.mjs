@@ -1,14 +1,26 @@
 // Copies only deployable source into a fresh directory, replacing embedded brand
 // bytes with private-R2 reads. Does not upload, migrate, or read credentials/data.
-import {mkdir,readdir,copyFile,writeFile,lstat,symlink} from 'node:fs/promises';
+import {mkdir,readdir,copyFile,writeFile,readFile,lstat,symlink} from 'node:fs/promises';
 import {resolve,join,dirname,isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {uiAssetManifest} from './ui_asset_manifest.mjs';
 const output=process.argv[2];if(!output||!isAbsolute(output))throw Error('Provide a new absolute output directory.');
 const source=dirname(fileURLToPath(import.meta.url)),root=resolve(output),target=join(root,'cloudflare');if(root===source||source.startsWith(root+'/'))throw Error('Use a separate build directory');
 try{await lstat(root);throw Error('Output already exists; choose a new empty build directory');}catch(e){if(e.code!=='ENOENT')throw e;}
 await mkdir(target,{recursive:true});
 async function copy(dir,dest){await mkdir(dest,{recursive:true});for(const entry of await readdir(dir,{withFileTypes:true})){if(entry.isDirectory()){if(['stay_pass','rewards'].includes(entry.name)||dir!==source&&!['dev','prototype_assets'].includes(entry.name))await copy(join(dir,entry.name),join(dest,entry.name));}else if((entry.name.endsWith('.mjs')&&!entry.name.startsWith('test_'))||dir===source&&['ui_english.json','package.json','wrangler.staff.production.toml','wrangler.timeline.production.toml'].includes(entry.name))await copyFile(join(dir,entry.name),join(dest,entry.name));}}
 await copy(source,target);await copyFile(join(source,'ui_assets_r2_only.mjs'),join(target,'ui_assets.mjs'));
+// The staff header and sign-in share this original PNG even on a cold asset cache.
+const revision=execFileSync('git',['rev-parse','--short=12','HEAD'],{cwd:source,encoding:'utf8'}).trim();
+const modified=execFileSync('git',['status','--porcelain','--untracked-files=normal'],{cwd:source,encoding:'utf8'}).trim();
+const logoName='little-paws-logo.png',logo=await readFile(resolve(source,'../app/static',logoName));
+const [etag,,size,hash]=uiAssetManifest[logoName];
+if(logo.length!==size || createHash('sha256').update(logo).digest('hex')!==hash)throw Error('Staff wordmark differs from the asset manifest');
+await writeFile(join(target,'staff_build.mjs'),
+  'export const staffRevision = '+JSON.stringify(revision+(modified?'-modified':''))+';\n'+
+  'export const staffWordmark = '+JSON.stringify([etag,logo.toString('base64')])+';\n');
 // Dependencies are installed locally by the existing application, never bundled
 // from arbitrary personal folders. This link is only for the local build step.
 await symlink(join(source,'node_modules'),join(target,'node_modules'),'dir');
