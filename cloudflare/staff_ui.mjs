@@ -2932,6 +2932,11 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   function pricingBreakdown(record) {
     const pass=record.stay_pass||record.pricing?.stay_pass;
     if(pass){const section=Object.assign(node('section'),{className:'record-pricing'});const en=document.documentElement.lang==='en',label=(th,eng)=>en?eng:th;
+     if(!Array.isArray(pass.settlement?.rows)){
+       const lang=document.documentElement.lang;
+       section.append(node('h4','Little Paws Stay Pass'),node('p',lang==='en'?'Review the original Stay Pass agreement.':'กรุณาตรวจข้อตกลง Stay Pass เดิม'));
+       return section;
+     }
      section.append(node('h4','Little Paws Stay Pass'),node('p',pass.pass_number+' · '+(pass.credit_units/4)+' '+label('วัน','days')),node('p',label('รับกลับล่าช้ารวม: ','Total late-pickup units: ')+(pass.settlement.late_units/4)+' '+label('วัน','days')+' · '+label('หัก Pass: ','Covered by Pass: ')+(pass.settlement.rows.reduce((n,r)=>n+(r.late_covered_units||0),0)/4)+' '+label('วัน','days')),
       node('p',label('ส่วนเกินที่ชำระเป็นเงิน: ','Cash-covered portion: ')+(pass.settlement.cash_units/4)+' '+label('วัน','days')+' · '+baht.format(pass.settlement.cash_cents/100)));if(Number.isSafeInteger(pass.settlement.late_cash_cents))section.append(node('p',label('ค่ารับกลับช้าส่วนที่เป็นเงิน: ','Late pickup cash: ')+baht.format(pass.settlement.late_cash_cents/100)));if(pass.cancellation_cash_fees_cents)section.append(node('p',label('ค่าบริการยกเลิกที่รวมมาจากการจอง: ','Cancellation fees carried from the booking: ')+baht.format(pass.cancellation_cash_fees_cents/100)));return section;}
 
@@ -3082,7 +3087,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           checkoutView({root:review,node,money,en:document.documentElement.lang==='en',stayId:stay.id,writes:passCheckoutWrites,
             api:async(path,input)=>{const response=await fetch('/api/stay-pass'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});const data=await response.json();if(!response.ok)throw Object.assign(Error(data.error||data.status||'Unable to load checkout'),{code:data.error||data.status,httpStatus:response.status});return data;},
             onChanged:async()=>{await load(true);await showStay(stay.id);document.getElementById('booking-status').textContent=translateLabel('เช็กเอาต์แล้ว');}});
-          if(focusCheckout){review.querySelector('details').open=true;review.scrollIntoView({block:'start',behavior:'smooth'});review.querySelector('input')?.focus({preventScroll:true});}
+          if(focusCheckout){review.scrollIntoView({block:'start',behavior:'smooth'});review.querySelector('input')?.focus({preventScroll:true});}
         }else bookingContent.append(node('p',document.documentElement.lang==='en'?'Stay Pass checkout is available to an administrator in the test environment.':'ตรวจยอดเช็กเอาต์ Stay Pass ได้โดยแอดมินในระบบทดสอบครับ'));
       }
       if(stay.pricing?.extensions?.length){const history=Object.assign(node('details'),{className:'extension-history'});history.append(node('summary',document.documentElement.lang==='en'?'Stay extension history':'ประวัติการต่อวันพัก'));
