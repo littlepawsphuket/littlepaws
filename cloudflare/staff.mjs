@@ -54,6 +54,9 @@ import {manualPage,guideImages} from './manual.mjs';
 import {uiLanguage} from './ui_locale.mjs';
 import {accessEmail} from './access_identity.mjs';
 
+// Release switch baked into the Staff Worker. A rollback must ignore live write flags.
+const pickupWritesEnabledInBuild = false;
+
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "private, no-store",
@@ -343,7 +346,8 @@ export default {
         const id=Number(pickupEstimateMatch[1]),refund=url.searchParams.has('booking');
         const bookingId=Number(url.searchParams.get('booking'));
         // Keep operational dates, balances and the ledger readable during a write pause.
-        if(env.STAFF_PICKUP_WRITES_PAUSED==='1'){
+        const writesPaused = !pickupWritesEnabledInBuild || env.STAFF_PICKUP_WRITES_PAUSED==='1';
+        if(writesPaused){
           if(request.method==='POST')return json({status:'writes_paused'},409);
           if(refund)return json({status:'manual_review'});
         }
@@ -358,7 +362,7 @@ export default {
         }
         if(request.method!=='GET')return json({status:'method_not_allowed'},405);
         const result=refund?await refundReview(env.DB,id,bookingId,user):await readPickupEstimate(env.DB,id,url.searchParams.get('day'),url.searchParams.get('time'),user);
-        return json(env.STAFF_PICKUP_WRITES_PAUSED==='1'?{...result,can_schedule:false}:result,result.status==='not_found'?404:200);
+        return json(writesPaused?{...result,can_schedule:false}:result,result.status==='not_found'?404:200);
       }
       if(extensionMatch){
         if(request.method!=='POST')return json({status:'method_not_allowed'},405);
