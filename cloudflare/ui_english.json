@@ -1,4 +1,18 @@
 {
+  "นำออก": "Remove",
+  "ตรวจสอบผู้รับ": "Review recipients",
+  "ยืนยันบันทึกกิจกรรม": "Confirm activity",
+  "น้องที่พักวันนี้": "Pets staying today",
+
+  "กลับไปหน้าจอง": "Back to booking",
+  "ตรวจสอบการจอง": "Review booking",
+  "ตรวจสิทธิ์ Stay Pass ในขั้นตอนเดิมหลังยืนยันจอง": "Stay Pass eligibility is reviewed after booking confirmation.",
+  "กลับไปแก้ไข": "Back to edit",
+  "ยอดคงเหลือ": "Remaining balance",
+  "มัดจำ": "Deposit",
+
+  "กลับ": "Back",
+  "ใช้บ่อย": "Frequently used",
   "ยืนยันแล้ว": "Confirmed",
   "ส่งลิงก์ตั้งรหัสผ่านนี้ให้ลูกค้าผ่านช่องทางเดิม ลิงก์ใช้ครั้งเดียวภายใน 24 ชั่วโมง": "Send this one-time password setup link through the known contact channel. Valid for 24 hours.",
   "เปิดการจอง": "Open booking",

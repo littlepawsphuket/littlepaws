@@ -31,7 +31,7 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     return view;
   }
   function currentDogs(rows) {
-    const view = section("สุนัขที่กำลังเข้าพัก",rows.length,"ดูรายการฝากเลี้ยง",() => setMode("current"));
+    const view = section("น้องที่พักวันนี้",rows.length,"ดูรายการฝากเลี้ยง",() => setMode("current"));
     if (!rows.length) { view.append(Object.assign(node("p","ขณะนี้ไม่มีสุนัขที่อยู่ในสถานะเข้าพัก"),{className:"muted"})); return view; }
     const list = Object.assign(node("div"),{className:"boarding-list current-boarding"});
     for (const dog of rows) {
@@ -42,7 +42,8 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       const owner = button(dog.owner,() => openCustomer(dog.customer_id),true);
       owner.className = "text-button";
       details.append(node("strong",dog.dog),owner,node("small",dog.contact || "ยังไม่มีช่องทางติดต่อ"));
-      identity.append(photo(dog),details);
+      const open=button('',()=>openTimeline(dog.stay_id,{...dog,id:dog.dog_id,name:dog.dog},'record'),true);
+      open.className='care-pet-portrait';open.setAttribute('aria-label',translateLabel('บันทึกกิจกรรม')+' · '+dog.dog);open.append(photo(dog));identity.append(open,details);
       const pickup = Object.assign(node("div"),{className:"current-dog-pickup"});
       const due = dog.checkout === today();
       pickup.append(Object.assign(node("strong",due ? "กลับบ้านวันนี้" : "เหลือ "+dog.days_left+" วัน"),{
@@ -54,10 +55,10 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       if (dog.latest_care) {
         const event = dog.latest_care;
         summary.append(Object.assign(node("small","ล่าสุด "+event.time+" · "+
-          (event.label || {food:"ให้อาหารแล้ว",medicine:"ให้ยาแล้ว"}[event.kind] || event.note)),{className:"care-latest"}));
+          (event.label ? translateLabel(event.label) : {food:"ให้อาหารแล้ว",medicine:"ให้ยาแล้ว"}[event.kind] || event.note)),{className:"care-latest"}));
       }
       const careActions = Object.assign(node("div"),{className:"actions care-dashboard-actions"});
-      const identityForCare={id:dog.dog_id,name:dog.dog};
+      const identityForCare={...dog,id:dog.dog_id,name:dog.dog};
       careActions.append(button("บันทึกกิจกรรม",()=>openTimeline(dog.stay_id,identityForCare,"record")),
         button("ดูไทม์ไลน์",()=>openTimeline(dog.stay_id,identityForCare),true));
       const feed=Object.assign(node("div"),{className:"today-care-feed"});

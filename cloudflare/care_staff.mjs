@@ -64,12 +64,16 @@ export async function staffTimeline(db, stayId, dogId, day, before, origin, visi
   }
   const last = items.at(-1);
   const options=await careOptions(db);
+  const usage=actor && !visibleOnly ? (await db.prepare(`SELECT activity,SUM(uses) uses
+    FROM care_activity_counts WHERE staff_id=? AND day BETWEEN date('now','+7 hours','-29 days') AND date('now','+7 hours')
+    AND ${authorizedStaff} GROUP BY activity ORDER BY uses DESC,activity`).bind(actor.id,actor.id,actor.email).all()).results : [];
+  const frequent=usage.map(row=>row.activity).filter(id=>Object.hasOwn(options,id));
   const templateSetting=await db.prepare("SELECT value FROM system_settings WHERE key='care_templates'").bind().first();
   return {
     dog_name:row.dog_name, status:row.status, can_share:Boolean(row.can_share), can_configure_link:Boolean(origin),
     expiry_hours:row.expiry_hours, has_link:Boolean(row.token), view_count:row.view_count,
     share_url:row.token && row.can_share && origin ? origin + "/updates/" + row.token : null,
-    days:days.results.map((entry) => entry.day), events:items, options, templates:careTemplates(templateSetting?.value,options), templates_en:careTemplates(templateSetting?.value,options,"en"),
+    days:days.results.map((entry) => entry.day), events:items, options, frequent, templates:careTemplates(templateSetting?.value,options), templates_en:careTemplates(templateSetting?.value,options,"en"),
     next:events.results.length>items.length ? {recordedAt:last.recorded_at,id:last.id} : null,
   };
 }
@@ -184,11 +188,15 @@ export async function writeCareEvent(db,media,stayId,dogId,form,actor) {
   if (action === "add-event") {
     if (typeof key !== "string" || !/^[a-f0-9]{32}$/.test(key)) return "invalid";
     const scopedKey = stayId+":"+dogId+":"+actor.id+":"+key;
-    const [,lookup] = await db.batch([
+    const [,,lookup] = await db.batch([
       db.prepare(`INSERT INTO care_events(kind,recorded_at,note,activity_label,customer_visible,cloud_revision,stay_id,dog_id,cloud_create_key)
         SELECT ?,?,?,?,?,?,?,?,? WHERE ${activeDog} AND ${authorizedStaff}
         ON CONFLICT(cloud_create_key) DO NOTHING`).bind(...fields,stayId,dogId,scopedKey,stayId,dogId,...auth),
+      db.prepare(`INSERT INTO care_activity_counts(staff_id,day,activity,uses)
+        SELECT ?,date('now','+7 hours'),?,1 WHERE changes()=1
+        ON CONFLICT(staff_id,day,activity) DO UPDATE SET uses=uses+1`).bind(actor.id,activity),
       db.prepare(`SELECT id,cloud_revision FROM care_events WHERE cloud_create_key=? AND ${authorizedStaff}`).bind(scopedKey,...auth),
+      db.prepare("DELETE FROM care_activity_counts WHERE staff_id=? AND day<date('now','+7 hours','-29 days') AND "+authorizedStaff).bind(actor.id,...auth),
     ]);
     const event = lookup.results[0];
     return event ? {status:"saved",eventId:event.id,revision:event.cloud_revision} : "conflict";

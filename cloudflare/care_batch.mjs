@@ -6,7 +6,7 @@ const active=`FROM stays s JOIN stay_dogs sd ON sd.stay_id=s.id JOIN dogs d ON d
  WHERE s.id=? AND d.id=? AND d.customer_id=s.customer_id AND d.archived=0
  AND s.status='checked_in' AND s.cancelled_at IS NULL`;
 export async function careBatchTargets(db,actor){
- const rows=await db.prepare(`SELECT s.id stay_id,d.id dog_id,d.name dog_name,c.name family_name
+ const rows=await db.prepare(`SELECT s.id stay_id,d.id dog_id,d.name dog_name,c.name family_name,d.customer_id,EXISTS(SELECT 1 FROM dog_photos p WHERE p.dog_id=d.id) has_photo
  FROM stays s JOIN stay_dogs sd ON sd.stay_id=s.id JOIN dogs d ON d.id=sd.dog_id JOIN customers c ON c.id=s.customer_id
  WHERE s.status='checked_in' AND s.cancelled_at IS NULL AND d.archived=0 AND c.archived=0 AND d.customer_id=s.customer_id AND ${authorizedStaff}
  ORDER BY d.name,s.id LIMIT 201`).bind(actor.id,actor.email).all();

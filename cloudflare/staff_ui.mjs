@@ -592,8 +592,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     try { return JSON.parse(dog?.profile) || {}; } catch { return {}; }
   }
 
-  function dogEditor(customerId, dog) {
+  function dogEditor(customerId, dog, fromBooking=false) {
     customerRequest?.abort();
+    const t=(th,en)=>document.documentElement.lang==='en'?en:th;
     const profile = readProfile(dog);
     const attempt = dog ? null : dogAttempts.get(customerId);
     const values = attempt || {...profile,...dog};
@@ -656,8 +657,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     const status = node("p", attempt ? "ส่งข้อมูลเดิมอีกครั้งเพื่อยืนยันผล" : "");
     status.setAttribute("role","status");
     const submit = node("button","บันทึกข้อมูลสุนัข");
-    const back = Object.assign(node("button","กลับไปดูข้อมูลลูกค้า"), {type:"button"});
-    back.addEventListener("click", () => showCustomer(customerId));
+    const back = Object.assign(node("button",fromBooking?"กลับไปหน้าจอง":"กลับไปดูข้อมูลลูกค้า"), {type:"button"});
+    back.addEventListener("click", () => fromBooking?customerDialog.close():showCustomer(customerId));
     if(dog){const careBook=Object.assign(node('button','สมุดดูแลจากผู้ปกครอง'),{type:'button'});careBook.dataset.familyCareDog=String(dog.id);form.append(careBook);}
     form.append(submit, back, status);
     customerContent.replaceChildren(node("h3", dog ? "แก้ไขสุนัข" : "เพิ่มสุนัข"), form);
@@ -684,6 +685,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           return;
         }
         if (!dog) dogAttempts.delete(customerId);
+        if(fromBooking && form.isConnected && customerDialog.open){customerDialog.close();return;}
         if (form.isConnected && customerDialog.open) {
           await showCustomer(customerId);
           document.getElementById("customer-status").textContent = "บันทึกข้อมูลสุนัขแล้ว";
@@ -1115,7 +1117,17 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     const editOwner=Object.assign(node("button","แก้ไขข้อมูลลูกค้า"),{type:"button",className:"secondary"});
     editOwner.onclick=()=>{if(owner.value)showCustomer(Number(owner.value));};ownerSection.append(editOwner);
     const addDog=Object.assign(node("button","เพิ่มสุนัข"),{type:"button",className:"secondary"});
-    addDog.onclick=()=>{if(owner.value){if(!customerDialog.open)customerDialog.showModal();dogEditor(Number(owner.value));}};
+    function openBookingDog(dog){
+      if(!owner.value)return;
+      const scroll=bookingDialog.scrollTop;
+      suspendBooking();customerDialog.classList.add('booking-pet-screen');customerDialog.showModal();
+      dogEditor(Number(owner.value),dog,true);
+      customerDialog.addEventListener('close',()=>{
+        customerDialog.classList.remove('booking-pet-screen');
+        if(!controller.signal.aborted){bookingDialog.showModal();bookingDialog.scrollTop=scroll;}
+      },{once:true});
+    }
+    addDog.onclick=()=>openBookingDog();
     ownerSection.append(addDog);
     customerDialog.addEventListener("close",()=>{if(form.isConnected && owner.value)loadDogs();},{signal:controller.signal});
     form.append(ownerSection);
@@ -1165,7 +1177,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       back.onclick=()=>stayEdit ? showStay(booking.id) : showBooking(booking.id);formActions.append(back);}
     const liveBill=Object.assign(node("section"),{className:"checkin-live-bill checkin-wide"});
     liveBill.setAttribute("aria-live","polite");
+    let calculatedNet=null;
     function refreshLiveBill(){
+      calculatedNet=null;
       const chosen=[...choices.values()].filter(entry=>entry.include.checked);
       liveBill.replaceChildren(node("h4","สรุปค่าใช้จ่าย"));
       if(!chosen.length){liveBill.append(node("p","เลือกสุนัขเพื่อดูราคา"));return;}
@@ -1185,7 +1199,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       subtotal+=pricing.fee_cents;
       liveBill.append(pricingBreakdown({pricing,dogs:chosen.map(entry=>entry.dog)}));
       if(off>subtotal){liveBill.append(node("p","ส่วนลดเกินค่าบริการ กรุณาตรวจยอด"));return;}
-      const net=Math.floor((subtotal-off)/100)*100;
+      const net=Math.floor((subtotal-off)/100)*100;calculatedNet=net;
       liveBill.append(recordAmounts([["ค่าบริการรวม",subtotal],["ส่วนลด",off],["ยอดสุทธิ",net]]));
     }
     form.addEventListener("input",refreshLiveBill);form.addEventListener("change",refreshLiveBill);
@@ -1282,7 +1296,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         const profile=readProfile(dog);
         const summary=node("p",[profile.breed,genders[profile.gender],neutered[profile.neutered],sizes[dog.size]].filter(Boolean).join(" · "));
         const edit=Object.assign(node("button","แก้ไขข้อมูลสุนัข"),{type:"button",className:"secondary"});
-        edit.onclick=()=>{if(!customerDialog.open)customerDialog.showModal();dogEditor(Number(owner.value),dog);};
+        edit.onclick=()=>openBookingDog(dog);
         row.append(avatar,dogLabel,summary,priceLabel,edit);
         dogs.append(row);
         if(retained.has(dog.id)){include.checked=retained.get(dog.id).checked;rate.value=retained.get(dog.id).rate;}
@@ -1329,14 +1343,33 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if(booking?.stay_pass&&pendingPassView&&passBookingWrites){
           await pendingPassView({root:bookingContent,node,en:document.documentElement.lang==='en',money:c=>baht.format(c/100),bookingId:booking.id,form:body,onBack:()=>bookingEditor(booking),onSaved:async()=>{await showBooking(booking.id);await load(true);message.textContent=document.documentElement.lang==='en'?'Booking updated and Stay Pass credits recalculated.':'แก้ไขการจองและคำนวณโควตา Stay Pass แล้ว';}});return;
         }
+        let reviewNet=calculatedNet;
         if(!selectedPass&&!booking&&!stayEdit&&document.body.dataset.rewardsEnabled==='true'){
           const rq=await fetch('/api/rewards/booking-quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
           if(!rq.ok)throw Error('rewards_quote_unavailable');const quote=await rq.json();
           if(quote.status==='ready'){
             const money=n=>new Intl.NumberFormat(document.documentElement.lang==='en'?'en-GB':'th-TH',{style:'currency',currency:'THB'}).format(n/100);
             const prompt=document.documentElement.lang==='en'?'Paws VIP discount '+money(quote.discount_cents)+' · Total '+money(quote.total_cents)+'. Confirm?':'ส่วนลด Paws VIP '+money(quote.discount_cents)+' · ยอดสุทธิ '+money(quote.total_cents)+' ยืนยันบันทึกหรือไม่?';
-            if(!confirm(prompt))return;Object.assign(body,{discountCents:quote.discount_cents,rewardsApplyVip:true,rewardsQuoteHash:quote.quote_hash});
+            if(!confirm(prompt))return;reviewNet=quote.total_cents;Object.assign(body,{discountCents:quote.discount_cents,rewardsApplyVip:true,rewardsQuoteHash:quote.quote_hash});
           }
+        }
+        if(!booking&&!direct&&!stayEdit){
+          const previous=[...bookingContent.children],scroll=bookingDialog.scrollTop;
+          const review=node('section'),title=node('h3','ตรวจสอบการจอง'),back=node('button','กลับไปแก้ไข'),confirmBooking=node('button','ยืนยันบันทึกการจอง');
+          review.className='booking-draft-review';back.type=confirmBooking.type='button';back.className='secondary';
+          review.append(title,node('p',selectedDogs.map(d=>choices.get(d.id).dog.name).join(', ')),
+            node('p',body.checkin+' · '+body.checkinTime+' — '+body.checkout+' · '+body.checkoutTime),
+            recordAmounts([['ส่วนลด',body.discountCents],['ยอดสุทธิ',reviewNet],['มัดจำ',0],['ยอดคงเหลือ',reviewNet]]));
+          if(selectedPass)review.append(node('p','ตรวจสิทธิ์ Stay Pass ในขั้นตอนเดิมหลังยืนยันจอง'));
+          review.append(back,confirmBooking);bookingContent.replaceChildren(review);bookingDialog.scrollTop=0;back.focus();
+          const accepted=await new Promise(resolve=>{
+            const stop=()=>resolve(false);controller.signal.addEventListener('abort',stop,{once:true});
+            const finish=value=>{controller.signal.removeEventListener('abort',stop);resolve(value);};
+            back.onclick=()=>finish(false);confirmBooking.onclick=()=>finish(true);
+          });
+          if(controller.signal.aborted)return;
+          bookingContent.replaceChildren(...previous);bookingDialog.scrollTop=scroll;
+          if(!accepted){submit.focus();return;}
         }
         const response = await fetch(stayEdit ? "/api/stays/"+booking.id : direct ? "/api/stays/check-in/preview" : "/api/bookings" + (booking ? "/" + booking.id : ""),{
           method:booking ? "PUT" : "POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
@@ -1983,10 +2016,20 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     render(event.comments || []);return section;
   }
 
-  document.addEventListener('daily-care:record',event=>showCareTimeline(event.detail.stay_id,{id:event.detail.dog_id,name:event.detail.name},'record'));
+  // Closing the parent releases its modal focus trap while the child owns the screen.
+  let suspendedCloses=0;
+  function suspendBooking(){
+    if(bookingDialog.open){suspendedCloses++;bookingDialog.close();}
+  }
+  const careDrafts=new Map();
+  document.addEventListener('daily-care:record',event=>showCareTimeline(event.detail.stay_id,{...event.detail,id:event.detail.dog_id},'board-record'));
   document.addEventListener('daily-care:timeline',event=>showCareTimeline(event.detail.stay_id,{id:event.detail.dog_id,name:event.detail.name},event.detail.unread_event_id?{commentEventId:event.detail.unread_event_id,eventDay:event.detail.unread_day}:null));
   function showCareTimeline(stayId, dog, initialAction = null) {
     bookingDialog.classList.remove("checkin-workspace","record-workspace");
+    const directEntry=initialAction==='record'||initialAction==='board-record';
+    const fromBoard=initialAction==='board-record';
+    const draftKey=stayId+':'+dog.id;
+    if(directEntry && careDrafts.has(draftKey)){careDrafts.get(draftKey)(fromBoard);return;}
     bookingDialog.classList.add("care-workspace");
     if (!bookingDialog.open) bookingDialog.showModal();
     document.getElementById("booking-status").textContent = "";
@@ -2034,11 +2077,6 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     }
     const sharing = node("section");
     sharing.className = "intake-details";
-    const editor = Object.assign(node("dialog"),{className:"care-dialog care-activity-dialog"});
-    editor.setAttribute("aria-label","บันทึกกิจกรรม");
-    document.body.append(editor);
-    controller.signal.addEventListener("abort",() => {editor.close(); editor.remove();},{once:true});
-
     const feed = node("section");
     const more = Object.assign(node("button","โหลดกิจกรรมเพิ่มเติม"),{type:"button",hidden:true});
     const status = node("p","กำลังโหลด…");
@@ -2123,18 +2161,59 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         ? "รายการหรือสถานะเปลี่ยนแล้ว กรุณาโหลดข้อมูลใหม่" : "บันทึกไม่ได้ กรุณาตรวจวัน เวลา และรายละเอียด");
       return response.json();
     }
+    const timelineDrafts=new Map();
+    let returnToBoard=fromBoard;
+    let frequent=[];
     function openEditor(options,event,templates={},englishTemplates={}) {
+      const slot=event?.id||'new';
+      if(timelineDrafts.has(slot)){timelineDrafts.get(slot)();return;}
+    const editor = Object.assign(node("dialog"),{className:"care-dialog care-activity-dialog"});
+    editor.setAttribute("aria-label","บันทึกกิจกรรม");
+    document.body.append(editor);
+    controller.signal.addEventListener("abort",() => {editor.close(); editor.remove();},{once:true});
+
+      const timelineNodes=[...bookingContent.children],timelineScroll=bookingDialog.scrollTop;
+      const restoreTimeline=()=>{
+        bookingContent.replaceChildren(...timelineNodes);
+        if(!bookingDialog.open)bookingDialog.showModal();
+        bookingDialog.scrollTop=timelineScroll;
+      };
+      const resume=(board=returnToBoard)=>{
+        returnToBoard=board;bookingRequest=controller;
+        suspendBooking();editor.showModal();
+      };
+      const leave=(keep)=>{
+        if(keep){
+          if(directEntry)careDrafts.set(draftKey,resume);
+          else timelineDrafts.set(slot,resume);
+        }else{
+          timelineDrafts.delete(slot);
+          if(directEntry)careDrafts.delete(draftKey);
+        }
+        editor.close();
+        if(!directEntry){restoreTimeline();return;}
+        bookingRequest=null;
+        if(!keep)controller.abort();
+        if(returnToBoard)document.dispatchEvent(new Event('daily-care:open'));
+      };
       const form = Object.assign(node("form"),{className:"form care-activity-form"});
       const recipientChecks=new Map();let recipients=[],recipientSelectionLocked=false;const copiedRecipients=new Set();
+      const recipientsView=Object.assign(node('div'),{className:'care-recipients'});
+      let primary={dog_name:dog.name,dog_id:dog.id,...dog};
+      function recipientChip(item){
+        const chip=node('span'),img=node('img');img.alt='';
+        img.src=item.has_photo?'/api/customers/'+item.customer_id+'/dogs/'+item.dog_id+'/photo':'/static/little-paws-icon.png';
+        chip.append(img,node('strong',item.dog_name));return chip;
+      }
       if(!event){
         const group=Object.assign(node('details'),{className:'intake-details care-bulk-recipients'}),summary=node('summary','โพสต์ให้น้องหลายตัว');
         const hint=node('p','เลือกน้องที่อยู่ในกิจกรรมเดียวกัน ระบบจะใช้ข้อความ เวลา รูปภาพ และวิดีโอชุดเดียวกัน'),list=node('div'),count=node('p');count.setAttribute('aria-live','polite');
         const own=node('label'),ownCheck=Object.assign(node('input'),{type:'checkbox',checked:true,disabled:true});own.style.cssText='display:flex;flex-direction:row;gap:10px;align-items:center;min-height:44px';ownCheck.style.cssText='width:22px;min-height:22px;flex:0 0 22px;margin:0';own.append(ownCheck,node('span',dog.name));list.append(own);
         const controls=Object.assign(node('div'),{className:'actions'}),all=Object.assign(node('button','เลือกทั้งหมด'),{type:'button',className:'secondary'}),clear=Object.assign(node('button','เลือกเฉพาะน้องตัวนี้'),{type:'button',className:'secondary'}),loading=node('p'),retry=Object.assign(node('button','ลองอีกครั้ง'),{type:'button',className:'secondary',hidden:true});loading.setAttribute('role','status');
-        function updateCount(){const total=1+[...recipientChecks.keys()].filter(c=>c.checked).length;count.textContent='น้องที่เลือก '+total+' / 20';summary.textContent='โพสต์ให้น้องหลายตัว · '+total;}
+        function updateCount(){const total=1+[...recipientChecks.keys()].filter(c=>c.checked).length;recipientsView.replaceChildren(...[primary,...[...recipientChecks].filter(([c])=>c.checked).map(([,item])=>item)].map(recipientChip));count.textContent='น้องที่เลือก '+total+' / 20';summary.textContent='โพสต์ให้น้องหลายตัว · '+total;}
         all.onclick=()=>{if(recipientSelectionLocked)return;if(recipientChecks.size>19){loading.textContent='เลือกได้สูงสุด 20 ตัวต่อครั้ง';return;}for(const c of recipientChecks.keys())c.checked=true;updateCount();};clear.onclick=()=>{if(recipientSelectionLocked)return;for(const c of recipientChecks.keys())c.checked=false;updateCount();};
         let pending=false,loaded=false;
-        async function loadRecipients(){if(pending||loaded)return;pending=true;retry.hidden=true;loading.textContent='กำลังโหลดน้องที่กำลังเข้าพัก…';try{const r=await fetch('/api/care/batch-targets',{signal:controller.signal});if(!r.ok)throw Error();const result=await r.json();if(recipientSelectionLocked)return;for(const item of result.targets){if(item.stay_id===stayId&&item.dog_id===dog.id)continue;const label=node('label'),check=Object.assign(node('input'),{type:'checkbox'});label.style.cssText='display:flex;flex-direction:row;align-items:center;gap:10px;min-height:48px;padding:8px;border-bottom:1px solid var(--line)';check.style.cssText='width:22px;min-height:22px;flex:0 0 22px;margin:0';const identity=node('span');identity.append(node('strong',item.dog_name),node('small',item.family_name));identity.lastChild.style.cssText='display:block;opacity:.75';label.append(check,identity);list.append(label);recipientChecks.set(check,item);check.onchange=()=>{if([...recipientChecks.keys()].filter(c=>c.checked).length>19){check.checked=false;loading.textContent='เลือกได้สูงสุด 20 ตัวต่อครั้ง';}else loading.textContent='';updateCount();};}loaded=true;loading.textContent=result.truncated?'รายชื่อมีจำนวนมาก กรุณาเปิดจากไทม์ไลน์ของน้องที่ต้องการ':recipientChecks.size?'':'ไม่มีน้องตัวอื่นที่กำลังเข้าพัก';}catch{loading.textContent='โหลดรายชื่อน้องไม่สำเร็จ กรุณาลองอีกครั้ง';retry.hidden=false;}finally{pending=false;}}
+        async function loadRecipients(){if(pending||loaded)return;pending=true;retry.hidden=true;loading.textContent='กำลังโหลดน้องที่กำลังเข้าพัก…';try{const r=await fetch('/api/care/batch-targets',{signal:controller.signal});if(!r.ok)throw Error();const result=await r.json();if(recipientSelectionLocked)return;for(const item of result.targets){if(item.stay_id===stayId&&item.dog_id===dog.id){primary=item;continue;}const label=node('label'),check=Object.assign(node('input'),{type:'checkbox'});label.style.cssText='display:flex;flex-direction:row;align-items:center;gap:10px;min-height:48px;padding:8px;border-bottom:1px solid var(--line)';check.style.cssText='width:22px;min-height:22px;flex:0 0 22px;margin:0';const identity=node('span');identity.append(node('strong',item.dog_name),node('small',item.family_name));identity.lastChild.style.cssText='display:block;opacity:.75';label.append(check,identity);list.append(label);recipientChecks.set(check,item);check.onchange=()=>{if([...recipientChecks.keys()].filter(c=>c.checked).length>19){check.checked=false;loading.textContent='เลือกได้สูงสุด 20 ตัวต่อครั้ง';}else loading.textContent='';updateCount();};}loaded=true;updateCount();loading.textContent=result.truncated?'รายชื่อมีจำนวนมาก กรุณาเปิดจากไทม์ไลน์ของน้องที่ต้องการ':recipientChecks.size?'':'ไม่มีน้องตัวอื่นที่กำลังเข้าพัก';}catch{loading.textContent='โหลดรายชื่อน้องไม่สำเร็จ กรุณาลองอีกครั้ง';retry.hidden=false;}finally{pending=false;}}
         group.ontoggle=()=>{if(group.open)loadRecipients();};retry.onclick=loadRecipients;controls.append(all,clear);group.append(summary,hint,controls,list,count,loading,retry);form.append(group);updateCount();
       }
       const activity = node("select");
@@ -2166,9 +2245,24 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if(input === visible) {label.className="care-share-opt-in";label.prepend(input);} else label.append(input);
         form.append(label);
       }
-      const quickActivities=Object.assign(node('div'),{className:'care-quick-activities'});quickActivities.setAttribute('role','group');quickActivities.setAttribute('aria-label','เลือกกิจกรรมด่วน');
-      for(const option of [...activity.options].filter(o=>o.value).slice(0,4)){const chip=Object.assign(node('button',option.textContent),{type:'button',className:'secondary'});chip.dataset.activity=option.value;chip.setAttribute('aria-pressed',String(activity.value===option.value));chip.onclick=()=>{activity.value=option.value;activity.dispatchEvent(new Event('change',{bubbles:true}));};quickActivities.append(chip);}
-      activity.addEventListener('change',()=>{for(const chip of quickActivities.children)chip.setAttribute('aria-pressed',String(chip.dataset.activity===activity.value));});activity.parentElement.after(quickActivities);
+      // Keep the original select as the single value for templates, validation and submission.
+      const activityLabel=activity.parentElement;
+      activityLabel.hidden=true;activity.required=false;
+      const quick=Object.assign(node('div'),{className:'care-quick-activities'});
+      const other=node('select'),otherLabel=node('label','กิจกรรมอื่น');
+      const allOptions=[...activity.options].filter(option=>option.value);
+      const ids=[...new Set([...frequent,...Object.keys(options)])].filter(id=>Object.hasOwn(options,id)).slice(0,4);
+      other.append(new Option('เลือกกิจกรรม',''));
+      for(const option of allOptions)if(!ids.includes(option.value))other.append(new Option(option.textContent,option.value));
+      function choose(id){activity.value=id;activity.dispatchEvent(new Event('change',{bubbles:true}));}
+      for(const id of ids){
+        const chip=Object.assign(node('button',translateLabel(options[id])),{type:'button',className:'secondary'});
+        chip.dataset.activity=id;chip.onclick=()=>choose(id);quick.append(chip);
+      }
+      const sync=()=>{other.value=ids.includes(activity.value)?'':activity.value;for(const chip of quick.children)chip.setAttribute('aria-pressed',String(chip.dataset.activity===activity.value));};
+      sync();activity.addEventListener('change',sync);other.onchange=()=>choose(other.value);
+      otherLabel.append(other);otherLabel.hidden=other.length===1;
+      activityLabel.after(node('strong','ใช้บ่อย'),quick,otherLabel);
       const suggestions=Object.assign(node("details"),{className:"care-note-templates"});
       suggestions.append(node("summary","เลือกข้อความแนะนำ"));
       const search=Object.assign(node("input"),{type:"search",placeholder:"ค้นหาข้อความแนะนำ"});
@@ -2237,8 +2331,17 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         const selected = node("small");
         selected.setAttribute("role","status");
         const thumbnails=Object.assign(node('div'),{className:'care-selected-photos'}),urls=[];
-        const clear=()=>{for(const url of urls)URL.revokeObjectURL(url);urls.length=0;thumbnails.replaceChildren();};editor.addEventListener('close',clear,{once:true});
-        input.onchange=()=>{clear();selected.textContent=Array.from(input.files).length+' / 4';for(const file of Array.from(input.files).slice(0,4)){const url=URL.createObjectURL(file);urls.push(url);thumbnails.append(Object.assign(node('img'),{src:url,alt:file.name}));}};
+        const clear=()=>{for(const url of urls)URL.revokeObjectURL(url);urls.length=0;thumbnails.replaceChildren();};controller.signal.addEventListener('abort',clear,{once:true});
+        input.onchange=()=>{
+          clear();const files=Array.from(input.files);selected.textContent=files.length+' / 4';
+          files.forEach((file,index)=>{
+            const url=URL.createObjectURL(file);urls.push(url);
+            const item=node('div'),remove=node('button','นำออก');remove.type='button';remove.className='secondary';
+            remove.setAttribute('aria-label',remove.textContent+' · '+file.name);
+            remove.onclick=()=>{const next=new DataTransfer();files.forEach((f,i)=>{if(i!==index)next.items.add(f);});input.files=next.files;input.onchange();};
+            item.append(Object.assign(node('img'),{src:url,alt:file.name}),remove);thumbnails.append(item);
+          });
+        };
         attachments.append(input,choose,selected,thumbnails);
       }
       form.append(attachments);
@@ -2255,23 +2358,40 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       const videoCamera=Object.assign(node("input"),{type:"file",accept:"video/*"});videoCamera.setAttribute("capture","environment");
       for(const [caption,input] of [["▶ เลือกวิดีโอ",videoGallery],["🎥 ถ่ายวิดีโอ",videoCamera]]){
         input.hidden=true;const choose=Object.assign(node("button",caption),{type:"button",className:"secondary care-file-action"});choose.onclick=()=>input.click();
-        const selected=node("small");selected.setAttribute("role","status");input.onchange=()=>{selected.textContent=[...input.files].map(file=>file.name+" · "+(file.size/1000000).toFixed(1)+" MB").join(", ");};videoAttachments.append(input,choose,selected);
+        const selected=node("small");selected.setAttribute("role","status");input.onchange=()=>{
+          selected.replaceChildren();const files=[...input.files];
+          files.forEach((file,index)=>{const remove=node('button','นำออก');remove.type='button';remove.className='secondary';remove.setAttribute('aria-label',remove.textContent+' · '+file.name);
+            remove.onclick=()=>{const next=new DataTransfer();files.forEach((f,i)=>{if(i!==index)next.items.add(f);});input.files=next.files;input.onchange();};
+            selected.append(node('span',file.name+' · '+(file.size/1000000).toFixed(1)+' MB'),remove);
+          });};videoAttachments.append(input,choose,selected);
       }
       const media=Object.assign(node('section'),{className:'care-record-media'});form.append(media);media.append(attachments,videoAttachments);
       mountSectionTabs(media,[{id:'photos',label:'รูปภาพ',nodes:[attachments]},{id:'videos',label:'วิดีโอ',nodes:[videoAttachments]}],{label:'สื่อกิจกรรม',selected:event?.videos?.length&&!event?.photos?.length?'videos':'photos'});
 
       const submit = node("button","บันทึกกิจกรรม");
       const cancel = Object.assign(node("button","ยกเลิก"),{type:"button",className:"secondary"});
-      cancel.onclick = () => editor.close();
+      cancel.onclick = () => leave(false);
+      async function reviewGroup(){
+        const review=node('section'),list=recipientsView.cloneNode(true),back=node('button','กลับไปแก้ไข'),confirm=node('button','ยืนยันบันทึกกิจกรรม');
+        review.className='care-group-review';back.type=confirm.type='button';back.className='secondary';
+        const footer=Object.assign(node('div'),{className:'actions'});footer.append(back,confirm);
+        review.append(node('h3','ตรวจสอบผู้รับ'),list,node('p',activity.selectedOptions[0].textContent+' · '+date.value+' · '+time.value),node('p',note.value),footer);
+        form.hidden=true;editor.append(review);editor.scrollTop=0;back.focus();
+        const accepted=await new Promise(resolve=>{back.onclick=()=>resolve(false);confirm.onclick=()=>resolve(true);});
+        review.remove();form.hidden=false;return accepted;
+      }
       const outcome = node("p","");
       outcome.setAttribute("role","status");
       const actions = Object.assign(node("div"),{className:"actions"});
       actions.append(cancel,submit);
+      if(!event)form.append(recipientsView);
       form.append(outcome,actions);
       editor.setAttribute("aria-label",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม");
-      const editorHeading=Object.assign(node('header'),{className:'care-editor-heading'}),editorIdentity=node('div'),closeEditor=Object.assign(node('button','ปิด'),{type:'button',className:'secondary'});closeEditor.onclick=()=>editor.close();editorIdentity.append(node("h2",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม"),node("p",dog.name));editorHeading.append(editorIdentity,closeEditor);editor.replaceChildren(editorHeading,form);
-      editor.addEventListener('cancel',event=>{if(submit.disabled)event.preventDefault();});editor.showModal();
+      const editorHeading=Object.assign(node('header'),{className:'care-editor-heading'}),editorIdentity=node('div'),closeEditor=Object.assign(node('button','กลับ'),{type:'button',className:'secondary'});closeEditor.onclick=()=>leave(true);editorIdentity.append(node("h2",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม"),node("p",dog.name));editorHeading.append(editorIdentity,closeEditor);editor.replaceChildren(editorHeading,form);
+      editor.oncancel=e=>{e.preventDefault();if(!submit.disabled)leave(true);};resume();
       editor.querySelector('h2').tabIndex=-1;editor.querySelector('h2').focus({preventScroll:true});
+      const fit=()=>{if(window.visualViewport){editor.style.setProperty('--care-height',window.visualViewport.height+'px');editor.style.setProperty('--care-top',window.visualViewport.offsetTop+'px');}};
+      for(const name of ['resize','scroll'])window.visualViewport?.addEventListener(name,fit,{signal:controller.signal});fit();
       const createKey = key();
       let savedEvent;
       let photoWork;
@@ -2280,14 +2400,18 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       async function savePhotos() {
         const url = endpoint+"/events/"+savedEvent.eventId+"/photos";
         for (const photo of photoWork.remove) {
+          if(photo.done)continue;
           const response = await fetch(url+"/"+photo.id,{method:"DELETE",headers:{"Content-Type":"application/json"},
             body:JSON.stringify({key:photo.key,revision:savedEvent.revision})});
           if (!response.ok) throw Error();
+          photo.done=true;
         }
         for (const photo of photoWork.add) {
+          if(photo.done)continue;
           const response = await fetch(url,{method:"POST",headers:{"Content-Type":"image/jpeg",
             "X-Event-Revision":savedEvent.revision,"X-Upload-Key":photo.key},body:photo.image});
           if (!response.ok) throw Error();
+          photo.done=true;
         }
       }
       async function saveVideos(){
@@ -2301,10 +2425,13 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       }
       form.onsubmit = async (action) => {
         action.preventDefault();
+        if(submit.disabled)return;
+        if(!activity.value){outcome.textContent=other.options[0].textContent;quick.querySelector("button")?.focus();return;}
         submit.disabled = true;cancel.disabled=true;closeEditor.disabled=true;
         try {
           if (!savedEvent) {
             recipients=[...recipientChecks].filter(([check])=>check.checked).map(([,item])=>item);
+            if(recipients.length && !(await reviewGroup()))return;
             const files = [...gallery.files,...camera.files];
             const removed = [...removals].filter(([control]) => control.checked).map(([,photo]) => photo);
             if (files.length + removals.size - removed.length > 4) throw Error("แนบได้สูงสุด 4 รูปต่อกิจกรรม");
@@ -2331,8 +2458,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           }
           if(failures.length){outcome.textContent='ส่งสำเร็จ '+(1+copiedRecipients.size)+' / '+(1+recipients.length)+' · ยังไม่สำเร็จ: '+failures.join(', ')+' · กดลองอีกครั้งเพื่อส่งเฉพาะรายการที่ค้าง';submit.textContent='ลองส่งรายการที่ค้าง';return;}
           if (form.isConnected && !controller.signal.aborted) {
-            editor.close();
+            leave(false);
             editor.replaceChildren();
+            if(directEntry){if(!returnToBoard)await load(true);return;}
             if (day.value !== "" && day.value !== date.value) {
               if (![...day.options].some((entry) => entry.value === date.value)) {
                 day.append(new Option(bookingDate.format(new Date(date.value)),date.value));
@@ -2370,10 +2498,11 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if (loading !== requestNumber || controller.signal.aborted) return;
         renderSharing(data);
         record.hidden = showingPublic || data.status !== "checked_in";
+        frequent=data.frequent||[];
         record.onclick = () => openEditor(data.options,null,data.templates,data.templates_en);
         if (initialAction && !record.hidden) {
           const event = typeof initialAction === "object" ? data.events.find(event=>event.id===initialAction.eventId) : null;
-          if(initialAction === "record" || event) {initialAction=null;openEditor(data.options,event,data.templates,data.templates_en);}
+          if(initialAction === "record" || initialAction === "board-record" || event) {initialAction=null;openEditor(data.options,event,data.templates,data.templates_en);}
         }
         const extraDays = [...new Set([selectedDay,...data.days])].filter((value) => value && value !== today).sort().reverse();
         day.replaceChildren(new Option("วันนี้",today),new Option("ทุกวัน",""),
@@ -3066,7 +3195,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     actions.append(summary);article.append(actions);
     if (stay.status === "checked_in") {
       let pets=[];try{pets=typeof stay.dog_photos==='string'?JSON.parse(stay.dog_photos):stay.dog_photos||[];}catch{}
-      for(const dog of pets){const record=Object.assign(node('button','บันทึกกิจกรรม · '+dog.name),{type:'button'});record.onclick=()=>showCareTimeline(stay.id,{id:dog.id,name:dog.name},'record');actions.append(record);}
+      for(const dog of pets){const record=Object.assign(node('button','บันทึกกิจกรรม · '+dog.name),{type:'button'});record.onclick=()=>showCareTimeline(stay.id,dog,'record');actions.append(record);}
       const checkout = node("button", "เช็กเอาต์");
       checkout.type = "button";
       checkout.addEventListener("click",()=>checkoutStay(stay.id,checkout));
@@ -3218,6 +3347,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   const openStaffLedger = document.getElementById("open-staff-ledger");
   if (openStaffLedger) openStaffLedger.onclick = () => setMode("ledger");
   bookingDialog.addEventListener("close", () => {
+    if(suspendedCloses){suspendedCloses--;return;}
     bookingRequest?.abort();
     if (["dashboard","reports"].includes(selected)) load(true);
   });
