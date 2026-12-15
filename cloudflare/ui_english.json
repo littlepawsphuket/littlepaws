@@ -635,6 +635,8 @@
   "ไม่ระบุน้ำหนัก": "Weight not recorded",
   "รายการ": "bookings",
   "ประมาณการตามการจอง ยังไม่ใช่รายรับจริง และอาจเปลี่ยนเมื่อเลื่อนหรือยกเลิก": "Booking forecast, not received income. Changes and cancellations may affect these amounts.",
+  "มัดจำที่รับแล้วเฉพาะการจองที่ตั้งราคา": "Deposits received on priced bookings",
+  "ยังไม่ตั้งราคา": "Awaiting a price",
   "ยังไม่กำหนดราคา": "Awaiting a price",
   "การเข้าพัก": "Boarding",
   "รายได้และรายการล่าสุด": "Finance & recent activity",
