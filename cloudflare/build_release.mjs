@@ -15,11 +15,16 @@ await copy(source,target);await copyFile(join(source,'ui_assets_r2_only.mjs'),jo
 // The staff header and sign-in share this original PNG even on a cold asset cache.
 const revision=execFileSync('git',['rev-parse','--short=12','HEAD'],{cwd:source,encoding:'utf8'}).trim();
 const modified=execFileSync('git',['status','--porcelain','--untracked-files=normal'],{cwd:source,encoding:'utf8'}).trim();
+// Only an exact release tag on a clean source tree identifies a tagged build.
+const tags=execFileSync('git',['tag','--points-at','HEAD','--list','staff-*'],{cwd:source,encoding:'utf8'})
+  .trim().split('\n').filter(tag=>/^staff-\d{4}\.\d{2}\.\d{2}\.[1-9]\d*$/.test(tag));
+if(!modified && tags.length>1)throw Error('Multiple staff release tags point at HEAD');
+const version=modified?revision+'-modified':tags[0]||revision;
 const logoName='little-paws-logo.png',logo=await readFile(resolve(source,'../app/static',logoName));
 const [etag,,size,hash]=uiAssetManifest[logoName];
 if(logo.length!==size || createHash('sha256').update(logo).digest('hex')!==hash)throw Error('Staff wordmark differs from the asset manifest');
 await writeFile(join(target,'staff_build.mjs'),
-  'export const staffRevision = '+JSON.stringify(revision+(modified?'-modified':''))+';\n'+
+  'export const staffRevision = '+JSON.stringify(version)+';\n'+
   'export const staffWordmark = '+JSON.stringify([etag,logo.toString('base64')])+';\n');
 // Dependencies are installed locally by the existing application, never bundled
 // from arbitrary personal folders. This link is only for the local build step.
