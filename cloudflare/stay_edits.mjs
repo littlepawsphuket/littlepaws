@@ -30,6 +30,24 @@ export async function editStay(db,id,form,actor) {
   if(source.status!=='checked_in' || source.cancelled_at)return {status:'stay_closed'};
   if(source.cloud_revision!==form.revision || source.payment_snapshot!==form.paymentSnapshot ||
       source.customer_id!==form.customerId)return {status:'conflict'};
+  let previousIntake={};try{previousIntake=JSON.parse(source.intake)||{};}catch{}
+  for(const group of intakeGroups)for(const [field] of group.fields){delete previousIntake[field];delete previousIntake[field+'_packed'];}
+  const savedIntake=JSON.stringify({...previousIntake,...intake,service_type:form.service,...(data.pricing ? {arrival_time:data.pricing.checkin_time,pickup_time:data.pricing.checkout_time} : {})});
+  if(previousIntake.scheduled_pickup || previousIntake.pickup_accounting===1){
+    // The shorter appointment has its own charge. Ordinary edits may update care details only.
+    const termsMatch=previousPrice && form.checkin===source.checkin && form.checkout===source.checkout &&
+      form.checkinTime===previousPrice.checkin_time && form.checkoutTime===previousPrice.checkout_time &&
+      form.service===previousPrice.service && form.quantity100===Math.round(source.charged_nights*100) &&
+      form.discountCents===source.discount_cents && form.couponCode===(source.coupon_code||'') &&
+      form.dogs.length===previousPrice.rows?.length && form.dogs.every(dog=>
+        previousPrice.rows.some(row=>row.dog_id===dog.id && row.rate_cents===dog.rate));
+    if(!termsMatch)return {status:'pickup_price_review'};
+    const result=await db.prepare(`UPDATE stays AS s SET note=?,intake=?,cloud_revision=?
+      WHERE id=? AND status='checked_in' AND cancelled_at IS NULL AND cloud_revision IS ?
+        AND customer_id=? AND (${stayPaymentSnapshot})=? AND ${authorizedStaff}`)
+      .bind(form.note,savedIntake,crypto.randomUUID(),id,form.revision,form.customerId,form.paymentSnapshot,actor.id,actor.email).run();
+    return {status:result.meta.changes===1?'saved':'conflict',id};
+  }
   let coupon=null,discount=0;
   const unchanged=source.coupon_code===form.couponCode;
   if(form.couponCode){
@@ -48,10 +66,6 @@ export async function editStay(db,id,form,actor) {
   const warnings=await bookingWarnings(db,null,form.checkin,form.checkout,data.dogIds,id);
   if(warnings.token && form.warningToken!==warnings.token)return {status:'warning',warnings:warnings.warnings,token:warnings.token};
   const revision=crypto.randomUUID(),stamp=new Date().toISOString();
-  let previousIntake={};try{previousIntake=JSON.parse(source.intake)||{};}catch{}
-  if(previousIntake.scheduled_pickup&&(form.checkin!==source.checkin||form.checkout!==source.checkout||form.checkoutTime!==previousPrice?.checkout_time||form.service!==previousPrice?.service))delete previousIntake.scheduled_pickup;
-  for(const group of intakeGroups)for(const [field] of group.fields){delete previousIntake[field];delete previousIntake[field+'_packed'];}
-  const savedIntake=JSON.stringify({...previousIntake,...intake,service_type:form.service,...(data.pricing ? {arrival_time:data.pricing.checkin_time,pickup_time:data.pricing.checkout_time} : {})});
   const owned=`(SELECT COUNT(*) FROM dogs d JOIN json_each(?) choices ON d.id=choices.value
     WHERE d.customer_id=? AND (d.archived=0 OR EXISTS(SELECT 1 FROM stay_dogs sd WHERE sd.stay_id=? AND sd.dog_id=d.id)))=?`;
   const marker=`EXISTS(SELECT 1 FROM stays WHERE id=? AND cloud_revision=?)`;

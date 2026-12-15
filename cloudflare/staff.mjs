@@ -382,7 +382,7 @@ export default {
         const result=await editStay(env.DB,id,form,user);
         if(result.status==='saved')await queueServiceRewards(env,{stayId:id},user);
         return json(result,{saved:200,warning:409,invalid:400,not_found:404,stay_closed:409,conflict:409,
-          reward_review_required:409,payment_exceeds:422,coupon_invalid:400,coupon_unavailable:422,coupon_minimum:422,coupon_exceeds:422}[result.status] || 400);
+          pickup_price_review:409,reward_review_required:409,payment_exceeds:422,coupon_invalid:400,coupon_unavailable:422,coupon_minimum:422,coupon_exceeds:422}[result.status] || 400);
       }
       if (reportMatch) {
         if (!user.is_admin) return json({error:"admin_required"},403);

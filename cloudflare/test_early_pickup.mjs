@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {editStay,stayPaymentSnapshot} from './stay_edits.mjs';
 import {dashboardFinance} from './dashboard_finance.mjs';
 import {stayBalance} from './stay_payments.mjs';
 import {savePickupSchedule,readPickupEstimate,refundReview,recordPickupRefund} from './early_pickup.mjs';
@@ -61,6 +62,18 @@ assert.equal((await refundReview(db,1,4,actor)).difference,0);
 assert.equal(due(),0);
 const ledgerNet=()=>sql.prepare("SELECT ROUND(SUM(CASE kind WHEN 'income' THEN amount WHEN 'refund' THEN -amount END)*100) n FROM transactions WHERE stay_id=1").get().n;
 assert.equal(ledgerNet(),120000);
+// Ordinary editing cannot leave a stale scheduled charge after a refund.
+sql.exec('ALTER TABLE stays ADD COLUMN note; ALTER TABLE coupon_uses ADD COLUMN coupon_id; ALTER TABLE coupon_uses ADD COLUMN discount_cents; CREATE TABLE coupons(id,code)');
+const terms={...base,customerId:1,couponCode:'',discountCents:0,note:'Synthetic care note',
+  revision:saved.cloud_revision,paymentSnapshot:sql.prepare(`SELECT (${stayPaymentSnapshot}) snapshot FROM stays s WHERE s.id=1`).get().snapshot};
+for(const change of [{dogs:[{id:1,rate:50000}]},{quantity100:500},{discountCents:100},{couponCode:'123456'},{checkoutTime:'12:00'}]){
+  assert.equal((await editStay(db,1,{...terms,...change},actor)).status,'pickup_price_review');
+}
+assert.equal(sql.prepare('SELECT cloud_revision FROM stays').get().cloud_revision,saved.cloud_revision);
+assert.equal((await editStay(db,1,terms,actor)).status,'saved');
+assert.equal(sql.prepare('SELECT note FROM stays').get().note,terms.note);
+assert.equal(due(),0);assert.equal(ledgerNet(),120000);
+
 sql.exec("UPDATE stays SET intake=json_remove(intake,'$.scheduled_pickup')");
 assert.equal(due(),40000);
 sql.prepare('UPDATE stays SET intake=?').run(saved.intake);

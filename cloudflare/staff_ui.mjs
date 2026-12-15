@@ -1517,6 +1517,11 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           return;
         }
         if (!response.ok) {
+          if(result.status==='pickup_price_review'){
+            const lang=document.documentElement.lang;
+            status.textContent=lang==='en'?'This stay has a revised pickup appointment. Review its charges before changing the agreement. Restore the original pricing fields to save your notes.':'รายการนี้เคยเลื่อนนัดรับกลับ กรุณาทบทวนยอดก่อนเปลี่ยนข้อตกลง หากต้องการบันทึกโน้ต ให้ใช้ข้อมูลราคาเดิม';
+            return;
+          }
           status.textContent = response.status === 409
             ? "บันทึกไม่ได้ กรุณาตรวจยอดมัดจำหรือเปิดรายละเอียดล่าสุดอีกครั้ง" : "บันทึกไม่ได้ กรุณาตรวจวัน ราคา และสุนัข";
           return;

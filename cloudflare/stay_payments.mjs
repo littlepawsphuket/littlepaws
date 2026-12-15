@@ -1,4 +1,4 @@
-import {effectiveBoardingSql,pickupRefundedSql} from './pickup_schedule.mjs';
+import {pickupTrackedSql,effectiveBoardingSql,pickupRefundedSql} from './pickup_schedule.mjs';
 import {stayExtrasSql} from './booking_extras.mjs';
 // Staff handlers must verify the session before calling this operation.
 const bankDate = new Intl.DateTimeFormat("en-CA", {
@@ -120,6 +120,7 @@ export async function removeStayPayment(db,stayId,paymentId,form,actor) {
       SELECT t.stay_id,t.payment_type,t.occurred_on,t.received_time,t.amount,t.payment_key,?,?,?,t.id,?,?
       FROM transactions t JOIN stays s ON s.id=t.stay_id
       WHERE ${scope} AND ${mutableStay} AND ${authorizedStaff}
+        AND (NOT COALESCE((${pickupTrackedSql}),0) OR ${pickupRefundedSql}=0 OR ROUND(t.amount*100)<=${refundableBalance})
       ON CONFLICT(stay_id,cloud_request_key) DO NOTHING`)
       .bind(timestamp,reason,requestKey,actor.id,attempt,...fields,...identity),
     ...rewardWrites,
