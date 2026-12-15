@@ -55,7 +55,7 @@ import {uiLanguage} from './ui_locale.mjs';
 import {accessEmail} from './access_identity.mjs';
 
 // Release switch baked into the Staff Worker. A rollback must ignore live write flags.
-const pickupWritesEnabledInBuild = false;
+const pickupWritesEnabledInBuild = true;
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
