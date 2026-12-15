@@ -57,7 +57,7 @@ export async function documentData(env, kind, id, paymentId, format, lang) {
   try{
     const pass=await db.prepare(`SELECT l.booking_id,p.pass_number,s.snapshot FROM stay_pass_booking_links l JOIN stay_passes p ON p.id=l.pass_id JOIN stay_pass_booking_settlements s ON s.id=l.hold_operation_id
      WHERE l.booking_id=${kind==='stay'?'(SELECT booking_id FROM stay_pass_checkin_commits WHERE stay_id=?)':'?'}`).bind(id).first();
-    if(pass){const amendment=kind==='booking'?await bookingAmendment(db,pass.booking_id):null;const snap=JSON.parse(amendment?.remaining_snapshot||pass.snapshot);record.stay_pass=kind!=='deposit'&&record.pricing?.stay_pass ? record.pricing.stay_pass : {pass_number:pass.pass_number,credit_units:snap.settlement.covered_units,cancellation_cash_fees_cents:snap.cancellation_cash_fees_cents||0,settlement:snap.settlement};}
+    if(pass){const amendment=kind==='booking'?await bookingAmendment(db,pass.booking_id):null;const snap=JSON.parse(amendment?.remaining_snapshot||pass.snapshot);record.stay_pass=kind!=='deposit'&&record.pricing?.stay_pass ? record.pricing.stay_pass : {pass_number:pass.pass_number,pass_usage:snap.pass_usage,credit_units:snap.settlement.covered_units,cancellation_cash_fees_cents:snap.cancellation_cash_fees_cents||0,settlement:snap.settlement};}
   }catch(error){if(!/no such table.*stay_pass_/i.test(String(error)))throw error;}
   let deposit;
   if (kind === "deposit") {

@@ -1,3 +1,4 @@
+import {bookingPassIds,passPool,operationMembers,bumpMembers} from './multi_pass.mjs';
 // Pending-booking cancellation. Owner-approved cash rates match credit deductions; cash refunds remain separate.
 import {bookingCashRefunds} from './precheckin_cash.mjs';
 import {adminGuard,actorArgs,digest} from './repository.mjs';
@@ -13,7 +14,7 @@ export function cancellationAllocation({rows,allocations,lots,dogIds,percent}){
   const row=rows.find(r=>r.dog_id===id),held=allocations.filter(a=>a.dog_id===id&&a.reserved_units>0);
   if(!row||held.reduce((n,a)=>n+a.reserved_units,0)!==row.covered_units||held.some(a=>a.consumed_units!==0||!lots.some(l=>l.id===a.lot_id)))fail('ledger_mismatch');
   if(row.covered_units*percent%100)fail('credit_precision_approval_required');let deduct=row.covered_units*percent/100;
-  const sorted=[...held].sort((a,b)=>{const x=lots.find(l=>l.id===a.lot_id),y=lots.find(l=>l.id===b.lot_id);return (x.source_kind==='carry_forward'?0:1)-(y.source_kind==='carry_forward'?0:1)||x.expires_at.localeCompare(y.expires_at)||x.id.localeCompare(y.id);});
+  const sorted=[...held].sort((a,b)=>{const x=lots.find(l=>l.id===a.lot_id),y=lots.find(l=>l.id===b.lot_id);return (x.booking_position??0)-(y.booking_position??0)||(x.source_kind==='carry_forward'?0:1)-(y.source_kind==='carry_forward'?0:1)||x.expires_at.localeCompare(y.expires_at)||x.id.localeCompare(y.id);});
   for(const a of sorted){const used=Math.min(deduct,a.reserved_units);deduct-=used;lines.push({lot_id:a.lot_id,dog_id:id,held_units:a.reserved_units,deduct_units:used,release_units:a.reserved_units-used});}
   if(deduct)fail('ledger_mismatch');
  }
@@ -24,12 +25,13 @@ function remainingSnapshot(original,ids){
  const rows=kept.settlement.rows.filter(d=>!ids.includes(d.dog_id));kept.settlement.rows=rows;
  for(const name of ['base_units','late_units','total_units','covered_units','base_covered_units','late_covered_units','base_cash_units','late_cash_units','cash_units','base_cash_cents','late_cash_cents','cash_cents'])kept.settlement[name]=rows.reduce((n,r)=>n+(r[name]||0),0);
  kept.credit_units=kept.settlement.total_units;kept.credit_allocation=(kept.credit_allocation||[]).map(l=>{const dogUnits=l.dogUnits.filter(d=>!ids.includes(d.dog_id));return {...l,dogUnits,dogIds:dogUnits.map(d=>d.dog_id),units:dogUnits.reduce((n,d)=>n+d.units,0)};}).filter(l=>l.units>0);
+ if(kept.pass_usage)kept.pass_usage=kept.pass_usage.map(p=>({...p,units:kept.credit_allocation.filter(l=>l.passId===(p.pass_id??p.id)).reduce((n,l)=>n+l.units,0)})).filter(p=>p.units>0);
  if(kept.late_checkout)kept.late_checkout.credit_units=kept.settlement.late_units;
  return kept;
 }
 export async function quoteCancellation(db,input,actor,now=new Date()){
  await authorize(db,actor);inputCheck(input);const notifiedAt=stamp(input.notifiedAt),at=now.toISOString();if(notifiedAt>at)fail('invalid_request_time');
- const [records,pets,allocated,lots,ledger,payments,state]=await db.batch([
+ const [records,pets,allocated,initialLots,initialLedger,payments,state]=await db.batch([
   db.prepare(`SELECT a.*,l.pass_id,l.created_at AS converted_at,l.converted_revision,s.snapshot,p.revision AS pass_revision,p.status AS pass_status,p.expires_at,p.customer_id AS pass_customer FROM appointments a JOIN stay_pass_booking_links l ON l.booking_id=a.id JOIN stay_pass_booking_settlements s ON s.id=l.hold_operation_id JOIN stay_passes p ON p.id=l.pass_id WHERE a.id=?`).bind(input.bookingId),
   db.prepare(`SELECT ad.dog_id,d.name FROM appointment_dogs ad JOIN dogs d ON d.id=ad.dog_id WHERE ad.appointment_id=? ORDER BY ad.dog_id`).bind(input.bookingId),
   db.prepare('SELECT * FROM stay_pass_booking_allocations WHERE booking_id=? ORDER BY dog_id,lot_id').bind(input.bookingId),
@@ -38,7 +40,9 @@ export async function quoteCancellation(db,input,actor,now=new Date()){
   db.prepare("SELECT id,kind,amount,payment_type FROM transactions WHERE deposit_appointment_id=? AND payment_type!='' ORDER BY id").bind(input.bookingId),db.prepare(passBookingState).bind(input.bookingId)
  ]);
  const a=records.results[0];if(!a)fail('not_found');if(a.status!=='pending'||a.stay_id!==null)fail('booking_not_pending');if(a.customer_id!==a.pass_customer)fail('ineligible_pet');if(notifiedAt<a.converted_at)fail('notification_before_confirmation');
+ let lots=initialLots,ledger=initialLedger,pool=null;if(a&&(await bookingPassIds(db,a.id)).length>1){pool=await passPool(db,{passId:a.pass_id,selections:[],bookingId:a.id,includeLinked:true,customerId:a.customer_id,dogIds:[],nowAt:now.toISOString()});lots={results:pool.lots};ledger={results:[]};for(const p of pool.passes)ledger.results.push(...(await db.prepare('SELECT lot_id,SUM(delta_units) units,SUM(delta_reserved) held,SUM(delta_refund_held) refunded FROM stay_pass_credit_transactions WHERE pass_id=? GROUP BY lot_id').bind(p.id).all()).results);}
  const amendment=await bookingAmendment(db,input.bookingId),frozen=JSON.parse(amendment?.remaining_snapshot||a.snapshot),revision=amendment?.next_revision||a.converted_revision;
+ for(const l of lots.results)l.booking_position=frozen.credit_allocation?.findIndex(a=>a.lotId===l.id)??0;
  if(a.cloud_revision!==revision||frozen.pets.length!==pets.results.length||pets.results.some(d=>!frozen.pets.some(p=>p.id===d.dog_id))||a.checkin!==frozen.checkin_day||a.checkout!==frozen.checkout_day||a.charged_nights!==frozen.declared_quantity)fail('booking_confirmation_required');
  if(allocated.results.some(r=>r.consumed_units!==0)||allocated.results.reduce((n,r)=>n+r.reserved_units,0)!==frozen.settlement.covered_units)fail('ledger_mismatch');
  for(const l of lots.results){const t=ledger.results.find(t=>t.lot_id===l.id);if(!t||l.remaining_units!==t.units||l.reserved_units!==t.held||l.refund_held_units!==t.refunded)fail('ledger_mismatch');}
@@ -58,7 +62,7 @@ export async function quoteCancellation(db,input,actor,now=new Date()){
  const held=ids.reduce((n,id)=>n+frozen.settlement.rows.find(r=>r.dog_id===id).covered_units,0);
  const deducted=blockers.includes('credit_precision_approval_required')?null:lines.reduce((n,l)=>n+l.deduct_units,0),remaining=lots.results.reduce((n,l)=>n+l.remaining_units,0),reserved=lots.results.reduce((n,l)=>n+l.reserved_units,0),next=remainingSnapshot(frozen,ids);
  if(next){next.cancellation_cash_fees_cents=priorFees+cashFee;next.booking_cash_total_cents=cashAfter;}
- const q={status:'ready',read_only:true,booking_id:input.bookingId,pass_id:a.pass_id,pass_revision:a.pass_revision,booking_revision:a.cloud_revision,booking_number:a.booking_number,sequence:(amendment?.sequence||0)+1,
+ const q={...(pool?{pass_sources:pool.passes}:{}),status:'ready',read_only:true,booking_id:input.bookingId,pass_id:a.pass_id,pass_revision:a.pass_revision,booking_revision:a.cloud_revision,booking_number:a.booking_number,sequence:(amendment?.sequence||0)+1,
   cause:input.cause,arrival_at:frozen.checkin_at,notified_at:notifiedAt,notice_calendar_days:policy.notice_calendar_days,standard_percent:policy.percent,applied_percent:percent,override_reason:overrideReason,
   dogs:pets.results.filter(d=>ids.includes(d.dog_id)),remaining_dogs:pets.results.filter(d=>!ids.includes(d.dog_id)),held_units:held,deduct_units:deducted,release_units:deducted===null?null:held-deducted,remaining_before_units:remaining,remaining_after_units:deducted===null?null:remaining-deducted,reserved_before_units:reserved,reserved_after_units:reserved-held,
   available_after_units:deducted===null?null:!['active','fully_used'].includes(a.pass_status)||a.expires_at<=at?0:lots.results.filter(l=>l.expires_at>at).reduce((n,l)=>n+l.remaining_units-l.reserved_units-l.refund_held_units,0)+lines.filter(r=>lots.results.find(l=>l.id===r.lot_id).expires_at>at).reduce((n,l)=>n+l.release_units,0),
@@ -80,8 +84,9 @@ export async function confirmCancellation(db,input,actor,now=new Date()){
    ON CONFLICT(actor_id,request_key) DO NOTHING`).bind(op,actor.id,key,hash,q.pass_revision,input.reason.trim(),at,input.bookingId,q.booking_revision,q.pass_revision,...actorArgs(actor),input.bookingId,q.source_state),
   db.prepare(`INSERT INTO stay_pass_booking_cancellations(id,pass_id,booking_id,sequence,cause,notified_at,notice_days,standard_percent,applied_percent,override_reason,held_units,deduct_units,release_units,remaining_dogs,next_revision,remaining_snapshot,snapshot,cash_before_cents,cash_fee_cents,cash_after_cents,paid_cents,cash_due_cents,cash_refund_review_cents,created_at)
    SELECT id,pass_id,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,created_at FROM stay_pass_operations WHERE id=?`).bind(input.bookingId,q.sequence,input.cause,q.notified_at,q.notice_calendar_days,q.standard_percent,q.applied_percent,q.override_reason,q.held_units,q.deduct_units,q.release_units,q.remaining_dogs.length,revision,q.remaining_snapshot?JSON.stringify(q.remaining_snapshot):null,JSON.stringify(q),q.cash_before_cents,q.cash_fee_cents,q.cash_after_cents,q.paid_cents,q.cash_due_cents,q.cash_refund_review_cents,op),
+  ...await operationMembers(db,op,q.pass_sources??[{id:q.pass_id,revision:q.pass_revision}]),
   db.prepare(`INSERT INTO stay_pass_credit_transactions(id,operation_id,pass_id,lot_id,kind,delta_units,delta_reserved,delta_refund_held,before_units,after_units,before_reserved,after_reserved,before_refund_held,after_refund_held,booking_id,recorded_at)
-   SELECT j.value->>'id',o.id,o.pass_id,l.id,?,-(j.value->>'deduct'),-(j.value->>'held'),0,l.remaining_units,l.remaining_units-(j.value->>'deduct'),l.reserved_units,l.reserved_units-(j.value->>'held'),l.refund_held_units,l.refund_held_units,?,o.created_at FROM stay_pass_operations o CROSS JOIN json_each(?) j JOIN stay_pass_credit_lots l ON l.id=j.value->>'lot_id' AND l.pass_id=o.pass_id WHERE o.id=?`).bind(kind,input.bookingId,JSON.stringify(lines),op),
+   SELECT j.value->>'id',o.id,l.pass_id,l.id,?,-(j.value->>'deduct'),-(j.value->>'held'),0,l.remaining_units,l.remaining_units-(j.value->>'deduct'),l.reserved_units,l.reserved_units-(j.value->>'held'),l.refund_held_units,l.refund_held_units,?,o.created_at FROM stay_pass_operations o CROSS JOIN json_each(?) j JOIN stay_pass_credit_lots l ON l.id=j.value->>'lot_id' WHERE o.id=?`).bind(kind,input.bookingId,JSON.stringify(lines),op),
   db.prepare(`INSERT INTO stay_pass_cancellation_lines(operation_id,ledger_id,lot_id,dog_id,held_units,deduct_units)
    SELECT o.id,t.id,t.lot_id,j.value->>'dog_id',j.value->>'held_units',j.value->>'deduct_units' FROM stay_pass_operations o CROSS JOIN json_each(?) j JOIN stay_pass_credit_transactions t ON t.operation_id=o.id AND t.lot_id=j.value->>'lot_id' WHERE o.id=?`).bind(JSON.stringify(q.lines),op),
   db.prepare(`INSERT INTO stay_pass_booking_credit_events(id,operation_id,ledger_id,pass_id,lot_id,booking_id,dog_id,reserved_delta,consumed_delta,recorded_at)
@@ -89,6 +94,7 @@ export async function confirmCancellation(db,input,actor,now=new Date()){
   ...(q.remaining_dogs.length?[db.prepare(`DELETE FROM appointment_dogs WHERE appointment_id=? AND dog_id IN(SELECT value FROM json_each(?)) AND EXISTS(SELECT 1 FROM stay_pass_operations WHERE id=?)`).bind(input.bookingId,JSON.stringify(ids),op)]:[]),
   db.prepare(`UPDATE appointments SET status=?,cloud_revision=?,agreed_total=?/100.0 WHERE id=? AND EXISTS(SELECT 1 FROM stay_pass_operations WHERE id=?)`).bind(q.remaining_dogs.length?'pending':'cancelled',revision,q.cash_after_cents,input.bookingId,op),
   db.prepare(`UPDATE stay_passes SET revision=revision+1,status=CASE WHEN status IN('active','fully_used') AND expires_at>? THEN CASE WHEN EXISTS(SELECT 1 FROM stay_pass_credit_lots WHERE pass_id=stay_passes.id AND remaining_units>0) THEN 'active' ELSE 'fully_used' END ELSE status END WHERE id=? AND EXISTS(SELECT 1 FROM stay_pass_operations WHERE id=?)`).bind(at,q.pass_id,op),
+  ...await bumpMembers(db,op,q.pass_id),
   db.prepare(`INSERT INTO stay_pass_audit_logs(id,subject_type,subject_id,action,actor_id,recorded_at,reason,before_data,after_data,operation_id) SELECT ?,'booking',?,'booking_cancellation',actor_id,created_at,reason,?,?,id FROM stay_pass_operations WHERE id=?`).bind(crypto.randomUUID(),String(input.bookingId),JSON.stringify({revision:q.booking_revision,held_units:q.held_units}),JSON.stringify(q),op),
   db.prepare(`UPDATE stay_pass_operations SET result=json_object('status','saved','passId',pass_id,'bookingId',?,'operationId',id,'deductUnits',?,'releasedUnits',?,'remainingUnits',?,'reservedUnits',?,'availableUnits',?,'remainingDogs',?,'cashFeeCents',?,'cashDueCents',?,'cashRefundReviewCents',?) WHERE id=?`).bind(input.bookingId,q.deduct_units,q.release_units,q.remaining_after_units,q.reserved_after_units,q.available_after_units,q.remaining_dogs.length,q.cash_fee_cents,q.cash_due_cents,q.cash_refund_review_cents,op)
  ]);return result[0].meta.changes===1?{...await replay(),replayed:false}:await replay()||{status:'conflict'};
@@ -96,6 +102,6 @@ export async function confirmCancellation(db,input,actor,now=new Date()){
 }
 export async function cancellationHistory(db,passId,actor){
  await authorize(db,actor);if(typeof passId!=='string'||!passId||passId.length>100)fail('invalid_request');
- const {results}=await db.prepare('SELECT id,booking_id,cause,notified_at,notice_days,standard_percent,applied_percent,override_reason,held_units,deduct_units,release_units,remaining_dogs,cash_before_cents,cash_fee_cents,cash_after_cents,paid_cents,cash_due_cents,cash_refund_review_cents,snapshot,created_at FROM stay_pass_booking_cancellations WHERE pass_id=? ORDER BY created_at DESC,sequence DESC LIMIT 50').bind(passId).all();
- return {status:'ready',cancellations:results.map(({snapshot,...r})=>({...r,dogs:JSON.parse(snapshot).dogs}))};
+ const {results}=await db.prepare('SELECT id,booking_id,cause,notified_at,notice_days,standard_percent,applied_percent,override_reason,held_units,deduct_units,release_units,remaining_dogs,cash_before_cents,cash_fee_cents,cash_after_cents,paid_cents,cash_due_cents,cash_refund_review_cents,snapshot,created_at FROM stay_pass_booking_cancellations c WHERE (pass_id=? OR EXISTS(SELECT 1 FROM stay_pass_credit_transactions t WHERE t.operation_id=c.id AND t.pass_id=?)) ORDER BY created_at DESC,sequence DESC LIMIT 50').bind(passId,passId).all();
+ for(const r of results){const own=await db.prepare('SELECT -SUM(delta_units) deducted,-SUM(delta_reserved) held FROM stay_pass_credit_transactions WHERE operation_id=? AND pass_id=?').bind(r.id,passId).first();r.held_units=own.held||0;r.deduct_units=own.deducted||0;r.release_units=r.held_units-r.deduct_units;}return {status:'ready',cancellations:results.map(({snapshot,...r})=>({...r,dogs:JSON.parse(snapshot).dogs}))};
 }

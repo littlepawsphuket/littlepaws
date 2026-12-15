@@ -1,3 +1,4 @@
+import {passPool,passUsage} from './multi_pass.mjs';
 import {bookingExtrasSql} from '../booking_extras.mjs';
 import {passStampTerms} from '../rewards/pass_earning.mjs';
 import {daycareTiming} from './daycare.mjs';
@@ -15,7 +16,7 @@ export function bookingCreditUnits(service,quantity,dogCount){
  if(!['overnight','daycare'].includes(service)||!Number.isSafeInteger(quantity)||quantity<1||quantity>36600||!Number.isSafeInteger(dogCount)||dogCount<1||dogCount>30)fail('invalid_pass_booking');
  return quantity*dogCount*(service==='overnight'?4:2);
 }
-export async function quotePassBooking(db,{passId,bookingId,allocations,convert=false},actor,now=new Date(),replacement=null){
+export async function quotePassBooking(db,{passId,passSelections,bookingId,allocations,convert=false},actor,now=new Date(),replacement=null){
  if(typeof passId!=='string'||!Number.isSafeInteger(bookingId)||bookingId<1)fail('invalid_pass_booking');
  if(!Number.isSafeInteger(actor?.id)||typeof actor.email!=='string')fail('forbidden');
  if(convert&&await db.prepare('SELECT 1 FROM stay_pass_booking_links WHERE booking_id=?').bind(bookingId).first())fail('booking_already_converted');
@@ -54,8 +55,11 @@ export async function quotePassBooking(db,{passId,bookingId,allocations,convert=
   if(booking.service_type==='daycare'){daycare=daycareTiming(checkinAt,checkoutAt);required=daycare.units_per_dog*pets.length;}
   late={extra_minutes:calculation.extra_minutes,percent:calculation.percent,cash_only:false,credit_units:calculation.percent/25*pets.length};
  }
+ let pool=null;
+ if(passSelections!==undefined){pool=await passPool(db,{passId,selections:passSelections,customerId:booking.customer_id,dogIds:pets.map(p=>p.id),checkoutAt,nowAt:now.toISOString()});if(replacement){pool.lots=pool.lots.map(l=>({...l,reserved_units:l.reserved_units-(replacement.held_by_lot[l.id]||0),selection_units:l.selection_units+(replacement.held_by_lot[l.id]||0)}));}credit={...credit,lots:pool.lots,remaining_units:pool.lots.reduce((n,l)=>n+l.remaining_units,0),reserved_units:pool.lots.reduce((n,l)=>n+l.reserved_units,0)};}
  const eligibleLots=allocatableLots(credit.lots,now.toISOString(),checkoutAt),available=eligibleLots.reduce((n,l)=>n+l.available_units,0);
  const settlement=bookingSettlement({baseUnits:required,latePercent:late?.percent||0,dogs:pets,availableUnits:available,service:booking.service_type,allocations});
+ if(pool)settlement.available_after_units=pool.lots.filter(l=>l.expires_at>now.toISOString()).reduce((n,l)=>n+l.remaining_units-l.reserved_units-l.refund_held_units,0)-settlement.covered_units;
  blockers.push(...settlement.blockers);
  if(settlement.cash_units)blockers.push('mixed_payment_integration_required');
  const deposit=payments.results[0],depositValid=Number.isSafeInteger(deposit.deposit_cents)&&deposit.deposit_cents>=0&&!deposit.review_count;
@@ -66,6 +70,7 @@ export async function quotePassBooking(db,{passId,bookingId,allocations,convert=
  const quote={...(rewards_stamp_terms?{rewards_stamp_terms}:{}),pass_id:pass.id,pass_number:pass.pass_number,pass_revision:pass.revision,booking_id:booking.id,booking_revision:booking.cloud_revision,original_total_cents:booking.original_total_cents,customer_id:pass.customer_id,pets:pets.map(d=>({id:d.id,name:d.name})),service:booking.service_type,declared_quantity:booking.charged_nights,checkin_day:booking.checkin,checkout_day:booking.checkout,checkin_at:checkinAt,checkout_at:checkoutAt,
   credit_units:settlement.total_units,extra_cents:booking.extra_cents,settlement,credit_allocation:settlement.covered_units>0&&!settlement.blockers.length?allocateBookingLots(eligibleLots,settlement.rows,bookingId):[],payment_preview,remaining_units:credit.remaining_units,reserved_units:credit.reserved_units,available_units:available,available_after_units:settlement.available_after_units,
   late_checkout:late,...(daycare?{daycare}:{}),health_review_required:true,warning_codes:warnings.warnings,capacity_snapshot:warnings.snapshot,financial_snapshot:financial.results[0]?.state};
+ if(pool){quote.pass_sources=pool.passes;quote.pass_selections=passSelections;quote.pass_usage=passUsage(pool.passes,quote.credit_allocation);}
  return {status:'preview_only',can_reserve:false,...quote,quote_hash:await digest(quote),blockers,release_gates:releaseGates};
 }
 
@@ -82,7 +87,7 @@ export async function reservePassBooking(db,input,actor,now=new Date()){
  const blockers=quote.blockers.filter(b=>!['booking_release_not_approved','mixed_payment_integration_required'].includes(b));if(blockers.length)fail(blockers[0]);
  if(quote.settlement.covered_units===0)fail('no_credit_coverage');
  return applyCreditOperation(db,{passId:input.passId,kind:'reservation_hold',expectedRevision:quote.pass_revision,key:input.key,reason:input.reason,intentHash,
-  settlementSnapshot:quote,convertBooking:input.convert===true,checkoutAt:quote.checkout_at,bookingGuard:{bookingId:input.bookingId,revision:quote.booking_revision,snapshot:quote.capacity_snapshot,financialSnapshot:quote.financial_snapshot,params:snapshotParams(input.bookingId,quote.checkin_day,quote.checkout_day)},
+  passSources:quote.pass_sources,settlementSnapshot:quote,convertBooking:input.convert===true,checkoutAt:quote.checkout_at,bookingGuard:{bookingId:input.bookingId,revision:quote.booking_revision,snapshot:quote.capacity_snapshot,financialSnapshot:quote.financial_snapshot,params:snapshotParams(input.bookingId,quote.checkin_day,quote.checkout_day)},
   lines:quote.credit_allocation},actor,now);
 }
 

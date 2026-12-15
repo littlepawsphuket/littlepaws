@@ -2,7 +2,7 @@
 export function stayPassAdminUi(initial,defaults,bookingPreview,bookingWrites=false,readView,salePayment,salesWrites=false,refundView,refundWrites=false,renewalView,renewalWrites=false,imageView,imageWrites=false,checkoutView,checkoutWrites=false,cancellationView,cancellationWrites=false,bookingCashView,bookingCashWrites=false,stayCashWrites=false,lifecycleView,lifecycleWrites=false,reportView,templateView,templateWrites=false,transferView,transferWrites=false,availabilityView,petView,petWrites=false,draftView,noticeText,sectionTabs){
  const production=initial.runtime==='production',en=document.documentElement.lang==='en',t=(th,eng)=>en?eng:th;
  const root=document.getElementById('stay-pass-root'),status=document.getElementById('stay-pass-status');
- let data=initial,selected=initial.plans?.[0]?.id||null,pending=null,workspace=new URLSearchParams(location.search).get('pass')?'passes':new URLSearchParams(location.search).get('workspace')==='reports'?'reports':'packages',settingsSection='package';
+ let data=initial,selected=initial.plans?.[0]?.id||null,pending=null,workspace=new URLSearchParams(location.search).get('pass')?'passes':['reports','sales'].includes(new URLSearchParams(location.search).get('workspace'))?new URLSearchParams(location.search).get('workspace'):'packages',settingsSection='package';
  const mountSectionTabs=(host,groups,options={})=>sectionTabs(host,groups,{...options,mobilePicker:true});
  const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
  const money=c=>new Intl.NumberFormat(en?'en-GB':'th-TH',{style:'currency',currency:'THB'}).format(c/100);
@@ -56,7 +56,7 @@ export function stayPassAdminUi(initial,defaults,bookingPreview,bookingWrites=fa
    if(quote.availability?.blockers.length)result.append(node('p',t('ยังไม่เปิดจำหน่ายในช่วงเวลานี้ กรุณาตรวจตั้งค่าการเปิดขาย','Sales are closed for this time. Review sale availability settings.')));
    if(salesWrites&&quote.policy.status==='approved'&&quote.paid_sales_recorded<quote.sales_limit&&!quote.blockers.some(b=>b!=='sales_release_not_approved')){notice.textContent=production?t('ตรวจสอบว่ารับเงินครบและลูกค้ายอมรับเงื่อนไขแล้วก่อนเปิดบัตร','Confirm full payment and customer acceptance before activating membership.'):t('โหมดทดสอบ: บันทึกยอดรับครบและหลักฐานยอมรับเงื่อนไข ไม่ได้โอนเงินหรือเปิดขายบนเว็บจริง','Test mode: record full payment and acceptance evidence. This does not transfer money or enable production sales.');locked.remove();salePayment?.({root:result,node,api,money,en,quote,input:saleInput,onSaved:async saved=>{workspace='passes';await refresh();status.textContent=t('บันทึกการขายแล้ว ','Sale saved ')+saved.passNumber;}});}
   });panel.append(result);root.append(panel);
-  api('/sales/customers').then(response=>{if(!panel.isConnected)return;for(const c of response.customers){const o=node('option',c.name);o.value=String(c.id);ownerSelect.append(o);}}).catch(error=>{if(panel.isConnected)status.textContent=error.message;});
+  api('/sales/customers').then(response=>{if(!panel.isConnected)return;for(const c of response.customers){const o=node('option',c.name);o.value=String(c.id);ownerSelect.append(o);}const customer=new URLSearchParams(location.search).get('customer');if(customer&&[...ownerSelect.options].some(o=>o.value===customer)){ownerSelect.value=customer;ownerSelect.onchange();}}).catch(error=>{if(panel.isConnected)status.textContent=error.message;});
  }
  function render(){
   root.replaceChildren();if(data.status!=='ready'){root.append(node('p',messages.migration_required));return;}
