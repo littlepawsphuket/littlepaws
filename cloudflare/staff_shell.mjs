@@ -90,6 +90,10 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .upcoming-dog-heading .dog-avatar>img{display:block;width:100%;height:100%;object-fit:cover}
   .staff-app .boarding-list .current-dog-identity .dog-avatar{margin:0;flex:none}
   .staff-app .boarding-list .boarding-duration{font-size:12px}
+  .staff-app .boarding-list .boarding-period{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:14px 0}
+  .staff-app .boarding-list .boarding-period>small{flex:1 1 220px;min-width:0;line-height:1.65;color:#705540}
+  .staff-app .boarding-list .boarding-period>.boarding-duration{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;white-space:nowrap;gap:6px;padding:6px 14px;border:1px solid #DAB78F;border-radius:999px;background:#F4E5D1;color:#4A2915;font-size:14px;font-weight:700;line-height:1.5}
+
   .staff-app .boarding-checkout-actions button{padding:7px 10px;font-size:14px}
   .staff-app .dog-care button{margin-top:.65rem}
   .staff-app .boarding-list article>span,.staff-app .boarding-list article>small{display:block}
