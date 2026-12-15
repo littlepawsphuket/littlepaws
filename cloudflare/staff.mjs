@@ -46,6 +46,7 @@ import {selectedTheme,systemSettings,saveSystemSetting,writeHoliday} from "./sys
 import { outstandingPage } from "./staff_ui.mjs";
 import {accountDetails,userDirectory,saveUser,saveProfile,changePassword,userPhoto,saveUserPhoto,recheckIn} from './staff_users.mjs';
 import {quoteStayExtension,extendStay} from './stay_extensions.mjs';
+import {readPickupEstimate} from './early_pickup.mjs';
 import {editStay} from './stay_edits.mjs';
 import {cloudSnapshot,backupMedia} from './cloud_backup.mjs';
 import {manualPage,guideImages} from './manual.mjs';
@@ -219,6 +220,7 @@ export default {
     const batchTargetsRoute=url.pathname==='/api/care/batch-targets';
     const careNotificationRoute = url.pathname === "/api/care/notifications";
     const timelineMatch = /^\/api\/stays\/(\d+)\/dogs\/(\d+)\/timeline(?:\/photos\/(\d+))?$/.exec(url.pathname);
+    const pickupEstimateMatch=/^\/api\/stays\/(\d+)\/pickup-estimate$/.exec(url.pathname);
     const extensionMatch = /^\/api\/stays\/(\d+)\/extension(?:\/(quote))?$/.exec(url.pathname);
     const staySummaryMatch = /^\/api\/stays\/(\d+)$/.exec(url.pathname);
     const documentMatch = /^\/api\/documents\/(booking|deposit|stay)\/(\d+)(?:\/(\d+))?\.(html|pdf|png)$/.exec(url.pathname);
@@ -246,7 +248,7 @@ export default {
     const reopenMatch = /^\/api\/stays\/(\d+)\/recheck-in$/.exec(url.pathname);
     const backupRoute=['/api/backup/snapshot','/api/backup/media'].includes(url.pathname);
     const manualMatch=/^\/api\/manual\/(?:(usage|backup)\.html|images\/([a-z]+)\.webp)$/.exec(url.pathname);
-    if (!googleUsers && !advanceRoute && !dailyCare && !batchTargetsRoute && !extraMatch && !familyExperienceRoute && !requestRoute && !breedsRoute && !isRewardsRoute(url.pathname) && !isStayPassRoute(url.pathname) && !videoReadMatch && !videoWriteMatch && !careNotificationRoute && !backupRoute && !manualMatch && !userMatch && !accountMatch && !reopenMatch && !match && !stayChangeMatch && !depositMatch && !dogMatch && !customerMatch && !bookingMatch && !checkInMatch && !couponMatch && !documentMatch && !directCheckIn && !directPreview && !couponPreview && !extensionMatch && !staySummaryMatch && !timelineMatch && !careMediaMatch && !careExportMatch && !isFile && !settings && !holidayMatch && !history && !ledgerMatch && !assetMatch && !overview && !reportMatch && !["/", "/api/account", "/api/dashboard/finance", "/api/customers", "/api/bookings", "/api/bookings/rates", "/api/bookings/calendar", "/api/bookings/pending", "/api/stays/outstanding", "/api/stays/current"].includes(url.pathname)) return json({error: "not_found"}, 404);
+    if (!googleUsers && !advanceRoute && !dailyCare && !batchTargetsRoute && !extraMatch && !familyExperienceRoute && !requestRoute && !breedsRoute && !isRewardsRoute(url.pathname) && !isStayPassRoute(url.pathname) && !videoReadMatch && !videoWriteMatch && !careNotificationRoute && !backupRoute && !manualMatch && !userMatch && !accountMatch && !reopenMatch && !match && !stayChangeMatch && !depositMatch && !dogMatch && !customerMatch && !bookingMatch && !checkInMatch && !couponMatch && !documentMatch && !directCheckIn && !directPreview && !couponPreview && !pickupEstimateMatch && !extensionMatch && !staySummaryMatch && !timelineMatch && !careMediaMatch && !careExportMatch && !isFile && !settings && !holidayMatch && !history && !ledgerMatch && !assetMatch && !overview && !reportMatch && !["/", "/api/account", "/api/dashboard/finance", "/api/customers", "/api/bookings", "/api/bookings/rates", "/api/bookings/calendar", "/api/bookings/pending", "/api/stays/outstanding", "/api/stays/current"].includes(url.pathname)) return json({error: "not_found"}, 404);
     try {
       const user = await authorizedUser(env, ctx, request);
       if (!user){if((googleEnabled(env,request)||url.origin===env.STAFF_LOGIN_ORIGIN)&&request.method==='GET'&&url.pathname==='/')return new Response(null,{status:303,headers:{Location:'/login','Cache-Control':'no-store'}});return json({error:'access_required'},googleEnabled(env,request)?401:403);}
@@ -335,6 +337,11 @@ export default {
         }
         return json(result,{saved:200,invalid:400,invalid_credentials:401,forbidden:403,not_found:404,
           conflict:409,duplicate:409,last_admin:409,rate_limited:429}[result.status] || 400);
+      }
+      if(pickupEstimateMatch){
+        if(request.method!=='GET')return json({status:'method_not_allowed'},405);
+        const result=await readPickupEstimate(env.DB,Number(pickupEstimateMatch[1]),url.searchParams.get('day'),url.searchParams.get('time'),user);
+        return json(result,result.status==='not_found'?404:200);
       }
       if(extensionMatch){
         if(request.method!=='POST')return json({status:'method_not_allowed'},405);

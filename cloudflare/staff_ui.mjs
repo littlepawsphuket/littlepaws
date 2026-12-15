@@ -1291,6 +1291,38 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     checkin.addEventListener("change", defaults);
     checkout.addEventListener("change", defaults);
     checkinTime.addEventListener("change",defaults);checkoutTime.addEventListener("change",defaults);
+    if(stayEdit){
+      const lang=document.documentElement.lang;
+      const panel=node('section');
+      panel.className='checkin-wide';panel.setAttribute('aria-live','polite');
+      formActions.before(panel);
+      let sequence=0;
+      async function showPickupEstimate(){
+        const request=++sequence;
+        panel.replaceChildren();
+        const originalTime=booking.pricing?.checkout_time||booking.intake?.pickup_time;
+        if(!checkout.value||!checkoutTime.value||checkout.value+'T'+checkoutTime.value>=booking.checkout+'T'+(originalTime||'00:00'))return;
+        const title=lang==='en'?'Earlier pickup estimate · existing agreement':'ประมาณการรับกลับก่อนนัดตามข้อตกลงเดิม';
+        panel.append(node('strong',title));
+        const manual=lang==='en'?'Review the amount manually':'ตรวจยอดเอง';
+        try{
+          const query=new URLSearchParams({day:checkout.value,time:checkoutTime.value});
+          const response=await fetch('/api/stays/'+booking.id+'/pickup-estimate?'+query,{cache:'no-store'});
+          const q=await response.json();
+          if(request!==sequence)return;
+          if(!response.ok||q.status!=='ready'){panel.append(node('p',manual));return;}
+          const amount=c=>baht.format(c/100);
+          const rows=[[lang==='en'?'Agreed total':'ยอดตามข้อตกลงเดิม',q.agreed],[lang==='en'?'Estimated new total':'ยอดใหม่ประมาณการ',q.estimate],[lang==='en'?'Net received':'เงินที่รับสุทธิ',q.net]];
+          for(const [label,value] of rows)panel.append(node('div',label+' · '+amount(value)));
+          const label=q.difference>0?(lang==='en'?'Excess received':'รับเกิน'):q.difference<0?(lang==='en'?'Shortfall':'ยังขาด'):(lang==='en'?'Difference':'ส่วนต่าง');
+          const suffix=q.difference>0?(lang==='en'?' (not refunded)':' (ยังไม่ได้คืนเงิน)'):'';
+          panel.append(node('strong',label+' '+amount(Math.abs(q.difference))+suffix));
+          if(q.estimate<q.net)panel.append(node('p',lang==='en'?'Preview only. This amount does not change your pickup appointment or record a refund.':'ยอดนี้เป็นประมาณการ การดูยอดยังไม่เปลี่ยนนัดรับกลับหรือบันทึกคืนเงิน'));
+        }catch{if(request===sequence)panel.append(node('p',manual));}
+      }
+      checkout.addEventListener('input',showPickupEstimate);
+      checkoutTime.addEventListener('input',showPickupEstimate);
+    }
     service.addEventListener("change", () => {
       defaults();
       for (const {dog,rate} of choices.values()) rate.value = rates?.[service.value]?.[dog.size] ?? "";
