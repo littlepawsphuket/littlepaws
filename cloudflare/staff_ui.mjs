@@ -1029,19 +1029,21 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
 
   let bookingRequest;
   const addBooking = document.getElementById("add-booking");
-  document.getElementById("direct-checkin").addEventListener("click", () => bookingEditor(null,true));
+  document.getElementById("direct-checkin").addEventListener("click", () => mobileStaffScreen()?openDirectCheckIn():bookingEditor(null,true));
   const warningLabels = {holiday:"ช่วงที่เลือกตรงกับวันหยุดร้าน",overlap:"สุนัขมีรายการอื่นทับช่วงวันที่เลือก",
     capacity:"จำนวนสุนัขเกินความจุที่ตั้งไว้"};
   let mobileBooking;
   const pagePrefix='#booking/new';
-  function openBookingPage(){
-    if(!mobileBooking){
+  const mobileStaffScreen=()=>matchMedia('(max-width:767px), (pointer:coarse) and (max-width:950px) and (max-height:500px)').matches;
+  let mobileCheckIn;
+  function staffFormPage(prefix,onFinish){
       const root=node('main'),back=node('button','กลับ'),form=node('div'),pet=node('div'),review=node('div');
       root.className='mobile-booking-page checkin-workspace';root.hidden=true;back.type='button';back.className='secondary';
-      root.append(back,form,pet,review);document.body.append(root);
-      const page={root,form,pet,review,id:key(),origin:selected,step:'',back:()=>history.back(),
+      const admission=node('div');admission.hidden=true;
+      root.append(back,form,pet,review,admission);document.body.append(root);
+      const page={root,form,pet,review,admission,prefix,id:key(),origin:selected,step:'',back:()=>history.back(),
         go(step){
-          const path=pagePrefix+(step==='form'?'':'/'+step);
+          const path=prefix+(step==='form'?'':'/'+step);
           const method=step==='review' && history.state?.rebuildReview?'replaceState':'pushState';
           history[method]({bookingPage:this.id,origin:this.origin},'',path);this.show(step);
         },
@@ -1049,21 +1051,48 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           if(this.step===step)return;
           this.scroll[this.step]=root.scrollTop;
           if(this.step==='review'&&step!=='review')this.cancelReview?.();
-          this.step=step;root.hidden=!step;document.body.classList.toggle('booking-page-active',!!step);
+          this.step=step;admission.hidden=step!=='confirm';root.hidden=!step;document.body.classList.toggle('booking-page-active',!!step);
           form.hidden=step!=='form';pet.hidden=step!=='pet';review.hidden=step!=='review';
           root.scrollTop=this.scroll[step]||0;
           if(step){const heading=root.querySelector('div:not([hidden]) > h3');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
         },
         scroll:{},
         finish(){
+          if(this.disposed)return;this.disposed=true;
           if(!root.hidden)history.replaceState(null,'','#'+this.origin);
-          this.show('');root.remove();mobileBooking=null;
+          this.show('');root.remove();this.controller?.abort();this.admissionRequest?.abort();onFinish();
         }};
-      mobileBooking=page;back.onclick=page.back;
+      back.onclick=page.back;return page;
+  }
+  function openBookingPage(){
+    if(!mobileBooking){
+      const page=mobileBooking=staffFormPage(pagePrefix,()=>{mobileBooking=null;});
       page.go('form');bookingEditor(null,false,null,false,page);
     }else mobileBooking.go('form');
   }
-  addBooking.addEventListener("click", () => matchMedia('(max-width:767px), (pointer:coarse) and (max-width:950px) and (max-height:500px)').matches?openBookingPage():bookingEditor());
+  addBooking.addEventListener("click", () => mobileStaffScreen()?openBookingPage():bookingEditor());
+  function checkInPage(prefix){
+    if(mobileCheckIn && mobileCheckIn.prefix!==prefix)mobileCheckIn.finish();
+    return mobileCheckIn ||= staffFormPage(prefix,()=>{mobileCheckIn=null;});
+  }
+  function openDirectCheckIn(){
+    const page=checkInPage('#check-in/new');
+    page.go('form');
+    if(!page.form.childElementCount)bookingEditor(null,true,null,false,page);
+  }
+  function beginBookedCheckIn(booking,fromDetail=false){
+    if(!mobileStaffScreen()){
+      if(!bookingDialog.open)bookingDialog.showModal();
+      bookingCheckIn(booking);return;
+    }
+    const page=checkInPage('#check-in/'+booking.id);
+    if(page.step==='form' && !page.root.hidden)return;
+    const version=JSON.stringify([booking.cloud_revision,booking.balance_cents,booking.stay_pass?.quote_hash]);
+    page.origin=selected;page.fromDetail=fromDetail;
+    if(fromDetail)suspendBooking();
+    page.go('form');
+    if(page.version!==version){page.version=version;bookingCheckIn(booking,null,page);}
+  }
   let createBookingKey;
 
   async function bookingEditor(booking, direct = false, draftState = null, stayEdit = false, page=null) {
@@ -1077,6 +1106,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       dogs:draft.dogs.map((dog) => ({id:dog.id,nightly_rate_cents:dog.rate}))});
     bookingRequest?.abort();
     const controller = page?new AbortController():(bookingRequest = new AbortController());
+    if(page)page.controller=controller;
     if (!page && !bookingDialog.open) bookingDialog.showModal();
     const status = node("p", "");
     status.setAttribute("role","status");
@@ -1154,7 +1184,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(!owner.value)return;
       if(page){
         page.scroll.pet=0;
-        page.petSaved=()=>{loadDogs();if(page.step==='pet')page.back();};
+        page.petSaved=()=>{page.invalidateAdmission?.();loadDogs();if(page.step==='pet')page.back();};
         dogEditor(Number(owner.value),dog,true,page);page.go('pet');return;
       }
       const scroll=bookingDialog.scrollTop;
@@ -1168,6 +1198,11 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     addDog.onclick=()=>openBookingDog();
     ownerSection.append(addDog);
     customerDialog.addEventListener("close",()=>{if(form.isConnected && owner.value)loadDogs();},{signal:controller.signal});
+    if(page && direct){
+      const invalidate=()=>{page.admissionRequest?.abort();page.admission.replaceChildren();};
+      form.addEventListener('input',invalidate);form.addEventListener('change',invalidate);
+      page.invalidateAdmission=invalidate;
+    }
     form.append(ownerSection);
     const service = node("select");
     for (const [value,[label]] of Object.entries(services)) service.append(new Option(label,value));
@@ -1353,7 +1388,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     owner.addEventListener("change",clearWarnings);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (pendingSave) return;
+      if (pendingSave || page?.savingAdmission) return;
+      if(direct && page?.admission.childElementCount){page.go('confirm');return;}
       const selectedDogs = [...choices].filter(([,entry]) => entry.include.checked)
         .map(([id,{rate}]) => ({id, rate:rate.value === "" ? null : Math.round(Number(rate.value)*100)}));
       if (!selectedDogs.length) { status.textContent = "กรุณาเลือกสุนัขอย่างน้อยหนึ่งตัว"; return; }
@@ -1373,7 +1409,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       const body = {customerId:Number(owner.value),service:service.value, checkin:checkin.value,checkout:checkout.value,
         quantity100,discountCents,pricingVersion:1,checkinTime:checkinTime.value,checkoutTime:checkoutTime.value,
         dogs:selectedDogs,note:note.value,warningToken,wholeBaht:!samePrice || booking.rounding_cents > 0,
-        key:direct ? draft?.key || key() : page?.createKey || createBookingKey,revision:booking?.cloud_revision ?? null};
+        key:direct ? draft?.key || page?.createKey || key() : page?.createKey || createBookingKey,revision:booking?.cloud_revision ?? null};
       if(stayEdit)Object.assign(body,{intake:stayIntake.values(),couponCode:couponCode.value,
         paymentSnapshot:booking.payment_snapshot});
       pendingSave = true;
@@ -1444,8 +1480,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           await load(true);message.textContent="บันทึกการเข้าพักแล้ว";return;
         }
         if (direct) {
-          if (form.isConnected && bookingDialog.open) bookingCheckIn({...result,dogs:selectedDogs.map(dog=>({...choices.get(dog.id).dog,nightly_rate_cents:dog.rate})),checkout:body.checkout,
-            checkin:body.checkin,paid_cents:0,cloud_revision:null},body);
+          if (form.isConnected && (page?page.step==='form':bookingDialog.open)) bookingCheckIn({...result,dogs:selectedDogs.map(dog=>({...choices.get(dog.id).dog,nightly_rate_cents:dog.rate})),checkout:body.checkout,
+            checkin:body.checkin,paid_cents:0,cloud_revision:null},body,page);
           return;
         }
         if (!booking && !page) createBookingKey = undefined;
@@ -1505,7 +1541,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     const checkIn = Object.assign(node("button","เช็กอิน"),{type:"button"});
     checkIn.disabled = booking.balance_cents === null;
     if (checkIn.disabled) checkIn.title = "กรุณาระบุราคาของสุนัขทุกตัวก่อนเช็กอิน";
-    checkIn.addEventListener("click", () => bookingCheckIn(booking));
+    checkIn.addEventListener("click", () => beginBookedCheckIn(booking,true));
     if(booking.stay_pass){edit.disabled=remove.disabled=!(pendingPassView&&passBookingWrites);edit.title=remove.title=document.documentElement.lang==='en'?'Review credit changes before confirming.':'ตรวจการเปลี่ยนแปลงโควตาก่อนยืนยัน';checkIn.disabled=checkIn.disabled||booking.stay_pass.status!=='ready';}
     actions.append(checkIn,edit,remove);
     return actions;
@@ -1625,13 +1661,15 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     coupon_invalid:"กรุณากรอกรหัสคูปอง 6 หลัก",coupon_unavailable:"คูปองนี้ไม่พร้อมใช้งานหรือใช้ครบแล้ว",
     coupon_minimum:"ยอดค่าฝากไม่ถึงขั้นต่ำของคูปอง",coupon_exceeds:"ส่วนลดเกินยอดที่หักได้หลังตรวจยอดชำระเดิม",
   };
-  function bookingCheckIn(booking, draft = null) {
+  function bookingCheckIn(booking, draft = null, page=null) {
+    if(page && draft)page.go('confirm');
     bookingDialog.classList.remove("care-workspace","record-workspace");
     bookingDialog.classList.remove("record-workspace");
     bookingDialog.classList.toggle("checkin-workspace",true);
     const endpoint = draft ? "/api/stays/check-in" : "/api/bookings/" + booking.id + "/check-in";
-    bookingRequest?.abort();
-    const controller = bookingRequest = new AbortController();
+    if(page)page.admissionRequest?.abort();else bookingRequest?.abort();
+    const controller = new AbortController();
+    if(page)page.admissionRequest=controller;else bookingRequest=controller;
     const form = Object.assign(node("form"),{className:"checkin-form"});
     const status = node("p","");
     status.setAttribute("role","status");
@@ -1842,8 +1880,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     signatureArea.append(node("h4","ลายเซ็นลูกค้า"),canvas,clear);
     const submit = node("button","ยืนยันเช็กอิน");
     submit.disabled = true;
-    const back = Object.assign(node("button",draft ? "กลับไปแก้รายละเอียด" : "กลับไปดูการจอง"),{type:"button"});
-    back.addEventListener("click", () => draft ? bookingEditor(null,true,{draft,customer:booking.customer,pricing:booking.pricing}) : showBooking(booking.id));
+    const back = Object.assign(node("button",page&&!draft&&!page.fromDetail?"กลับ":draft ? "กลับไปแก้รายละเอียด" : "กลับไปดูการจอง"),{type:"button"});
+    back.addEventListener("click", () => page?page.back():draft ? bookingEditor(null,true,{draft,customer:booking.customer,pricing:booking.pricing}) : showBooking(booking.id));
     const intakeForm = checkInDetails();
     const warnings = node("ul");
     warnings.className = "booking-warnings";
@@ -1857,7 +1895,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     back.classList.add("secondary");
     footer.append(back,submit);
     form.append(intakeForm.panel,termsBox,signingBill,acceptLabel,signatureArea,warnings,footer,status);
-    bookingContent.replaceChildren(node("h3","เช็กอิน · " + booking.customer),totalLine,form);
+    (page?(draft?page.admission:page.form):bookingContent).replaceChildren(node("h3","เช็กอิน · " + booking.customer),totalLine,form);
 
     const strokes = [];
     let active = null;
@@ -1949,14 +1987,14 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     let saving = false;
     form.addEventListener("submit",async (event) => {
       event.preventDefault();
-      if (saving || !termsVersion) return;
+      if (saving || page?.savingAdmission || !termsVersion || (page && page.step!==(draft?'confirm':'form'))) return;
       if(!priceValid){status.textContent="กรุณาตรวจวัน เวลา และยอดเงินก่อนยืนยัน";return;}
       if (couponInput.value.trim() && (!coupon || couponInput.value.trim() !== coupon.code)) {
         status.textContent = "กดใช้คูปองก่อนเช็กอิน หรือล้างรหัสคูปอง";
         return;
       }
       if (!strokes.some((stroke) => stroke.length > 1)) { status.textContent = "กรุณาให้ลูกค้าเซ็นลายเซ็น"; return; }
-      saving = true;
+      saving = true;if(page)page.savingAdmission=true;
       submit.disabled = true;
       const body = {language:picker.value,version:termsVersion,accepted:accept.checked,signature:strokes,
         revision:booking.cloud_revision,passQuoteHash:passContract?.quote_hash,...timingData(),
@@ -1981,13 +2019,16 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             : "เช็กอินไม่ได้ กรุณาตรวจวัน เวลา และยอดรับชำระ");
           return;
         }
-        if (form.isConnected && bookingDialog.open) await showStay(result.stayId);
+        if(page){
+          const visible=page.root.isConnected&&!page.root.hidden;page.fromDetail=false;page.finish();
+          if(visible)await showStay(result.stayId);
+        }else if (form.isConnected && bookingDialog.open) await showStay(result.stayId);
         if (["calendar","bookings","current","outstanding","dashboard"].includes(selected)) await load(true);
         message.textContent = "เช็กอินแล้ว";
       } catch {
         status.textContent = "ยังยืนยันผลไม่ได้ กรุณาตรวจรายการหรือส่งข้อมูลเดิมอีกครั้ง";
       } finally {
-        saving = false;
+        saving = false;if(page)page.savingAdmission=false;
         submit.disabled = !termsVersion;
       }
     });
@@ -3348,8 +3389,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if (booking.balance_cents === null) { await showBooking(id); return; }
         bookingRequest?.abort();
         bookingRequest = new AbortController();
-        if (!bookingDialog.open) bookingDialog.showModal();
-        bookingCheckIn(booking);
+        beginBookedCheckIn(booking);
       } catch { message.textContent = "โหลดข้อมูลการจองไม่ได้ กรุณาลองใหม่"; }
     },
     checkout:checkoutStay,
@@ -3468,6 +3508,26 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   addEventListener("focus",refreshCareNotifications);refreshCareNotifications();
 
   function restoreNavigation() {
+    if(location.hash.startsWith('#check-in/')){
+      if(document.body.dataset.staffCareOnly==='1')return;
+      const page=mobileCheckIn;
+      if(page && history.state?.bookingPage===page.id){
+        const step=location.hash===page.prefix?'form':location.hash.slice(page.prefix.length+1);
+        if(page.fromDetail && bookingDialog.open)suspendBooking();
+        if(step==='confirm' && !page.admission.childElementCount){
+          history.replaceState(history.state,'',page.prefix);page.show('form');
+        }else page.show(['pet','confirm'].includes(step)?step:'form');
+      }else{
+        const origin=history.state?.origin;
+        const mode=Object.hasOwn(screenTitles,origin)?origin:'current';
+        history.replaceState(null,'','#'+mode);setMode(mode);
+      }
+      return;
+    }
+    if(mobileCheckIn?.step){
+      const page=mobileCheckIn;page.show('');
+      if(page.fromDetail && (location.hash==='#'+page.origin || !location.hash) && !bookingDialog.open)bookingDialog.showModal();
+    }
     if(location.hash===pagePrefix || location.hash.startsWith(pagePrefix+'/')){
       if(document.body.dataset.staffCareOnly==='1')return;
       if(mobileBooking && history.state?.bookingPage===mobileBooking.id){
