@@ -117,4 +117,11 @@ export const checkinTouchCss=`
 @media(max-width:600px){.staff-app #customer-detail.booking-pet-screen{box-sizing:border-box;position:fixed;inset:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;padding: max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));overflow:auto;background:#fffbf5}}
 .staff-app .care-activity-dialog form[hidden],.staff-app .care-activity-dialog label[hidden]{display:none!important}.care-group-review{display:grid;gap:12px}.care-group-review .care-recipients{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}.staff-app .care-pet-portrait{background:none;border:0;padding:0;margin:0;box-shadow:none}
 @media(max-width:600px){.care-activity-dialog:has(.care-group-review){display:flex;flex-direction:column}.care-activity-dialog:has(.care-group-review):not([open]){display:none}.care-group-review{flex:1;display:flex;flex-direction:column}.staff-app .care-group-review>.actions{margin-top:auto}}
+
+.staff-app.booking-page-active > :not(.mobile-booking-page,dialog,script,style,link){display:none!important}
+.staff-app .mobile-booking-page{box-sizing:border-box;display:block;width:100%;max-width:none;height:100dvh;overflow:auto;overscroll-behavior:contain;margin:0;padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));background:#fffbf5;color:#4b3020}
+.mobile-booking-page>div{max-width:760px;margin:auto}.mobile-booking-page>button{min-height:44px}.mobile-booking-page h3{font-size:1.45rem}
+.staff-app .mobile-booking-page[hidden],.mobile-booking-page>div[hidden]{display:none!important}
+.mobile-booking-page input,.mobile-booking-page select,.mobile-booking-page textarea{max-width:100%;box-sizing:border-box;font-size:16px}
+.mobile-booking-page form:not(.checkin-form){display:grid;gap:12px}.mobile-booking-page .booking-draft-review{margin-top:20px}
 `;
