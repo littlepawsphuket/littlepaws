@@ -158,11 +158,11 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       if (name === "cash_flow_cents") {net = stat;net.classList.add("overview-net");}
       else stats.append(stat);
     }
-    const serviceStats = Object.assign(node("div"),{className:"stats three"});
+    const serviceStats = Object.assign(node("dl"),{className:"card overview-service-counts"});
     for (const [name,label] of Object.entries({stays:"การเข้าพัก (ครั้ง)",dogs:"สุนัขเข้าพัก (ตัว/ครั้ง)",nights:"จำนวนวันเข้าพัก"})) {
-      const stat = Object.assign(node("div"),{className:"card stat"});
-      stat.append(node("small",label),node("strong",String(data.stats[name])));
-      serviceStats.append(stat);
+      const metric = node("div");
+      metric.append(node("dt",label),node("dd",String(data.stats[name])));
+      serviceStats.append(metric);
     }
     const chart = Object.assign(node("section"),{className:"card"});
     chart.append(node("h2","รายรับคงเหลือเทียบรายจ่าย · รายเดือน"));
@@ -197,14 +197,14 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     }
     scroller.append(bars);frame.append(axis,scroller);
     chart.append(frame,Object.assign(node('p','🟢 '+translateLabel('รายรับคงเหลือ')+' · 🟠 '+translateLabel('รายจ่าย')),{className:'legend'}));
-    const categories = Object.assign(node("section"),{className:"card expense-categories"});
+    const categories = Object.assign(node("section"),{className:"card overview-expenses"});
     categories.append(node("h2","รายจ่ายตามหมวดหมู่"));
     if (!data.categories.length) categories.append(node("p","ยังไม่มีรายจ่ายในช่วงนี้"));
     for (const entry of data.categories) {
-      const row = Object.assign(node("div"),{className:"category"});
+      const row = Object.assign(node("div"),{className:"overview-expense-row"});
       const heading = node("div");
       heading.append(node("span",translateLabel(entry.category)),node("b",baht.format(entry.cents/100)));
-      const track = Object.assign(node("div"),{className:"track"});
+      const track = Object.assign(node("div"),{className:"overview-expense-share"});
       const fill = node("div");
       fill.style.width = (data.totals.expense_cents ? entry.cents/data.totals.expense_cents*100 : 0)+"%";
       fill.style.backgroundColor = colors[entry.category] || "#576a71";
@@ -223,15 +223,19 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
         node("strong",baht.format(item.amount_cents/100)));
       recent.append(row);
     }
-    view.append(net,chart,stats,categories,serviceStats,recent);
+    const breakdown = Object.assign(node("div"),{className:"overview-breakdown"});
+    breakdown.append(categories,serviceStats);
+    view.append(net,chart,stats,breakdown,recent);
     return view;
   }
   function render(data) {
     const period = document.getElementById("finance-toolbar");
     const summary = finance(data);
     results.replaceChildren();
-    const forecast=Object.assign(node('section'),{className:'card overview-forecast'}),f=data.forecast||{};
-    forecast.append(node('h2','แนวโน้มจากการจอง'),node('p','การจองที่รอเช็กอินทั้งหมด · '+(f.booking_count||0)+' '+translateLabel('รายการ')),
+    const forecast=Object.assign(node('div'),{className:'overview-forecast'}),f=data.forecast||{};
+    const totals=Object.assign(node('section'),{className:'card overview-forecast-summary'});
+    forecast.append(totals);
+    totals.append(node('h2','แนวโน้มจากการจอง'),node('p','การจองที่รอเช็กอินทั้งหมด · '+(f.booking_count||0)+' '+translateLabel('รายการ')),
       node('p','ประมาณการตามการจอง ยังไม่ใช่รายรับจริง และอาจเปลี่ยนเมื่อเลื่อนหรือยกเลิก'));
     function amounts(record,count,monthly=false){
       const list=node('dl');
@@ -249,16 +253,16 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     function showUnpriced(section,record){
       if(record.unpriced_count)section.append(node('p',translateLabel('ยังไม่ตั้งราคา')+' · '+record.unpriced_count+' '+translateLabel('รายการ')));
     }
-    forecast.append(amounts(f,f.booking_count));
-    showUnpriced(forecast,f);
+    totals.append(amounts(f,f.booking_count));
+    showUnpriced(totals,f);
     for(const month of data.forecast_months||[]){
-      const section=Object.assign(node('section'),{className:'overview-month'});
+      const section=Object.assign(node('section'),{className:'card overview-month'});
       const count=month.bookings+(month.unpriced_count||0);
       section.append(node('h3',monthLabel(month.month)+' · '+count+' '+translateLabel('รายการ')),amounts(month,count,true));
       showUnpriced(section,month);
       forecast.append(section);
     }
-    if(!f.booking_count)forecast.append(node('p','ไม่มีการจองที่รอเช็กอิน'));
+    if(!f.booking_count)totals.append(node('p','ไม่มีการจองที่รอเช็กอิน'));
     mountSectionTabs(results,[{id:'boarding',label:translateLabel('การเข้าพัก'),nodes:[currentDogs(data.current),upcomingDogs(data.upcoming)]},{id:'finance',label:translateLabel('รายได้และรายการล่าสุด'),nodes:[summary]},{id:'forecast',label:translateLabel('แนวโน้มจากการจอง'),nodes:[forecast]}],{label:'Dashboard'});
     summary.prepend(period);
     period.hidden = false;
