@@ -1318,6 +1318,20 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           const suffix=q.difference>0?(lang==='en'?' (not refunded)':' (ยังไม่ได้คืนเงิน)'):'';
           panel.append(node('strong',label+' '+amount(Math.abs(q.difference))+suffix));
           if(q.estimate<q.net)panel.append(node('p',lang==='en'?'Preview only. This amount does not change your pickup appointment or record a refund.':'ยอดนี้เป็นประมาณการ การดูยอดยังไม่เปลี่ยนนัดรับกลับหรือบันทึกคืนเงิน'));
+          if(q.can_schedule){
+            const save=node('button',lang==='en'?'Save pickup appointment only':'บันทึกเฉพาะนัดรับกลับ');
+            save.type='button';panel.append(save);
+            const input={day:checkout.value,time:checkoutTime.value,token:q.token};
+            save.onclick=async()=>{
+              if(!confirm(lang==='en'?'Save only the pickup appointment? The agreed price and payments stay the same.':'ยืนยันบันทึกเฉพาะนัดรับกลับ โดยคงราคาตามข้อตกลงและยอดรับชำระเดิมหรือไม่'))return;
+              save.disabled=true;
+              try{
+                const result=await fetch('/api/stays/'+booking.id+'/pickup-estimate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+                if(!result.ok)throw Error();
+                await load(true);await showStay(booking.id);
+              }catch{panel.replaceChildren(node('p',lang==='en'?'Reopen the stay and review the latest appointment.':'เปิดสรุปการเข้าพักอีกครั้งเพื่อตรวจนัดล่าสุด'));}
+            };
+          }
         }catch{if(request===sequence)panel.append(node('p',manual));}
       }
       checkout.addEventListener('input',showPickupEstimate);
@@ -3027,8 +3041,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     form.append(node('h3',tx('ต่อวันเข้าพัก','Extend stay')),node('p',tx('คงยอดเดิมและคิดเฉพาะส่วนต่าง โดยใช้ราคาของน้องในรายการนี้','Keep the agreed total and add only the difference at the saved dog rates.')));
     const fields=Object.assign(node('section'),{className:'extension-fields'});
     const input=(label,type,value)=>{const wrap=node('label',label),field=type==='textarea'?Object.assign(node('textarea'),{value,required:true,rows:2}):Object.assign(node('input'),{type,value,required:true});wrap.append(field);fields.append(wrap);return field;};
-    const date=input(tx('วันรับกลับใหม่','New pickup date'),'date',stay.checkout);date.min=stay.checkout;
-    const time=input(tx('เวลารับกลับใหม่','New pickup time'),'time',stay.pricing?.checkout_time||stay.intake?.pickup_time||'');
+    const date=input(tx('วันรับกลับใหม่','New pickup date'),'date',stay.intake?.scheduled_pickup?.day||stay.checkout);date.min=date.value;
+    const time=input(tx('เวลารับกลับใหม่','New pickup time'),'time',stay.intake?.scheduled_pickup?.time||stay.pricing?.checkout_time||stay.intake?.pickup_time||'');
     const reason=input(tx('เหตุผลการต่อวันพัก','Reason for extension'),'textarea','');reason.maxLength=500;reason.parentElement.className='extension-wide';
     const preview=node('section');preview.className='extension-wide';preview.setAttribute('aria-live','polite');
     const amount=input(tx('รับชำระเพิ่มครั้งนี้ (บาท)','Payment now (THB)'),'number','0');amount.min='0';amount.step='0.01';amount.parentElement.className='extension-wide';
@@ -3058,7 +3072,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         quote=data;preview.replaceChildren(recordAmounts([[tx('ยอดเดิม','Previous total'),data.old_total_cents+(data.extra_cents||0)],[tx('ค่าใช้จ่ายเพิ่ม','Additional charge'),data.added_cents],[tx('ยอดสุทธิใหม่','New total'),data.billing_total_cents??data.total_cents]]),node('p',tx('รับชำระแล้ว','Received')+' '+baht.format(data.paid_cents/100)+' · '+tx('ยอดค้างชำระ','Outstanding')+' '+baht.format(data.due_cents/100)));
         if(data.late_delta_cents<0)preview.append(node('p',tx('นำค่ารับกลับช้าเดิมมาหักจากส่วนต่างแล้ว','The previous late fee has been offset against the increase.')));
         if(data.warnings.length)preview.append(node('p',messages.capacity_review_required));
-        if(!amount.dataset.edited)amount.value=(data.due_cents/100).toFixed(2);
+        if(data.schedule_only){amount.value='0';amount.disabled=true;}else amount.disabled=false;
+        if(!data.schedule_only&&!amount.dataset.edited)amount.value=(data.due_cents/100).toFixed(2);
         warningLabel.hidden=!data.warnings.includes('holiday');save.disabled=data.warnings.some(w=>w!=='holiday')||(data.warnings.includes('holiday')&&!warningReviewed.checked);
       }catch{if(seq===serial)preview.replaceChildren(node('p',tx('เชื่อมต่อไม่สำเร็จ กรุณาลองอีกครั้ง','Connection failed. Try again.')));}}
     warningReviewed.onchange=()=>{if(quote)save.disabled=quote.warnings.some(w=>w!=='holiday')||(quote.warnings.includes('holiday')&&!warningReviewed.checked);};
@@ -3127,6 +3142,11 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         bookingContent.append(history);}
 
       if(stay.pricing?.adjustments?.length){const history=Object.assign(node('details'),{className:'extension-history'});history.append(node('summary',document.documentElement.lang==='en'?'Earlier pickup adjustment history':'ประวัติปรับรับกลับก่อนกำหนด'));for(const entry of stay.pricing.adjustments){history.append(node('p',entry.before.checkout+' '+entry.before.time+' → '+entry.after.checkout+' '+entry.after.time),node('p',(document.documentElement.lang==='en'?'Credits returned: ':'คืนโควตา: ')+(entry.restored_units/4)+' '+translateLabel('วัน')),node('p',entry.reason));if(entry.refund_review_cents)history.append(node('p',(document.documentElement.lang==='en'?'Overpayment for separate refund review: ':'เงินรับเกินที่ต้องตรวจคืนแยก: ')+money(entry.refund_review_cents)));}bookingContent.append(history);}
+      if(stay.intake?.scheduled_pickup){
+        const lang=document.documentElement.lang;
+        bookingContent.append(recordAmounts([[lang==='en'?'Current appointment total':'ยอดตามนัดล่าสุด',stay.current_total_cents]]));
+        bookingContent.append(node('strong',(lang==='en'?'Current pickup appointment':'นัดรับกลับล่าสุด')+' · '+stay.intake.scheduled_pickup.day+' '+stay.intake.scheduled_pickup.time));
+      }
       if (stay.coupon_code) bookingContent.append(node("p","คูปอง " + stay.coupon_code +
         " · ส่วนลด " + money(stay.coupon_discount_cents)));
       for (const [label,value] of [["เช็กอินจริง",stay.actual_checkin_at],["เช็กเอาต์จริง",stay.actual_checkout_at]]) {
@@ -3215,6 +3235,52 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   }
 
   document.addEventListener('customer-advance-saved',event=>{const c=event.detail.context;if(c&&bookingDialog.open)void(c.kind==='booking'?showBooking(c.id,'payment'):showStay(c.id));});
+  async function pickupRefundButton(host,booking,signal){
+    const lang=document.documentElement.lang;
+    const title=lang==='en'?'Record refund':'บันทึกคืนเงิน';
+    const path='/api/stays/'+booking.stay_id+'/pickup-estimate?booking='+booking.id;
+    async function quote(){
+      const response=await fetch(path,{cache:'no-store',signal});
+      if(!response.ok)throw Error();
+      return response.json();
+    }
+    try{
+      const initial=await quote();if(signal.aborted||initial.status!=='ready'||initial.difference<=0)return;
+      const open=node('button',title);open.type='button';host.append(open);
+      open.onclick=async()=>{
+        open.disabled=true;
+        const back=node('button',lang==='en'?'Back to booking':'กลับไปที่การจอง');back.type='button';back.onclick=()=>showBooking(booking.id);
+        try{
+          const q=await quote();if(signal.aborted)return;
+          if(q.status!=='ready'||q.difference<=0){await showBooking(booking.id);return;}
+          const form=node('form'),amount=node('input'),method=node('select');
+          Object.assign(amount,{type:'number',min:'0.01',step:'0.01',max:String(q.difference/100),value:(q.difference/100).toFixed(2),required:true});
+          method.append(new Option(lang==='en'?'Cash':'เงินสด','cash'),new Option(lang==='en'?'Transfer':'โอนเงิน','transfer'));
+          const field=(name,input)=>{const label=node('label',name);label.append(input);form.append(label);};
+          form.append(node('h3',title),node('p',[booking.booking_number,booking.customer,...booking.dogs.map(d=>d.name)].join(' · ')),
+            recordAmounts([[lang==='en'?'Original agreement':'ราคาตามข้อตกลงเดิม',q.agreed],[lang==='en'?'Current appointment total':'ยอดตามนัดล่าสุด',q.estimate],
+              [lang==='en'?'Net received':'เงินที่รับสุทธิ',q.net],[lang==='en'?'Refunded to date':'คืนแล้ว',q.refunded],[lang==='en'?'Available to record':'ยอดที่บันทึกคืนได้',q.difference]]));
+          field(lang==='en'?'Amount actually refunded (THB)':'จำนวนเงินที่คืนจริง (บาท)',amount);
+          field(lang==='en'?'Refund method':'วิธีคืนเงิน',method);
+          const save=node('button',lang==='en'?'Confirm refund record':'ยืนยันบันทึกคืนเงิน'),status=node('p');
+          save.type='submit';status.setAttribute('role','status');
+          form.append(node('p',lang==='en'?'Record money already returned to this customer. The app does not transfer money.':'บันทึกเฉพาะเงินที่คืนให้ลูกค้าแล้ว ระบบไม่โอนเงิน'),save,back,status);
+          bookingContent.replaceChildren(form);
+          const key=crypto.randomUUID().replaceAll('-','');
+          form.onsubmit=async e=>{
+            e.preventDefault();if(save.disabled)return;
+            if(!confirm(lang==='en'?'Confirm this amount has already been returned to this customer?':'ยืนยันว่าคืนเงินจำนวนนี้ให้ลูกค้ารายนี้แล้วหรือไม่'))return;
+            save.disabled=amount.disabled=method.disabled=true;
+            try{
+              const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,token:q.token,amount:Math.round(Number(amount.value)*100),method:method.value,confirmed:true})});
+              if(!r.ok)throw Error();await showBooking(booking.id);
+            }catch{status.textContent=lang==='en'?'Reopen the booking and review the latest refund history.':'เปิดการจองอีกครั้งเพื่อตรวจประวัติคืนเงินล่าสุด';}
+          };
+        }catch{if(!signal.aborted)open.disabled=false;}
+      };
+    }catch{/* An unavailable quote cannot authorize a refund. */}
+  }
+
   async function showBooking(id,selectedTab=null) {
     bookingDialog.classList.remove("care-workspace","checkin-workspace");
     bookingDialog.classList.add("record-workspace");
@@ -3240,6 +3306,12 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         const stay = Object.assign(node("button","ดูสรุปการเข้าพัก"),{type:"button"});
         stay.addEventListener("click",() => showStay(data.stay_id));
         bookingContent.append(stay);
+        if(data.pickup_tracked){
+          const slot=node('section');bookingContent.append(slot);
+          const lang=document.documentElement.lang;
+          slot.append(recordAmounts([[lang==='en'?'Current appointment total':'ยอดตามนัดล่าสุด',data.current_total_cents],[lang==='en'?'Refunded to date':'คืนแล้ว',data.pickup_refunded_cents]]));
+          void pickupRefundButton(slot,data,controller.signal);
+        }
       }
 
       if (data.note) bookingContent.append(node("p", data.note));

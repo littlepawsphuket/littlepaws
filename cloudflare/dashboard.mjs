@@ -1,3 +1,4 @@
+import {pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
 import {bookingForecast,bookingForecastMonths} from './bookings.mjs';
 import {dashboardFinance} from "./dashboard_finance.mjs";
 import {validDogPhotoKey} from "./timeline.mjs";
@@ -12,8 +13,8 @@ export async function dashboardOverview(db,from,to) {
   const contact = "COALESCE(NULLIF(TRIM(COALESCE(c.owner_phone,'') || ' / ' || COALESCE(c.line_id,''),' /'),''),c.contact)";
   const [current,upcoming,categories,statistics,recent] = await db.batch([
     db.prepare(`SELECT s.id AS stay_id,d.id AS dog_id,d.name AS dog,c.id AS customer_id,c.name AS owner,${contact} AS contact,
-        s.checkout,dp.object_key,json_extract(CASE WHEN json_valid(s.intake) THEN s.intake ELSE '{}' END,'$.pickup_time') AS pickup_time,
-        MAX(0,CAST(julianday(s.checkout)-julianday(date('now','+7 hours')) AS INTEGER)) AS days_left,
+         ${pickupDaySql} AS checkout,dp.object_key,${pickupTimeSql} AS pickup_time,
+        MAX(0,CAST(julianday(${pickupDaySql})-julianday(date('now','+7 hours')) AS INTEGER)) AS days_left,
         (SELECT COUNT(*) FROM care_events e WHERE e.stay_id=s.id AND e.dog_id=d.id
           AND substr(e.recorded_at,1,10)=date('now','+7 hours')) AS care_count,
         (SELECT json_object('time',substr(e.recorded_at,12,5),'label',e.activity_label,'kind',e.kind,'note',e.note)
@@ -23,7 +24,7 @@ export async function dashboardOverview(db,from,to) {
       JOIN dogs d ON d.id=sd.dog_id LEFT JOIN dog_photos dp ON dp.dog_id=d.id
       WHERE s.status='checked_in' AND s.cancelled_at IS NULL
         AND COALESCE(substr(s.actual_checkin_at,1,10),s.checkin)<=date('now','+7 hours')
-      ORDER BY s.checkout,d.name,d.id`).bind(),
+      ORDER BY ${pickupDaySql},d.name,d.id`).bind(),
     db.prepare(`SELECT a.id,'booking' AS source,a.customer_id,a.checkin,a.checkout,a.charged_nights,a.service_type,
         d.id AS dog_id,d.name AS dog,c.name AS owner,${contact} AS contact,dp.object_key,
         CAST(julianday(a.checkin)-julianday(date('now','+7 hours')) AS INTEGER) AS days_until

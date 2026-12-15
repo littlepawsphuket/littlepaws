@@ -49,6 +49,7 @@ export async function editStay(db,id,form,actor) {
   if(warnings.token && form.warningToken!==warnings.token)return {status:'warning',warnings:warnings.warnings,token:warnings.token};
   const revision=crypto.randomUUID(),stamp=new Date().toISOString();
   let previousIntake={};try{previousIntake=JSON.parse(source.intake)||{};}catch{}
+  if(previousIntake.scheduled_pickup&&(form.checkin!==source.checkin||form.checkout!==source.checkout||form.checkoutTime!==previousPrice?.checkout_time||form.service!==previousPrice?.service))delete previousIntake.scheduled_pickup;
   for(const group of intakeGroups)for(const [field] of group.fields){delete previousIntake[field];delete previousIntake[field+'_packed'];}
   const savedIntake=JSON.stringify({...previousIntake,...intake,service_type:form.service,...(data.pricing ? {arrival_time:data.pricing.checkin_time,pickup_time:data.pricing.checkout_time} : {})});
   const owned=`(SELECT COUNT(*) FROM dogs d JOIN json_each(?) choices ON d.id=choices.value

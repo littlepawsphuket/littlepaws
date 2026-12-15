@@ -8,7 +8,7 @@ CREATE TABLE app_users(id INTEGER PRIMARY KEY,active);CREATE TABLE staff_access_
 INSERT INTO app_users VALUES(1,1);INSERT INTO staff_access_identities VALUES(1,'staff@example.test');
 CREATE TABLE stays(id INTEGER PRIMARY KEY,customer_id,checkin,checkout,charged_nights,agreed_total,status,cancelled_at,cloud_revision,intake,payment_tracking,actual_checkin_at,actual_checkout_at);
 CREATE TABLE stay_dogs(stay_id,dog_id,nightly_rate_cents);
-CREATE TABLE transactions(id INTEGER PRIMARY KEY,occurred_on,kind,category,description,amount,customer_id,stay_id,payment_method,payment_type,payment_key UNIQUE,received_time);
+CREATE TABLE transactions(id INTEGER PRIMARY KEY,auto_stay DEFAULT 0,occurred_on,kind,category,description,amount,customer_id,stay_id,payment_method,payment_type,payment_key UNIQUE,received_time);
 CREATE TABLE system_settings(key,value);CREATE TABLE shop_holidays(id,starts_on,ends_on);
 CREATE TABLE appointments(id INTEGER PRIMARY KEY,checkin,checkout,status,stay_id);CREATE TABLE appointment_dogs(appointment_id,dog_id);
 `);sql.exec(await readFile(new URL('./boarding_charges.sql',import.meta.url),'utf8'));
@@ -18,6 +18,20 @@ const price=overnightPricing({pricingVersion:1,service:'overnight',checkin:'2026
 sql.prepare('INSERT INTO stays VALUES(1,1,?,?,?,?,?,NULL,?,?,1,NULL,NULL)').run('2026-01-01','2026-01-03',2,1000,'checked_in',crypto.randomUUID(),JSON.stringify({service_type:'overnight',arrival_time:'14:00',pickup_time:'17:00'}));
 sql.exec('INSERT INTO stay_dogs VALUES(1,1,50000)');sql.prepare('INSERT INTO boarding_charges(stay_id,details) VALUES(1,?)').run(JSON.stringify(price));
 sql.prepare("INSERT INTO transactions(stay_id,amount,payment_type,kind,payment_key) VALUES(1,600,'checkin','income','old')").run();
+// Restore a shortened appointment to the agreed late pickup without billing that fee again.
+const invoice=sql.prepare('SELECT details FROM boarding_charges WHERE stay_id=1').get().details;
+sql.exec(`UPDATE stays SET intake=json_set(intake,'$.scheduled_pickup',json_object('day','2026-01-02','time','14:00')) WHERE id=1`);
+const restore={checkout:'2026-01-03',checkoutTime:'17:00',reason:'Restore appointment',key:'9'.repeat(32)};
+const restoreQuote=await quoteStayExtension(db,1,restore,actor);
+assert.equal(restoreQuote.added_cents,0);assert(restoreQuote.schedule_only);
+restore.quoteHash=restoreQuote.quote_hash;
+const restored=await extendStay(db,1,restore,actor);assert.equal(restored.status,'saved');
+assert.equal((await extendStay(db,1,restore,actor)).duplicate,true);
+const restoredStay=sql.prepare('SELECT * FROM stays WHERE id=1').get();
+assert.equal(JSON.parse(restoredStay.intake).scheduled_pickup,undefined);assert.equal(restoredStay.agreed_total,1000);
+assert.equal(restoredStay.charged_nights,2);assert.equal(restoredStay.actual_checkout_at,null);
+assert.equal(sql.prepare('SELECT count(*) n FROM transactions').get().n,1);
+assert.equal(sql.prepare('SELECT details FROM boarding_charges WHERE stay_id=1').get().details,invoice);
 const input={checkout:'2026-01-04',checkoutTime:'14:00'};
 let quote=await quoteStayExtension(db,1,input,actor);
 assert.equal(quote.status,'ready');assert.equal(quote.added_cents,37500);assert.equal(quote.total_cents,137500);assert.equal(quote.due_cents,77500);

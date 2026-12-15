@@ -4,6 +4,7 @@ import {bookingForecast,bookingForecastMonths,pendingBookings,bookingCalendar} f
 import {careTemplates,validCareTemplates,defaultCareTemplates,englishCareTemplates} from './care_templates.mjs';
 const sql=new DatabaseSync(':memory:');
 sql.exec(`CREATE TABLE appointments(id INTEGER PRIMARY KEY,booking_number,customer_id,checkin,checkout,charged_nights,agreed_total,status,stay_id);
+CREATE TABLE stays(id INTEGER PRIMARY KEY,checkout,intake);
 CREATE TABLE customers(id INTEGER PRIMARY KEY,name);CREATE TABLE dogs(id INTEGER PRIMARY KEY,name,customer_id,archived);
 CREATE TABLE dog_photos(dog_id);CREATE TABLE appointment_dogs(appointment_id,dog_id,nightly_rate_cents);
 CREATE TABLE boarding_charges(appointment_id,stay_id,details,extra_charges TEXT DEFAULT '[]');
@@ -24,6 +25,9 @@ assert.deepEqual({...summary},{booking_count:31,unpriced_count:1,total_cents:300
 const first=await pendingBookings(db,0,'');assert.equal(first.bookings.length,25);assert.deepEqual(first.forecast,summary);
 const filtered=await pendingBookings(db,0,'nothing');assert.equal(filtered.bookings.length,0);assert.deepEqual(filtered.forecast,summary);
 assert.deepEqual((await bookingCalendar(db,'2026-11-01','2026-11-30')).forecast,summary);
+sql.prepare('INSERT INTO stays VALUES(?,?,?)').run(9,'2026-11-04',JSON.stringify({scheduled_pickup:{day:'2026-11-02',time:'09:00'}}));
+assert.equal((await bookingCalendar(db,'2026-11-02','2026-11-02')).bookings.find(b=>b.stay_id===9).checkout,'2026-11-02');
+assert(!(await bookingCalendar(db,'2026-11-03','2026-11-03')).bookings.some(b=>b.stay_id===9));
 // One overpaid booking must not clear another booking's outstanding balance.
 sql.exec(`INSERT INTO transactions VALUES(2,'deposit',1250),(3,'deposit',1000),(31,'deposit',75);
 INSERT INTO appointments VALUES(34,'NOPRICE',1,'2026-11-01','2026-11-04',3,0,'pending',NULL);

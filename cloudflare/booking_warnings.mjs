@@ -1,3 +1,4 @@
+import {pickupDaySql} from './pickup_schedule.mjs';
 // Reuse the same ordered snapshot in the read and the conditional write.
 export const bookingSnapshot = `
   SELECT json_object(
@@ -13,11 +14,11 @@ export const bookingSnapshot = `
         AND a.checkin<=? AND a.checkout>=?
       UNION ALL
       SELECT COALESCE(substr(s.actual_checkin_at,1,10),s.checkin),
-        COALESCE(substr(s.actual_checkout_at,1,10),s.checkout),sd.dog_id
+        COALESCE(substr(s.actual_checkout_at,1,10),${pickupDaySql}),sd.dog_id
       FROM stays s JOIN stay_dogs sd ON sd.stay_id=s.id
       WHERE s.status!='cancelled' AND s.cancelled_at IS NULL AND s.id IS NOT ?
         AND COALESCE(substr(s.actual_checkin_at,1,10),s.checkin)<=?
-        AND COALESCE(substr(s.actual_checkout_at,1,10),s.checkout)>=?
+        AND COALESCE(substr(s.actual_checkout_at,1,10),${pickupDaySql})>=?
       ORDER BY start,finish,dog_id
     )))
   ) AS snapshot

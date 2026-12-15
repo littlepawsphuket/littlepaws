@@ -1,3 +1,4 @@
+import {scheduledDaySql,pickupRefundedSql,effectiveBoardingSql,pickupTrackedSql} from './pickup_schedule.mjs';
 import {bookingExtrasSql,stayExtrasSql,bookingExtras,extraCatalog} from './booking_extras.mjs';
 import {bookingRewardRefunds} from './rewards/precheckin_cash.mjs';
 import {addPassBadges} from './stay_pass/booking_badges.mjs';
@@ -64,7 +65,7 @@ export async function pendingBookings(db, after, search) {
 export async function bookingDetails(db, id) {
   const [details, dogs, payments] = await db.batch([
     db.prepare(`SELECT a.id,a.customer_id,a.cloud_revision,a.booking_number,a.booked_at,a.checkin,a.checkout,a.charged_nights,a.service_type,
-      a.status,a.stay_id,a.note,a.discount_cents,a.rounding_cents,c.name AS customer,
+      a.status,a.stay_id,(${pickupTrackedSql}) AS pickup_tracked,${pickupRefundedSql} AS pickup_refunded_cents,${effectiveBoardingSql}+${bookingExtrasSql()} AS current_total_cents,a.note,a.discount_cents,a.rounding_cents,c.name AS customer,
       COALESCE(NULLIF(TRIM(c.owner_phone || ' / ' || c.line_id,' /'),''),c.contact) AS contact,
       ROUND(COALESCE(s.agreed_total,a.agreed_total)*100) AS boarding_cents,
       ROUND(COALESCE(s.agreed_total,a.agreed_total)*100)+${bookingExtrasSql()} AS total_cents
@@ -87,8 +88,8 @@ export async function bookingDetails(db, id) {
   const paidCents = payments.results.reduce((sum, payment) => sum + payment.amount_cents, 0)+(booking.stay_id?pricing?.stay_pass?.precheckin_cash_adjustment_cents||pricing?.rewards_redemption?.precheckin_cash_adjustment_cents||0:pricing?.booking_cash_adjustment_cents||0);
   const cashHistory=booking.stay_id?pricing?.stay_pass?.precheckin_cash_history||pricing?.rewards_redemption?.precheckin_cash_history||[]:pricing?.booking_cash_adjustment_cents?(pricing?.rewards_redemption?(await bookingRewardRefunds(db,id,pricing))?.history||[]:(await bookingCashRefunds(db,id)).history):[];
   return {
-    ...booking, extra_charges:await bookingExtras(db,id),extra_snapshot:(await db.prepare('SELECT extra_charges FROM boarding_charges WHERE appointment_id=?').bind(id).first())?.extra_charges??null,extra_types:await extraCatalog(db), refunds:cashHistory.map(row=>({date:row.occurred_on,received_time:row.received_time,amount:row.amount_cents/100,note:''})),pricing, dogs: dogs.results, payments: payments.results, paid_cents: paidCents,
-    balance_cents: quotePending ? null : Math.max(0, booking.total_cents - paidCents),
+    ...booking, extra_charges:await bookingExtras(db,id),extra_snapshot:(await db.prepare('SELECT extra_charges FROM boarding_charges WHERE appointment_id=?').bind(id).first())?.extra_charges??null,extra_types:await extraCatalog(db), refunds:cashHistory.map(row=>({date:row.occurred_on,received_time:row.received_time,amount:row.amount_cents/100,note:''})),pricing, dogs: dogs.results, payments: payments.results, paid_cents: paidCents-(booking.pickup_refunded_cents||0),
+    balance_cents: quotePending ? null : Math.max(0, (booking.pickup_tracked?booking.current_total_cents:booking.total_cents) - paidCents+(booking.pickup_refunded_cents||0)),
   };
 }
 
@@ -172,11 +173,11 @@ export async function bookingCalendar(db, start, end) {
     return null;
   }
   const [bookings,holidays] = await db.batch([
-    db.prepare(`SELECT a.id,a.checkin,a.checkout,a.booking_number,a.stay_id,c.name AS customer,
+    db.prepare(`SELECT a.id,a.checkin,COALESCE(${scheduledDaySql},a.checkout) AS checkout,a.booking_number,a.stay_id,c.name AS customer,
       (SELECT group_concat(d.name, ', ') FROM appointment_dogs ad JOIN dogs d ON d.id=ad.dog_id
         WHERE ad.appointment_id=a.id) AS dogs
-      FROM appointments a JOIN customers c ON c.id=a.customer_id
-      WHERE a.status='pending' AND a.checkin<=? AND a.checkout>=?
+      FROM appointments a JOIN customers c ON c.id=a.customer_id LEFT JOIN stays s ON s.id=a.stay_id
+      WHERE a.status='pending' AND a.checkin<=? AND COALESCE(${scheduledDaySql},a.checkout)>=?
       ORDER BY a.checkin,a.id`).bind(end,start),
     db.prepare(`SELECT id,name,starts_on,ends_on FROM shop_holidays
       WHERE starts_on<=? AND ends_on>=? ORDER BY starts_on,id`).bind(end,start),

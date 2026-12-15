@@ -1,3 +1,4 @@
+import {pickupDaySql} from './pickup_schedule.mjs';
 import {googleEnabled,googleSession,createGoogleChallenge,finishGoogleLogin,logoutGoogle,isGoogleCookie} from './staff_google_auth.mjs';
 import {staffGooglePrivacy,staffGooglePage} from './staff_google_pages.mjs';
 import {googleUserAdmin} from './staff_google_admin.mjs';
@@ -46,7 +47,7 @@ import {selectedTheme,systemSettings,saveSystemSetting,writeHoliday} from "./sys
 import { outstandingPage } from "./staff_ui.mjs";
 import {accountDetails,userDirectory,saveUser,saveProfile,changePassword,userPhoto,saveUserPhoto,recheckIn} from './staff_users.mjs';
 import {quoteStayExtension,extendStay} from './stay_extensions.mjs';
-import {readPickupEstimate} from './early_pickup.mjs';
+import {readPickupEstimate,savePickupSchedule,refundReview,recordPickupRefund} from './early_pickup.mjs';
 import {editStay} from './stay_edits.mjs';
 import {cloudSnapshot,backupMedia} from './cloud_backup.mjs';
 import {manualPage,guideImages} from './manual.mjs';
@@ -339,9 +340,25 @@ export default {
           conflict:409,duplicate:409,last_admin:409,rate_limited:429}[result.status] || 400);
       }
       if(pickupEstimateMatch){
+        const id=Number(pickupEstimateMatch[1]),refund=url.searchParams.has('booking');
+        const bookingId=Number(url.searchParams.get('booking'));
+        // Keep operational dates, balances and the ledger readable during a write pause.
+        if(env.STAFF_PICKUP_WRITES_PAUSED==='1'){
+          if(request.method==='POST')return json({status:'writes_paused'},409);
+          if(refund)return json({status:'manual_review'});
+        }
+
+        if(request.method==='POST'){
+          if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);
+          if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid_content_type'},415);
+          const form=await smallJson(request,2048);if(!form)return json({status:'invalid'},400);
+          const result=refund?await recordPickupRefund(env.DB,id,{...form,bookingId},user):await savePickupSchedule(env.DB,id,form,user);
+          if(refund&&result.status==='saved'&&!result.replayed)await queueServiceRewards(env,{stayId:id},user);
+          return json(result,result.status==='saved'?200:409);
+        }
         if(request.method!=='GET')return json({status:'method_not_allowed'},405);
-        const result=await readPickupEstimate(env.DB,Number(pickupEstimateMatch[1]),url.searchParams.get('day'),url.searchParams.get('time'),user);
-        return json(result,result.status==='not_found'?404:200);
+        const result=refund?await refundReview(env.DB,id,bookingId,user):await readPickupEstimate(env.DB,id,url.searchParams.get('day'),url.searchParams.get('time'),user);
+        return json(env.STAFF_PICKUP_WRITES_PAUSED==='1'?{...result,can_schedule:false}:result,result.status==='not_found'?404:200);
       }
       if(extensionMatch){
         if(request.method!=='POST')return json({status:'method_not_allowed'},405);
@@ -349,7 +366,7 @@ export default {
         if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid_content_type'},415);
         const form=await smallJson(request,8192);if(!form)return json({status:'invalid'},400);
         const result=await (extensionMatch[2] ? quoteStayExtension : extendStay)(env.DB,Number(extensionMatch[1]),form,user);
-        if(!extensionMatch[2]&&result.status==='saved')await queueServiceRewards(env,{stayId:Number(extensionMatch[1])},user);
+        if(!extensionMatch[2]&&result.status==='saved'&&!result.schedule_only)await queueServiceRewards(env,{stayId:Number(extensionMatch[1])},user);
         return json(result,{ready:200,saved:200,not_found:404,invalid:400}[result.status]||409);
       }
       if(staySummaryMatch && request.method==='PUT'){
@@ -772,7 +789,7 @@ export default {
         const predicate = current
           ? "s.status='checked_in' AND COALESCE(substr(s.actual_checkin_at,1,10),s.checkin)<=date('now','+7 hours')"
           : `s.payment_tracking=1 AND s.status!='cancelled' AND ${stayBalance}>0`;
-        const {results} = await env.DB.prepare(`SELECT s.id,s.stay_number,s.status,s.checkin,s.checkout,${stayCardDogs} AS dog_photos,
+        const {results} = await env.DB.prepare(`SELECT s.id,s.stay_number,s.status,s.checkin,${pickupDaySql} AS checkout,${stayCardDogs} AS dog_photos,
             c.name AS customer,
             (SELECT group_concat(d.name, ', ') FROM stay_dogs sd JOIN dogs d ON d.id=sd.dog_id
               WHERE sd.stay_id=s.id) AS dogs,

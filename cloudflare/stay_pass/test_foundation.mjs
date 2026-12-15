@@ -19,7 +19,7 @@ const sqlite=new DatabaseSync(':memory:');sqlite.exec(`PRAGMA foreign_keys=ON; C
  CREATE TABLE staff_access_identities(user_id,email); INSERT INTO staff_access_identities VALUES(1,'admin@example.test'),(2,'staff@example.test'),(3,'off@example.test');
  CREATE TABLE customers(id INTEGER PRIMARY KEY,name,archived INTEGER DEFAULT 0); INSERT INTO customers(id,name) VALUES(1,'Synthetic owner'),(2,'Other owner');
  CREATE TABLE dogs(id INTEGER PRIMARY KEY,customer_id,name,size,archived);INSERT INTO dogs VALUES(1,1,'Test dog','small',0),(2,2,'Other','small',0),(3,1,'Large dog','large',0);
- CREATE TABLE stays(id INTEGER PRIMARY KEY,customer_id,status,cancelled_at,checkin DEFAULT '2026-01-01',checkout DEFAULT '2026-01-03',actual_checkin_at,actual_checkout_at);INSERT INTO stays(id,customer_id,status,cancelled_at) VALUES(1,1,'checked_in',NULL);
+ CREATE TABLE stays(id INTEGER PRIMARY KEY,customer_id,status,cancelled_at,checkin DEFAULT '2026-01-01',checkout DEFAULT '2026-01-03',actual_checkin_at,actual_checkout_at,intake TEXT DEFAULT '{}');INSERT INTO stays(id,customer_id,status,cancelled_at) VALUES(1,1,'checked_in',NULL);
  CREATE TABLE appointments(id INTEGER PRIMARY KEY,customer_id,stay_id,status DEFAULT 'pending',checkin,checkout,charged_nights,service_type,discount_cents DEFAULT 0,cloud_revision);INSERT INTO appointments(id,customer_id,stay_id) VALUES(1,1,1);
  CREATE TABLE appointment_dogs(appointment_id,dog_id,nightly_rate_cents INTEGER DEFAULT 40000);INSERT INTO appointment_dogs(appointment_id,dog_id) VALUES(1,1),(1,3);
  CREATE TABLE stay_dogs(stay_id,dog_id);INSERT INTO stay_dogs VALUES(1,1);
