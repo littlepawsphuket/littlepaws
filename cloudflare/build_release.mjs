@@ -5,6 +5,7 @@ import {resolve,join,dirname,isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {imageFontManifest} from './stay_pass/image_fonts.mjs';
 import {uiAssetManifest} from './ui_asset_manifest.mjs';
 const output=process.argv[2];if(!output||!isAbsolute(output))throw Error('Provide a new absolute output directory.');
 const source=dirname(fileURLToPath(import.meta.url)),root=resolve(output),target=join(root,'cloudflare');if(root===source||source.startsWith(root+'/'))throw Error('Use a separate build directory');
@@ -30,6 +31,13 @@ await writeFile(join(target,'staff_build.mjs'),
   'export const staffRevision = '+JSON.stringify(version)+';\n'+
   'export const staffWordmark = '+JSON.stringify(await bundledPng('little-paws-logo.png'))+';\n'+
   'export const staffPetIcon = '+JSON.stringify(await bundledPng('little-paws-icon.png'))+';\n');
+const fonts={};
+for(const [family,name,hash,limit] of imageFontManifest){
+ const bytes=await readFile(join(source,'stay_pass','prototype_assets',name));
+ if(bytes.length>limit||createHash('sha256').update(bytes).digest('hex')!==hash)throw Error('Invalid card font: '+name);
+ fonts[family]=bytes.toString('base64');
+}
+await writeFile(join(target,'stay_pass','image_fonts.mjs'),'export const imageFontManifest='+JSON.stringify(imageFontManifest)+';\nexport const bundledImageFonts='+JSON.stringify(fonts)+';\n');
 // Dependencies are installed locally by the existing application, never bundled
 // from arbitrary personal folders. This link is only for the local build step.
 await symlink(join(source,'node_modules'),join(target,'node_modules'),'dir');
