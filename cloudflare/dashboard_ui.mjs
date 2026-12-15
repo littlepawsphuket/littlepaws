@@ -233,14 +233,15 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     const forecast=Object.assign(node('section'),{className:'card overview-forecast'}),f=data.forecast||{};
     forecast.append(node('h2','แนวโน้มจากการจอง'),node('p','การจองที่รอเช็กอินทั้งหมด · '+(f.booking_count||0)+' '+translateLabel('รายการ')),
       node('p','ประมาณการตามการจอง ยังไม่ใช่รายรับจริง และอาจเปลี่ยนเมื่อเลื่อนหรือยกเลิก'));
-    function amounts(record,count){
+    function amounts(record,count,monthly=false){
       const list=node('dl');
       list.className='overview-amounts';
       for(const [field,label] of [['total_cents','ยอดจองรวม'],['deposit_cents','รับมัดจำแล้ว'],['balance_cents','ยอดรอรับชำระ']]){
         if(record[field]==null)continue;
         const unpriced=count>0 && count===record.unpriced_count && field!=='deposit_cents';
+        const caption=monthly && record.unpriced_count && field==='deposit_cents'?'มัดจำที่รับแล้วเฉพาะการจองที่ตั้งราคา':label;
         const group=node('div');
-        group.append(node('dt',translateLabel(label)),node('dd',unpriced?translateLabel('ยังไม่ตั้งราคา'):baht.format(record[field]/100)));
+        group.append(node('dt',translateLabel(caption)),node('dd',unpriced?translateLabel('ยังไม่ตั้งราคา'):monthly && count===record.unpriced_count && field==='deposit_cents'?'—':baht.format(record[field]/100)));
         list.append(group);
       }
       return list;
@@ -252,7 +253,8 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     showUnpriced(forecast,f);
     for(const month of data.forecast_months||[]){
       const section=Object.assign(node('section'),{className:'overview-month'});
-      section.append(node('h3',monthLabel(month.month)+' · '+month.bookings+' '+translateLabel('รายการ')),amounts(month,month.bookings));
+      const count=month.bookings+(month.unpriced_count||0);
+      section.append(node('h3',monthLabel(month.month)+' · '+count+' '+translateLabel('รายการ')),amounts(month,count,true));
       showUnpriced(section,month);
       forecast.append(section);
     }

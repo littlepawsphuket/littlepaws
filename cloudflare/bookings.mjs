@@ -14,14 +14,29 @@ export const bookingDepositedSql = `(COALESCE((SELECT SUM(ROUND(t.amount * 100))
 
 const deposited=bookingDepositedSql;
 
+const forecastBalance = `COALESCE(SUM(CASE WHEN ${quotePending} THEN 0
+      ELSE MAX(0,(ROUND(a.agreed_total*100)+${bookingExtrasSql()})-${deposited}) END),0)`;
+
+// The legacy monthly count, total and deposit cover priced bookings only.
+export async function bookingForecastMonths(db) {
+  const {results} = await db.prepare(`SELECT substr(a.checkin,1,7) AS month,
+    COUNT(CASE WHEN NOT ${quotePending} THEN 1 END) AS bookings,
+    COALESCE(SUM(CASE WHEN NOT ${quotePending} THEN ROUND(a.agreed_total*100)+${bookingExtrasSql()} END),0) AS total_cents,
+    COALESCE(SUM(CASE WHEN NOT ${quotePending} THEN ${deposited} END),0) AS deposit_cents,
+    ${forecastBalance} AS balance_cents,
+    COUNT(CASE WHEN ${quotePending} THEN 1 END) AS unpriced_count
+    FROM appointments a WHERE a.status='pending' AND a.stay_id IS NULL
+    GROUP BY substr(a.checkin,1,7) ORDER BY month`).bind().all();
+  return results;
+}
+
 // Aggregate the full waiting queue, independently of page size and calendar cells.
 export async function bookingForecast(db) {
   return db.prepare(`SELECT COUNT(*) AS booking_count,
     COALESCE(SUM(CASE WHEN ${quotePending} THEN 1 ELSE 0 END),0) AS unpriced_count,
     COALESCE(SUM(CASE WHEN ${quotePending} THEN 0 ELSE (ROUND(a.agreed_total*100)+${bookingExtrasSql()}) END),0) AS total_cents,
     COALESCE(SUM(${deposited}),0) AS deposit_cents,
-    COALESCE(SUM(CASE WHEN ${quotePending} THEN 0
-      ELSE MAX(0,(ROUND(a.agreed_total*100)+${bookingExtrasSql()})-${deposited}) END),0) AS balance_cents
+    ${forecastBalance} AS balance_cents
     FROM appointments a WHERE a.status='pending' AND a.stay_id IS NULL`).bind().first();
 }
 

@@ -1,5 +1,4 @@
-import {bookingExtrasSql} from './booking_extras.mjs';
-import {bookingForecast,bookingDepositedSql} from './bookings.mjs';
+import {bookingForecast,bookingForecastMonths} from './bookings.mjs';
 import {dashboardFinance} from "./dashboard_finance.mjs";
 import {validDogPhotoKey} from "./timeline.mjs";
 
@@ -51,12 +50,7 @@ export async function dashboardOverview(db,from,to) {
       WHERE COALESCE(t.payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<? ORDER BY occurred_on DESC,t.id DESC LIMIT 10`).bind(start,end),
   ]);
   const forecast=await bookingForecast(db);
-  const forecastMonths=(await db.prepare(`SELECT substr(a.checkin,1,7) month,COUNT(*) bookings,COALESCE(SUM(ROUND(a.agreed_total*100)+${bookingExtrasSql()}),0) total_cents,
-    COALESCE(SUM(${bookingDepositedSql}),0) deposit_cents
-    FROM appointments a WHERE a.status='pending' AND a.stay_id IS NULL
-    AND EXISTS(SELECT 1 FROM appointment_dogs ad WHERE ad.appointment_id=a.id)
-    AND NOT EXISTS(SELECT 1 FROM appointment_dogs ad WHERE ad.appointment_id=a.id AND ad.nightly_rate_cents IS NULL)
-    GROUP BY substr(a.checkin,1,7) ORDER BY month`).all()).results;
+  const forecastMonths=await bookingForecastMonths(db);
   const hasRewards=!!await db.prepare("SELECT name FROM sqlite_master WHERE name='rewards_memberships'").first();
   const vipCustomers=new Set((hasRewards?await db.prepare("SELECT customer_id FROM rewards_memberships WHERE tier='vip' AND julianday(vip_starts_at)<=julianday('now') AND julianday(vip_expires_at)>julianday('now')").all():{results:[]}).results.map(m=>m.customer_id));
   const withPhoto = ({object_key,...dog}) => ({...dog,is_vip:vipCustomers.has(dog.customer_id),has_photo:validDogPhotoKey(object_key,dog.dog_id)});
