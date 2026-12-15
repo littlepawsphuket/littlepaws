@@ -37,3 +37,20 @@ const vipHtml=await(await worker.fetch(new Request(root),env)).text();assert(vip
 sql.exec("UPDATE rewards_memberships SET tier='member'");const memberHtml=await(await worker.fetch(new Request(root),env)).text();assert(memberHtml.includes('class="rewards-member-timeline"'));assert(memberHtml.includes('PAWS MEMBER'));assert(!memberHtml.includes('<span class="timeline-avatar-crown">'));sql.exec("UPDATE rewards_memberships SET tier='vip'");
 console.log('Actual membership rendering passed: Member and VIP headers and tier permissions preserved; shared palette and VIP crown preserved.');
 export {env,sql};
+
+// The service badge must follow actual service state, independent of planned dates.
+const originalStay=sql.prepare('SELECT status,actual_checkout_at,checkout FROM stays WHERE id=1').get();
+try{
+ for(const lang of ['th','en'])for(const [status,checkout,badge,label]of [
+  ['checked_in','2020-01-01','staying',lang==='en'?'Staying with us':'กำลังเข้าพัก'],
+  ['completed','2099-12-31','home',lang==='en'?'Back home':'กลับบ้านแล้ว']
+ ]){
+  sql.prepare('UPDATE stays SET status=?,actual_checkout_at=?,checkout=? WHERE id=1').run(status,new Date().toISOString(),checkout);
+  const response=await worker.fetch(new Request(root+'?lang='+lang),env),html=await response.text();assert.equal(response.status,200);
+  assert.equal((html.match(/class="journal-stay-status"/g)||[]).length,1);
+  assert(html.includes(`data-stay-status="${badge}"`));assert(html.includes(label));
+  assert(html.indexOf('class="journal-stay-status"')<html.indexOf('<h2 data-diary-heading'));
+ }
+ assert(!journalParts({events:[],link:{name:'Demo',status:'pending'},route:'/updates/demo'}).cover.includes('class="journal-stay-status"'));
+}finally{sql.prepare('UPDATE stays SET status=?,actual_checkout_at=?,checkout=? WHERE id=1').run(originalStay.status,originalStay.actual_checkout_at,originalStay.checkout);}
+console.log('Stay status badge passed: actual checked-in/completed state, planned dates ignored, TH/EN and single cover placement.');
