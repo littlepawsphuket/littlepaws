@@ -130,7 +130,7 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app dialog::backdrop{background:#30261d66}
   .staff-app .intake-details,.staff-app .checkin-terms{background:#fff;border-color:#eddfce}
   .staff-app .intake-choice label{min-height:44px}
-  .staff-app .site-footer{font-size:14px}
+  .staff-app .site-footer{font-size:14px;text-align:center}
   .staff-app .site-footer p{margin-top:.5rem}
   .staff-app .account-menu-panel p{font-size:12px;padding:0 .65rem;color:#718077}
   .staff-app .account-menu-panel a{color:var(--brand-teal)}
