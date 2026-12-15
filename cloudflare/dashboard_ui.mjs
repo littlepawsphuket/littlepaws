@@ -7,15 +7,21 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     element.onclick = action;
     return element;
   };
-  function photo(dog) {
+  function photo(dog,upcoming=false) {
     const avatar = Object.assign(node("span"),{className:"dog-avatar"});
-    if (dog.has_photo) avatar.append(Object.assign(node("img"),{
-      src:"/api/customers/"+dog.customer_id+"/dogs/"+dog.dog_id+"/photo",alt:dog.dog,loading:"lazy",width:64,height:64,
-    }));
-    else {
-      avatar.append(Object.assign(node("img"),{src:"/static/little-paws-icon.png",alt:"",width:64,height:64}));
+    const image = Object.assign(node("img"),{width:64,height:64});
+    function defaultPhoto(){
+      image.alt="";
       avatar.setAttribute("aria-label","สุนัข "+dog.dog);
+      image.src="/static/little-paws-icon.png";
     }
+    if(dog.has_photo){
+      image.alt=dog.dog;
+      image.loading="lazy";
+      if(upcoming)image.addEventListener("error",defaultPhoto,{once:true});
+      image.src="/api/customers/"+dog.customer_id+"/dogs/"+dog.dog_id+"/photo";
+    }else defaultPhoto();
+    avatar.append(image);
     if(!dog.is_vip)return avatar;
     const portrait=Object.assign(node('span'),{className:'dashboard-pet-portrait'}),frame=Object.assign(node('span'),{className:'dashboard-vip-photo'}),crown=Object.assign(node('span'),{className:'dashboard-vip-crown'});
     crown.setAttribute('aria-hidden','true');crown.innerHTML='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 10 6 6 5-10 5 10 6-6-3 14H8Z"/><path d="M9 28h14"/></svg>';
@@ -130,7 +136,7 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       const countdown = dog.days_until>0 ? "อีก "+dog.days_until+" วันจะเข้าพัก" :
         dog.days_until === 0 ? "เข้าพักวันนี้" : "เลยวันเข้าพัก "+(-dog.days_until)+" วัน";
       const badge = Object.assign(node("strong",countdown),{className:dog.days_until === 0 ? "pickup-today" : "boarding-duration"});
-      heading.append(photo(dog),badge);
+      heading.append(photo(dog,true),badge);
       const period = Object.assign(node("div"),{className:"boarding-period"});
       period.append(node("small",dateLabel(dog.checkin)+" ถึง "+dateLabel(dog.checkout)),
         Object.assign(node("strong",dog.charged_nights+" "+(dog.service_type === "monthly" ? "เดือน" : "วัน")),{className:"boarding-duration"}));

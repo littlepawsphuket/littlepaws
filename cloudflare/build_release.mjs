@@ -20,12 +20,16 @@ const tags=execFileSync('git',['tag','--points-at','HEAD','--list','staff-*'],{c
   .trim().split('\n').filter(tag=>/^staff-\d{4}\.\d{2}\.\d{2}\.[1-9]\d*$/.test(tag));
 if(!modified && tags.length>1)throw Error('Multiple staff release tags point at HEAD');
 const version=modified?revision+'-modified':tags[0]||revision;
-const logoName='little-paws-logo.png',logo=await readFile(resolve(source,'../app/static',logoName));
-const [etag,,size,hash]=uiAssetManifest[logoName];
-if(logo.length!==size || createHash('sha256').update(logo).digest('hex')!==hash)throw Error('Staff wordmark differs from the asset manifest');
+async function bundledPng(name){
+ const bytes=await readFile(resolve(source,'../app/static',name));
+ const [etag,,size,hash]=uiAssetManifest[name];
+ if(bytes.length!==size || createHash('sha256').update(bytes).digest('hex')!==hash)throw Error(name+' differs from the asset manifest');
+ return [etag,bytes.toString('base64')];
+}
 await writeFile(join(target,'staff_build.mjs'),
   'export const staffRevision = '+JSON.stringify(version)+';\n'+
-  'export const staffWordmark = '+JSON.stringify([etag,logo.toString('base64')])+';\n');
+  'export const staffWordmark = '+JSON.stringify(await bundledPng('little-paws-logo.png'))+';\n'+
+  'export const staffPetIcon = '+JSON.stringify(await bundledPng('little-paws-icon.png'))+';\n');
 // Dependencies are installed locally by the existing application, never bundled
 // from arbitrary personal folders. This link is only for the local build step.
 await symlink(join(source,'node_modules'),join(target,'node_modules'),'dir');

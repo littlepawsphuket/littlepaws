@@ -86,8 +86,8 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .boarding-list .upcoming-dog-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px}
   .staff-app .boarding-list .upcoming-dog-heading>strong{max-width:100%;white-space:normal;overflow-wrap:anywhere}
   /* Keep upcoming photos clipped even when the separate shared stylesheet is unavailable. */
-  .staff-app .upcoming-dog-heading .dog-avatar:has(>img[src^="/api/customers/"]){display:inline-grid;width:64px;height:64px;box-sizing:border-box;overflow:hidden;border-radius:14px;flex:none}
-  .staff-app .upcoming-dog-heading .dog-avatar>img[src^="/api/customers/"]{display:block;width:100%;height:100%;object-fit:cover}
+  .staff-app .upcoming-dog-heading .dog-avatar{display:inline-grid;width:64px;height:64px;box-sizing:border-box;overflow:hidden;border-radius:14px;flex:none}
+  .staff-app .upcoming-dog-heading .dog-avatar>img{display:block;width:100%;height:100%;object-fit:cover}
   .staff-app .boarding-list .current-dog-identity .dog-avatar{margin:0;flex:none}
   .staff-app .boarding-list .boarding-duration{font-size:12px}
   .staff-app .boarding-checkout-actions button{padding:7px 10px;font-size:14px}
