@@ -85,3 +85,9 @@ html[lang=th] [data-public-club] .hero h1{font-size:clamp(36px,4.4vw,64px);line-
 .little-host-note{display:flex;align-items:center;gap:16px;margin-top:24px;font-size:14px;color:#746153}.little-host-note img{width:76px;height:76px;object-fit:cover;object-position:50% 40%;border-radius:50%;border:2px solid #e6c6a0}
 
 [data-public-club] .hero-image figcaption{position:static;background:#f4e5d1;color:#4a2915;padding:16px 24px;font-size:21px}[data-public-club] .hero-image figcaption small{color:#746153}.timeline-showcase-photo{height:320px;object-position:50% 25%}@media(max-width:640px){.timeline-showcase-photo{height:300px}}
+
+/* Readable secondary copy on the dark membership surface. */
+body[data-public-club] .club.dark{background:linear-gradient(130deg,#603d24,#80502d);color:#fff8ef}
+body[data-public-club] .club.dark :is(.points .eyebrow,.points .section-intro,.points .section-heading>p:last-child,.points-options span,.points-options small,.points-options .fine-print,.club-actions .light-link,details p){color:#f8ead8;opacity:1}
+body[data-public-club] .club.dark .club-actions .light-link{border-color:#e6c6a0}
+body[data-public-club] .club.dark .club-actions .light-link:hover{color:#fff}
