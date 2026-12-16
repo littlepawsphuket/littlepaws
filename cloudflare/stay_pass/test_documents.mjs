@@ -21,3 +21,9 @@ console.log('Checkout customer documents passed: TH/EN PDF and image show origin
 
 for(const lang of ['th','en'])for(const format of ['pdf','png']){const html=documentHtml({...booking,lang,format,kind:'stay',pricing:{version:1,service:'overnight',rows:[],stay_pass:{...pass,cancellation_cash_fees_cents:20000}},total_cents:82500,due_cents:52500,payments:[],refunds:[]});assert(html.includes(lang==='en'?'Cancellation fees carried from the booking':'ค่าบริการยกเลิกที่รวมมาจากการจอง'));assert(html.includes('200.00'));assert(html.includes('825.00'));assert(!html.includes('NaN'));}
 console.log('Carried cancellation fee documents passed: separate fixed fee visible in TH/EN PDF and PNG alongside the combined bill.');
+
+// Historical agreement wording is presented consistently without editing its stored source.
+const signedTerms={title:'เงื่อนไขการฝากเลี้ยง',intro:'รายละเอียดเงื่อนไข',sections:[{heading:'เงื่อนไขการรับฝาก',items:['ปฏิบัติตามเงื่อนไข <ตัวอย่าง>']}]},savedTerms=JSON.stringify(signedTerms);
+const agreementPdf=documentHtml({...booking,kind:'stay',format:'pdf',terms:signedTerms});
+assert(agreementPdf.includes('ข้อตกลงการฝากเลี้ยง'));assert(agreementPdf.includes('ปฏิบัติตามข้อตกลง &lt;ตัวอย่าง&gt;'));assert(!agreementPdf.includes('เงื่อนไข'));assert.equal(JSON.stringify(signedTerms),savedTerms);
+console.log('Historical agreement PDF wording passed: updated titles/body, original snapshot preserved, HTML escaping retained.');

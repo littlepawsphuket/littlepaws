@@ -1,3 +1,4 @@
+import {customerAgreementText} from './customer_agreement.mjs';
 import {customerColors} from './customer_palette.mjs';
 import {customerDocumentCss} from './customer_document_theme.mjs';
 import {depositReceiptImage} from './deposit_receipt_image.mjs';
@@ -73,9 +74,9 @@ function signatureImage(value) {
 
 function termsSection(terms) {
   if (!Array.isArray(terms?.sections)) return "";
-  return `<section class="terms"><h2>${escape(terms.title)}</h2><p>${escape(terms.intro)}</p>${terms.sections.map((section) =>
-    `<h3>${escape(section.heading)}</h3><ul>${Array.isArray(section.items)
-      ? section.items.map((item) => `<li>${escape(item)}</li>`).join("") : ""}</ul>`).join("")}</section>`;
+  return `<section class="terms"><h2>${escape(customerAgreementText(terms.title))}</h2><p>${escape(customerAgreementText(terms.intro))}</p>${terms.sections.map((section) =>
+    `<h3>${escape(customerAgreementText(section.heading))}</h3><ul>${Array.isArray(section.items)
+      ? section.items.map((item) => `<li>${escape(customerAgreementText(item))}</li>`).join("") : ""}</ul>`).join("")}</section>`;
 }
 
 function intakeSection(intake,t,lang) {
