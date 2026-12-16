@@ -64,6 +64,8 @@ export const modernJournalCss=`
 body[data-journal][data-customer-brand] main{max-width:1040px}
 body[data-journal][data-customer-brand] main>header.timeline-header{padding:24px;border-radius:24px}
 body[data-journal][data-customer-brand] .journal-cover{display:grid;grid-template-columns:180px minmax(0,1fr);align-items:stretch;border-radius:22px}
+body[data-journal][data-customer-brand] .journal-cover:not(:has(>a)){display:block}
+body[data-journal][data-customer-brand] .journal-cover:not(:has(>a)) .journal-cover-meta{padding-left:0;min-height:0}
 body[data-journal][data-customer-brand] .journal-cover>a{display:block;min-height:100%;overflow:hidden}
 body[data-journal][data-customer-brand] .journal-cover-photo{height:100%;min-height:220px;max-height:320px;width:100%;object-fit:cover}
 body[data-journal][data-customer-brand][data-theme] .journal-cover-text{padding:24px}
