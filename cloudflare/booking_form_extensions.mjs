@@ -19,7 +19,7 @@ export function bookingRegistrationSteps({root,contactForm,add,form,notice,choic
  const message=n('p');message.setAttribute('role','status');sections[1].append(n('h2',t('เพิ่มน้องหมาในครอบครัว','Add your family pets')),message,add);add.open=true;
  if(choices.length){sections[1].insertBefore(form.querySelector('fieldset'),add);add.open=false;}
  sections[0].append(n('h2',t('ข้อมูลผู้ปกครอง','Guardian details')),contactForm);sections[2].append(notice,form);
- function activate(i){selected=i;sections.forEach((panel,j)=>{panel.hidden=i!==j;tabs[j].setAttribute('aria-current',i===j?'step':'false');});nav.scrollIntoView({block:'start',behavior:'smooth'});}
+ function activate(i){selected=i;sections.forEach((panel,j)=>{panel.hidden=i!==j;tabs[j].setAttribute('aria-current',i===j?'step':'false');});nav.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
  function go(i){if(i>selected){if(!contactForm.reportValidity())return;if(i===2&&!choices.length){message.textContent=t('กรุณาเพิ่มและบันทึกน้องหมาก่อน','Please add and save a pet first.');activate(1);return;}}activate(i);}
  names.forEach((name,i)=>{const b=n('button',(i+1)+' · '+name);b.type='button';b.onclick=()=>go(i);tabs.push(b);nav.append(b);});
  sections.forEach((panel,i)=>{panel.className='registration-step';const actions=n('div');actions.className='step-actions';if(i>0){const back=n('button',t('ย้อนกลับ','Back'));back.type='button';back.className='secondary';back.onclick=()=>activate(i-1);actions.append(back);}if(i<2){const next=n('button',t('ถัดไป','Next'));next.type='button';next.onclick=()=>go(i+1);actions.append(next);}panel.append(actions);});
