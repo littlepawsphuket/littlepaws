@@ -62,7 +62,7 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .header-controls{max-width:100%;min-width:0;flex-wrap:wrap}
   .staff-app .header-controls .language-switch{order:0;width:auto;flex-basis:auto;max-width:100%;margin-inline:0}
   .staff-app .primary-nav{gap:3px;flex:none}
-  .staff-app .primary-nav a{font-size:14px;white-space:nowrap}
+  .staff-app .app-header .primary-nav a,.staff-app .app-header .primary-nav a:hover,.staff-app .app-header .primary-nav a:focus-visible,.staff-app .app-header .primary-nav a[aria-current="page"]{text-decoration:none}.staff-app .primary-nav a{font-size:14px;white-space:nowrap}
   .staff-app #staff-banner{min-height:clamp(130px,15vw,220px)}
   .staff-app[data-theme=classic] #staff-banner{background:linear-gradient(110deg,#f1f6ef,#fff8ee,#ffede8);border-color:#eee1d1}
   .staff-app[data-theme=classic] #staff-banner .screen-heading{color:var(--brand-brown);text-shadow:none}
