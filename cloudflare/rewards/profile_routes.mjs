@@ -13,8 +13,7 @@ import {profileEnabled,profileSession,loginProfile,logoutProfile,profileResource
 import {familyPage} from './profile_page.mjs';
 import {familyProfileOverview,familyProfileSection} from './profile_data.mjs';
 import {imageAssets} from '../stay_pass/image_assets.mjs';
-import {storedUiAssetBytes} from '../ui_asset_storage.mjs';
-import {uiAssets} from '../ui_assets.mjs';
+import {customerThemeAsset} from '../customer_theme.mjs';
 import {validDogPhotoKey} from '../timeline.mjs';
 import {initialRewards} from './rules.mjs';
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
@@ -58,7 +57,7 @@ export async function familyProfileRoute(request,env){
    return font?new Response(font,{headers:{...headers,'Content-Type':'font/ttf','Cache-Control':'public, max-age=86400'}}):json({status:'unavailable'},503);
   }
   if(url.pathname==='/family/brand/logo.png'&&request.method==='GET'){
-   const embedded=uiAssets['little-paws-logo.png']?.[1],asset=embedded?{bytes:Uint8Array.from(atob(embedded),c=>c.charCodeAt(0)),type:'image/png'}:await storedUiAssetBytes('little-paws-logo.png',env);
+   const asset=await customerThemeAsset('little-paws-logo.png',env);
    return asset?new Response(asset.bytes,{headers:{...headers,'Content-Type':asset.type}}):json({status:'unavailable'},503);
   }
   if(!match)return json({status:'not_found'},404);const [,link,action='']=match,path='/family/'+link;

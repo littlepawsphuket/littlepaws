@@ -1,3 +1,4 @@
+import {staffWordmark as bundledWordmark} from './staff_build.mjs';
 import {themePalettes,presentationThemeCss} from './presentation_theme.mjs';
 import {storedUiAssetBytes} from './ui_asset_storage.mjs';
 import {uiAssets} from './ui_assets.mjs';
@@ -25,6 +26,7 @@ export function customerThemeBanner(theme,route){
 }
 export function customerThemeAsset(name,env){
  if(!/^(?:theme-(?:christmas|valentine|halloween|songkran|buddhist|japan)\.webp|mascot-(?:christmas|valentine|halloween|songkran|buddhist|japan)\.webp|balen-gucci-relax\.webp|little-paws-logo\.png)$/.test(name))return null;
+ if(name==='little-paws-logo.png'&&bundledWordmark)return {bytes:Uint8Array.from(atob(bundledWordmark[1]),c=>c.charCodeAt(0)),type:'image/png'};
  if(typeof LITTLE_PAWS_EMBED_UI_ASSETS!=='undefined'&&!LITTLE_PAWS_EMBED_UI_ASSETS)return storedUiAssetBytes(name,env);
  const asset=uiAssets[name];return asset ? {bytes:Uint8Array.from(atob(asset[1]),c=>c.charCodeAt(0)),type:name.endsWith('.png')?'image/png':'image/webp'} : null;
 }

@@ -45,3 +45,10 @@
 }
 .care-photo-fallback .care-photo-panel { width:min(1100px,calc(100vw - 24px)); box-sizing:border-box; }
 @media print { #care-photo-viewer.care-photo-viewer { display:none !important; } }
+
+/* Staff dialogs use the warm light surface; controls must share its contrast. */
+.staff-app #care-photo-viewer.care-photo-viewer{background:#FFF8EF;color:#4A2915;border:1px solid #E6C6A0}
+.staff-app #care-photo-viewer.care-photo-viewer :is(.care-photo-toolbar strong,.care-photo-navigation,.care-photo-counter,.care-photo-error){color:#4A2915}
+.staff-app #care-photo-viewer.care-photo-viewer :is(.care-photo-close,.care-photo-step){background:#80502D;border-color:#80502D;color:#FFF8EF}
+.staff-app #care-photo-viewer.care-photo-viewer :is(.care-photo-close,.care-photo-step):focus-visible{outline-color:#C58B48}
+.staff-app #care-photo-viewer.care-photo-viewer .care-photo-counter{padding:6px 12px;border-radius:999px;background:#F4E5D1;font-weight:650}
