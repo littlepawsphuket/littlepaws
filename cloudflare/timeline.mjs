@@ -184,7 +184,7 @@ async function timeline(env, token, url, printable = false) {
     ${cards}${printable?(cards?"":`<p>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`):`<p data-journal-empty${activities.results.some(e=>day==='all'||e.recorded_at.slice(0,10)===day)?' hidden':''}>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`}
     ${printable?"":journal.end.replace('<div class="journal-actions">','<div class="journal-actions">'+pdf)+journal.manifest}
     ${hours === 0 ? '' : `<footer>${linkExpiryDisplay(hours,en ? "en" : "th")}</footer>`}
-    </main>${printable ? "" : `<script src="${route}/gallery.js?v=love-invite-20261212" defer></script>`}</body></html>`;
+    </main>${printable ? "" : `<script src="${route}/gallery.js?v=review-float-20261217" defer></script>`}</body></html>`;
   return respond(html, 200, {"Content-Type": "text/html; charset=utf-8", "Content-Language": lang});
 }
 

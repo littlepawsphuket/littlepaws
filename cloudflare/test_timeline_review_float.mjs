@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {installTimelineJournal} from './timeline_journal_ui.mjs';
+let bottom=100,dialogs=[],videos=[],focused=false;const handlers={};
+const button={hidden:true},bar={getBoundingClientRect:()=>({bottom})};
+const document={body:{},activeElement:{matches:()=>focused},getElementById:id=>id==='timeline-review-top'?bar:null,querySelector:()=>button,querySelectorAll:s=>s==='video'?videos:dialogs,addEventListener:(n,f)=>handlers[n]=f};
+const window={addEventListener:(n,f)=>handlers[n]=f};let queued;
+vm.runInNewContext('('+installTimelineJournal.toString()+')(()=>{})',{document,window,innerHeight:844,innerWidth:390,requestAnimationFrame:f=>{queued=f;return 1},MutationObserver:class{observe(){}}});
+const flush=n=>{handlers[n]();queued?.();queued=null;};
+assert.equal(button.hidden,true);bottom=-1;flush('scroll');assert.equal(button.hidden,false);
+const visible={getClientRects:()=>[{}],getBoundingClientRect:()=>({top:10,bottom:300,left:0,right:300})};
+dialogs=[visible];flush('toggle');assert.equal(button.hidden,true);dialogs=[];flush('close');assert.equal(button.hidden,false);
+videos=[{...visible,paused:false,ended:false}];flush('play');assert.equal(button.hidden,true);videos[0].paused=true;flush('pause');assert.equal(button.hidden,false);
+focused=true;flush('focusin');assert.equal(button.hidden,true);focused=false;flush('focusout');assert.equal(button.hidden,false);
+bottom=10;flush('scroll');assert.equal(button.hidden,true);
+console.log('Review button passed: top bar, scrolling, gallery/dialog, video playback and focused input visibility.');

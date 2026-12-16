@@ -1,4 +1,17 @@
 export function installTimelineJournal(makeZip){
+ // Keep the review link discoverable without covering a gallery, dialog or active video.
+ const reviewBar=document.getElementById('timeline-review-top'),reviewFloat=document.querySelector('.timeline-review-float');
+ if(reviewBar&&reviewFloat){
+  let frame=0;
+  const inView=el=>{const r=el.getBoundingClientRect();return el.getClientRects().length&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;};
+  const updateReview=()=>{frame=0;const blocked=!!document.fullscreenElement||!!document.webkitFullscreenElement||[...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(inView)||[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended&&inView(v))||document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');const hide=reviewBar.getBoundingClientRect().bottom>0||blocked;if(reviewFloat.hidden!==!!hide)reviewFloat.hidden=!!hide;};
+  const queueReview=()=>{if(!frame)frame=requestAnimationFrame(updateReview);};
+  window.addEventListener('scroll',queueReview,{passive:true,capture:true});window.addEventListener('resize',queueReview,{passive:true});
+  for(const event of ['toggle','close','play','pause','ended','fullscreenchange','webkitfullscreenchange','webkitbeginfullscreen','webkitendfullscreen','focusin','focusout'])document.addEventListener(event,queueReview,true);
+  new MutationObserver(queueReview).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','hidden','aria-modal','aria-hidden']});
+  updateReview();
+ }
+
  const source=document.getElementById('journal-sources');if(!source)return;
  const en=document.documentElement.lang==='en',t=(a,b)=>en?b:a,items=[...source.querySelectorAll('a')],status=document.getElementById('journal-status'),downloads=document.getElementById('journal-downloads');
  const urls=new Map(),showError=e=>{status.textContent=e.message||t('ดำเนินการไม่สำเร็จ กรุณาลองอีกครั้ง','Unable to complete. Please try again.');};
