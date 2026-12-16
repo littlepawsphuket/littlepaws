@@ -75,7 +75,7 @@ const css = `
   .intake-choice{display:flex;flex-wrap:wrap;gap:.35rem}
   .intake-choice label{display:flex;align-items:center;padding:.32rem .45rem;border-radius:.5rem;border:1px solid #c8ded4;cursor:pointer}
   .intake-choice label:has(input:checked){background:#e4f1eb;border-color:#467b66}
-  .checkin-signature{flex-basis:100%;min-width:0}
+  .checkin-signature{flex-basis:100%;min-width:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}.checkin-signature h4{user-select:none;-webkit-user-select:none}
   .signature-canvas{display:block;width:100%;height:auto;border:1px solid #a7cbb9;border-radius:.55rem;background:white;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   .booking-warnings{flex-basis:100%;border:1px solid #d8ad6f;background:#fff7e9;color:#604119;border-radius:.7rem;padding:.55rem .65rem .55rem 2rem;margin:0}
   .photo-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0}
@@ -1910,9 +1910,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     const picker = node("select");
     picker.append(new Option("ไทย","th"),new Option("English","en"));
     picker.value=document.documentElement.lang;
-    const languageLabel = node("label","ภาษาเงื่อนไข");
+    const languageLabel = node("label","ภาษาข้อตกลง");
     languageLabel.append(picker);languageLabel.hidden=true;
-    const languageButtons=Object.assign(node("div"),{className:"terms-language-switch"});languageButtons.setAttribute("role","group");languageButtons.setAttribute("aria-label","ภาษาเงื่อนไข");
+    const languageButtons=Object.assign(node("div"),{className:"terms-language-switch"});languageButtons.setAttribute("role","group");languageButtons.setAttribute("aria-label","ภาษาข้อตกลง");
     for(const [value,label] of [["th","ไทย"],["en","English"]]){
       const choice=Object.assign(node("button",label),{type:"button",className:"secondary"});choice.setAttribute("aria-pressed",String(picker.value===value));
       choice.onclick=()=>{if(picker.value===value)return;picker.value=value;for(const item of languageButtons.children)item.setAttribute("aria-pressed",String(item===choice));picker.dispatchEvent(new Event("change"));};languageButtons.append(choice);
@@ -1921,7 +1921,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     termsBox.append(languageLabel,languageButtons,termsContent);
 
     const accept = Object.assign(node("input"),{type:"checkbox",required:true});
-    const acknowledgement = node("span","ลูกค้ารับทราบและยอมรับเงื่อนไข");
+    const acknowledgement = node("span","ลูกค้ารับทราบและยอมรับข้อตกลง");
     const acceptLabel = Object.assign(node("label"),{className:"care-share-opt-in checkin-acknowledgement"});
     acceptLabel.append(accept,acknowledgement);
     const signatureArea = node("section");
@@ -1950,10 +1950,13 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
 
     const strokes = [];
     let active = null;
+    let activeType = null;
+    let lastPenAt = -Infinity;
     let points = 0;
     const clearSignature = () => {
       strokes.length = 0;
       active = null;
+      activeType = null;
       points = 0;
       paintSignature(canvas,strokes);
     };
@@ -1964,15 +1967,28 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         Math.round(Math.max(0,Math.min(240,(event.clientY-rect.top)*240/rect.height)))];
     }
     canvas.addEventListener("pointerdown",(event) => {
-      if (active !== null || event.button !== 0 || strokes.length >= 150 || points >= 4000) return;
-      if (event.pointerType === "touch" && (event.width > 40 || event.height > 40)) return;
       event.preventDefault();
+      if (event.pointerType === "pen") {
+        lastPenAt = performance.now();
+        if (active !== null && activeType === "touch") {
+          points -= strokes.pop()?.length || 0;
+          const previousPointer = active;
+          active = null;
+          activeType = null;
+          if (canvas.hasPointerCapture(previousPointer)) canvas.releasePointerCapture(previousPointer);
+          paintSignature(canvas,strokes);
+        }
+      }
+      if (event.pointerType === "touch" && (performance.now()-lastPenAt < 1000 || event.width > 40 || event.height > 40 || event.isPrimary === false)) return;
+      if (active !== null || event.button !== 0 || strokes.length >= 150 || points >= 4000) return;
       active = event.pointerId;
+      activeType = event.pointerType;
       canvas.setPointerCapture(active);
       strokes.push([point(event)]);
       points++;
     });
     canvas.addEventListener("pointermove",(event) => {
+      if (event.pointerType === "pen") lastPenAt = performance.now();
       if (event.pointerId !== active || points >= 4000) return;
       const stroke = strokes.at(-1);
       const next = point(event);
@@ -1990,9 +2006,11 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       context.stroke();
     });
     for (const event of ["pointerup","pointercancel","lostpointercapture"]) {
-      canvas.addEventListener(event,(pointer) => { if (pointer.pointerId === active) active = null; });
+      canvas.addEventListener(event,(pointer) => { if (pointer.pointerType === "pen") lastPenAt = performance.now(); if (pointer.pointerId === active) { active = null; activeType = null; } });
     }
-    canvas.addEventListener("contextmenu",(event) => event.preventDefault());
+    signatureArea.addEventListener("contextmenu",event => event.preventDefault());
+    signatureArea.addEventListener("selectstart",event => event.preventDefault());
+    canvas.addEventListener("touchstart",event => event.preventDefault(),{passive:false});
 
     let termsVersion;
     let termsRequest = 0;
@@ -2003,9 +2021,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       accept.checked = false;
       clearSignature();
       acknowledgement.textContent = lang === "en" ? "I have read and accept the boarding terms."
-        : "ลูกค้ารับทราบและยอมรับเงื่อนไข";
+        : "ลูกค้ารับทราบและยอมรับข้อตกลง";
       submit.disabled = true;
-      termsContent.replaceChildren(node("p","กำลังโหลดเงื่อนไข…"));
+      termsContent.replaceChildren(node("p","กำลังโหลดข้อตกลง…"));
       try {
         const response = await fetch(endpoint + "?lang=" + lang,{signal:controller.signal});
         if (!response.ok) throw Error();
@@ -2024,7 +2042,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         submit.disabled = Boolean(passContract&&passContract.status!=="ready");
       } catch {
         if (!controller.signal.aborted && request === termsRequest) {
-          const retry = Object.assign(node("button","โหลดเงื่อนไขอีกครั้ง"),{type:"button"});
+          const retry = Object.assign(node("button","โหลดข้อตกลงอีกครั้ง"),{type:"button"});
           retry.addEventListener("click",loadTerms);
           termsContent.replaceChildren(retry);
         }
@@ -2066,7 +2084,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         }
         if (!response.ok) {
           status.textContent = (result.status==='pass_timing_review_required'?passText('เวลาเปลี่ยนจากการจอง กรุณาตรวจรายการใช้สิทธิ์ก่อน','Times differ from the confirmed pass booking. Review the allocation first.'):null) || couponErrors[result.status] || (result.status === "conflict" ? "ราคา คูปอง หรือยอดมัดจำเปลี่ยนแล้ว กรุณาตรวจรายละเอียดล่าสุด"
-            : result.status === "consent_required" ? "กรุณาตรวจการยอมรับเงื่อนไขและลายเซ็น"
+            : result.status === "consent_required" ? "กรุณาตรวจการยอมรับข้อตกลงและลายเซ็น"
             : "เช็กอินไม่ได้ กรุณาตรวจวัน เวลา และยอดรับชำระ");
           return;
         }

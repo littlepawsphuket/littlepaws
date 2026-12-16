@@ -1,11 +1,11 @@
 export default {
   "th": {
-    "title": "เงื่อนไขการฝากเลี้ยงน้องหมา",
+    "title": "ข้อตกลงการฝากเลี้ยงน้องหมา",
     "business": "Little Paws Homestay Phuket",
     "intro": "บ้านพักน้องหมาสไตล์โฮมมี่ ดูแลใกล้ชิดเหมือนสมาชิกในครอบครัว",
     "sections": [
       {
-        "heading": "1. เงื่อนไขการรับฝาก",
+        "heading": "1. ข้อตกลงการรับฝาก",
         "items": [
           "น้องหมาต้องมีสุขภาพแข็งแรง ไม่มีโรคติดต่อ",
           "ได้รับวัคซีนพื้นฐานครบถ้วนและยังไม่หมดอายุ รวมถึงวัคซีนพิษสุนัขบ้า",
@@ -38,12 +38,12 @@ export default {
     ]
   },
   "en": {
-    "title": "Dog boarding terms",
+    "title": "Dog boarding agreement",
     "business": "Little Paws Homestay Phuket",
     "intro": "A homelike stay for dogs, with attentive care as part of the family.",
     "sections": [
       {
-        "heading": "1. Boarding requirements",
+        "heading": "1. Boarding agreement",
         "items": [
           "Dogs must be in good health and free of contagious diseases.",
           "Core vaccinations, including rabies, must be complete and up to date.",
@@ -76,8 +76,8 @@ export default {
     ]
   },
   "versions": {
-    "th": "cd2d24d773270ea7f9ae9802061aad0f286916b55279ff70a7f56edcf89f8c72",
-    "en": "eb8ad7c40327bdf6070c3721f39fbd280f223563255046037143fa45f5b6da72"
+    "th": "8c8a3074f18d81af488c6cdd91a42a03b04e78507f1456ad935f9e5dbe577c08",
+    "en": "60b365b85a299c7c30def88be538c5a80eeefe0d1f9d83229fbc7460ea9e8c63"
   }
 };
 export const intakeGroups = [
