@@ -10,6 +10,7 @@ const escape = (value) => String(value ?? "").replace(/[&<>"']/g,(letter) =>
 
 export function shellIcon(name) {
   const paths = {
+    logout:'<path d="M9 4H4v16h5m6-4 4-4-4-4m-7 4h11"/>',
     user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
     dashboard:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
     current:'<path d="M3 17h18M4 17V9m16 8V9M6 9h12v8H6Z"/><path d="M8 9V6h8v3M4 21v-4m16 4v-4"/>',
@@ -36,9 +37,9 @@ export function staffHeader(theme,isAdmin,displayName,language='th',rewards=fals
       `<a href="#${id}" data-mode="${id}" ${id === "dashboard" ? 'aria-current="page"' : ""}${id === "settings" ? ' class="nav-settings-icon" aria-label="ตั้งค่าระบบ" title="ตั้งค่าระบบ"' : ""}>${shellIcon(id)}<span>${label}</span></a>`).join("")}${rewards&&isAdmin?'<a href="/rewards?lang='+language+'">'+shellIcon('rewards')+'<span>Rewards</span></a>':''}${stayPass&&isAdmin?'<a href="/stay-pass?lang='+language+'">'+shellIcon('pass')+'<span>Stay Pass</span></a>':''}</nav>
     <div class="header-controls"><nav class="language-switch" aria-label="Language">${languageSwitch(language,`/?lang=${language==='en'?'th':'en'}`,{staff:true})}</nav><button type="button" id="care-notification-bell" class="care-notification-bell" aria-label="ความคิดเห็นใหม่จากผู้ปกครอง" title="ความคิดเห็นใหม่จากผู้ปกครอง" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 21h6"/></svg><span id="care-notification-count" hidden>0</span></button><details class="account-menu"><summary class="account-avatar" aria-label="เมนูบัญชี" title="เมนูบัญชี">${shellIcon("user")}</summary>
       <div class="account-menu-panel"><strong id="account-name">${escape(displayName)}</strong><p id="account-signin-method">เข้าสู่ระบบด้วย Cloudflare Access</p>
-      <button type="button" id="open-account">แก้ไขข้อมูลผู้ใช้ / รหัสผ่าน</button>
-      ${isAdmin ? '<a href="#settings" data-mode="settings" class="nav-settings-icon">'+(language==='en'?'System settings':'ตั้งค่าระบบ')+'</a><button type="button" id="open-users">จัดการผู้ใช้งาน</button>' : ''}
-      <a href="/auth/logout">ออกจากระบบ</a></div>
+      <button type="button" id="open-account">${shellIcon("user")}<span>แก้ไขข้อมูลผู้ใช้ / รหัสผ่าน</span></button>
+      ${isAdmin ? '<a href="#settings" data-mode="settings" class="nav-settings-icon">'+shellIcon('settings')+'<span>'+(language==='en'?'System settings':'ตั้งค่าระบบ')+'</span></a><button type="button" id="open-users">'+shellIcon('customers')+'<span>จัดการผู้ใช้งาน</span></button>' : ''}
+      <a href="/auth/logout" class="account-logout">${shellIcon("logout")}<span>ออกจากระบบ</span></a></div>
     </details></div>
   </header>
   <section id="staff-banner" class="season-decoration season-with-heading" aria-label="หัวข้อหน้าจอ">
@@ -52,6 +53,27 @@ export const staffFooter = (language) => `<footer class="site-footer"><div class
   <strong lang="en">🐾 Little Paws, Big Love.</strong>
   <p lang="th">เพราะทุกอุ้งเท้าเล็ก ๆ สมควรได้รับความรักที่ยิ่งใหญ่ ❤️</p>
   </div><small>Little Paws Homestay Phuket · Cloudflare<br><span class="staff-build-version">${language==='en'?'Version':'เวอร์ชัน'} ${staffRevision || (language==='en'?'local build':'สำหรับทดสอบในเครื่อง')}</span></small></footer>`;
+
+
+const accountMenuCss=`
+/* Keep account controls usable even if the shared asset stylesheet is unavailable. */
+body.staff-app[data-theme] .app-header .account-menu{position:relative;flex:0 0 auto;padding:0;border:0;background:none;box-shadow:none;min-width:0}
+body.staff-app[data-theme] .account-menu>summary{cursor:pointer;list-style:none;overflow:hidden;border:1px solid #d9bea0;background:#fff7ea;color:#684327}
+body.staff-app[data-theme] .account-menu>summary::-webkit-details-marker{display:none}
+body.staff-app[data-theme] .account-avatar>img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+body.staff-app[data-theme] .account-menu:not([open])>.account-menu-panel{display:none}
+body.staff-app[data-theme] .account-menu[open]>.account-menu-panel{display:flex}
+body.staff-app[data-theme] .app-header .account-menu-panel{position:absolute;z-index:100;right:0;top:calc(100% + 12px);width:320px;max-width:calc(100vw - 32px);box-sizing:border-box;flex-direction:column;gap:5px;padding:16px;margin:0;background:#fffaf3;border:1px solid #d9bea0;border-radius:20px;box-shadow:0 16px 48px #4a29152b,0 3px 8px #4a291512;color:#493020;max-height:calc(100dvh - 130px);overflow-y:auto;overflow-x:hidden;white-space:normal}
+body.staff-app[data-theme] .account-menu-panel>#account-name{display:block;padding:2px 10px 0;font-size:17px;line-height:1.5;overflow-wrap:anywhere}
+body.staff-app[data-theme] .account-menu-panel>#account-signin-method{margin:0 0 8px;padding:0 10px 14px;border-bottom:1px solid #ead9c3;font-size:12px;line-height:1.6;color:#79634f;overflow-wrap:anywhere}
+body.staff-app[data-theme] .app-header .account-menu-panel>:is(a,button){display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;box-sizing:border-box;min-height:48px;margin:0;padding:12px 10px;border:0;border-radius:11px;background:transparent;color:#543922;font-weight:500;font-family:inherit;font-size:14px;line-height:1.55;text-align:start;text-decoration:none;box-shadow:none;white-space:normal;cursor:pointer}
+body.staff-app[data-theme] .account-menu-panel>:is(a,button)>svg{width:21px;height:21px;flex:0 0 21px}
+body.staff-app[data-theme] .account-menu-panel>:is(a,button)>span{min-width:0;overflow-wrap:anywhere}
+body.staff-app[data-theme] .app-header .account-menu-panel>:is(a,button):hover{background:#f3e7d7}
+body.staff-app[data-theme] .account-menu-panel>:is(a,button):focus-visible,body.staff-app[data-theme] .account-avatar:focus-visible{outline:2px solid #9e7045;outline-offset:2px}
+body.staff-app[data-theme] .app-header .account-menu-panel>.account-logout{margin-top:7px;border-top:1px solid #ead9c3;border-radius:0 0 11px 11px;color:#91483d}
+@media(max-width:600px){body.staff-app[data-theme] .app-header .account-menu-panel{position:fixed;top:90px;right:16px;left:auto;width:calc(100vw - 32px);max-width:360px;max-height:calc(100dvh - 112px)}}
+`;
 
 export const macStyleBridge = `${languageSwitchCss}
   .staff-app .care-discussion{background:var(--season-card,#f5eddf);border-color:var(--season-border,#dfcfb5)}.staff-app .care-comment{border-color:var(--season-border,#dfcfb5)}.staff-app .care-comment[data-author=staff]{background:var(--season-card,#f5eddf);border-inline-start-color:var(--brand-teal,#73583d)}.staff-app .care-comment-actions button{background:var(--season-card,#f5eddf);color:var(--brand-teal,#73583d)}.staff-app .care-comment-form textarea{color:inherit;border-color:var(--season-border,#dfcfb5)}
@@ -163,7 +185,7 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .report-stat strong{font-size:24px;color:var(--brand-teal);margin-top:8px}
   .staff-app .report-filters{margin-top:18px}
   .staff-app .report-filters .formgrid,.staff-app .report-filters .actions{flex-basis:100%}
-${presentationThemeCss}${staffBrandCss}${staffDepthCss}`;
+${presentationThemeCss}${staffBrandCss}${staffDepthCss}${accountMenuCss}`;
 
 export function applyStaffTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -176,6 +198,8 @@ export function applyStaffTheme(theme) {
 
 // Keep the selected tab visible inside the mobile rail without moving the page.
 export function installStaffNavigation(){
+ const account=document.querySelector('.account-menu');
+ if(account&&!account.dataset.dismissReady){account.dataset.dismissReady='1';document.addEventListener('click',event=>{if(account.open&&!account.contains(event.target))account.open=false;});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&account.open){account.open=false;account.querySelector('summary')?.focus();}});}
  const nav=document.querySelector('.app-header .primary-nav');if(!nav||nav.dataset.railReady)return;nav.dataset.railReady='1';
  const align=()=>{const current=nav.querySelector('[aria-current="page"]');if(!current||nav.scrollWidth<=nav.clientWidth)return;const a=current.getBoundingClientRect(),r=nav.getBoundingClientRect();nav.scrollLeft+=a.left-r.left-(nav.clientWidth-a.width)/2;};
  new MutationObserver(align).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-current']});
