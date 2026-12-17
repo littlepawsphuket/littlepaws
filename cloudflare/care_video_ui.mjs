@@ -1,7 +1,7 @@
-// Browser-only preparation. The original video is not transcoded; the server validates its real duration/codec.
-export async function prepareActivityVideo(file,key){
+// Browser-only preparation. Oversized clips are converted locally; the server validates its real duration/codec.
+export async function prepareActivityVideo(file,key,onStatus=()=>{}){
  const en=document.documentElement.lang==='en';
- if(!file.size||file.size>50_000_000)throw Error(en?'Each video must be 50 MB or smaller.':'วิดีโอแต่ละคลิปต้องไม่เกิน 50 MB');
+ if(!file.size)throw Error(en?'Each video must be 50 MB or smaller.':'วิดีโอแต่ละคลิปต้องไม่เกิน 50 MB');
  if(!/\.(mp4|mov|m4v)$/i.test(file.name)&&!['video/mp4','video/quicktime'].includes(file.type))throw Error(en?'Choose an MP4 or MOV video.':'กรุณาเลือกวิดีโอ MP4 หรือ MOV');
  const video=document.createElement('video'),url=URL.createObjectURL(file);video.preload='auto';video.muted=true;video.playsInline=true;
  let duration;
@@ -10,6 +10,22 @@ export async function prepareActivityVideo(file,key){
    video.onloadedmetadata=()=>{clearTimeout(timer);resolve(video.duration);};video.onerror=()=>{clearTimeout(timer);reject(Error(en?'This device cannot read this video. Try MP4 (H.264).':'อุปกรณ์นี้อ่านวิดีโอไม่ได้ กรุณาลองใช้ MP4 (H.264)'));};video.src=url;
   });
   if(!Number.isFinite(duration)||duration<=0||duration>60)throw Error(en?'Each video must be no longer than 60 seconds.':'วิดีโอแต่ละคลิปต้องยาวไม่เกิน 60 วินาที');
+  if(file.size>50_000_000){
+   const progress=percent=>onStatus((en?'Compressing video · keep this page open ':'กำลังบีบอัดวิดีโอ · กรุณาเปิดหน้านี้ไว้ ')+percent+'%');
+   progress(0);
+   try{
+    if(!window.compressActivityVideo)await new Promise((resolve,reject)=>{
+     const script=document.createElement('script');
+     script.nonce=document.querySelector('script[nonce]').nonce;
+     script.src='/static/activity-compress-v1.js';
+     script.onload=resolve;script.onerror=reject;document.head.append(script);
+    });
+    file=await window.compressActivityVideo(file,progress);
+    if(!file.size||file.size>50_000_000)throw Error('invalid size');
+   }catch{
+    throw Error(en?'Could not compress this clip here. Please choose an MP4 (H.264) up to 50 MB.':'บีบอัดคลิปนี้ไม่สำเร็จ กรุณาเลือกไฟล์ MP4 (H.264) ขนาดไม่เกิน 50 MB');
+   }
+  }
   const canvas=document.createElement('canvas');canvas.width=960;canvas.height=540;const context=canvas.getContext('2d');
   context.fillStyle='#e6f1eb';context.fillRect(0,0,960,540);context.fillStyle='#155747';context.beginPath();context.moveTo(425,175);context.lineTo(425,365);context.lineTo(590,270);context.fill();
   context.font='28px system-ui';context.textAlign='center';context.fillText('Little Paws · '+Math.ceil(duration)+'s',480,440);

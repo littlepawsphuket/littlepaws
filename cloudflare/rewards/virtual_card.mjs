@@ -13,6 +13,11 @@ export async function mountVirtualCards(parent,{data,api,renderCards,language}){
  for(const kind of ['membership',...(data.stamps?['stamps']:[])]){
   const s=kind==='membership'?snapshot:await api('/card-data?kind=stamps'),wallet=kind==='stamps',label=wallet?'Paws Points Wallet':'Little Paws Membership';
   const item=n('article',undefined,'virtual-item'),card=n('div',undefined,'virtual-rendered-card');card.setAttribute('aria-label',label+' · '+m.name+' · '+m.member_number);item.append(card);
+  if(wallet){
+   const balance=n('div',undefined,'virtual-balance');
+   balance.append(n('span',pick('คะแนนคงเหลือ','Available points')),n('strong',points(s.wallet.balance_units)+' '+pick('คะแนน','points')));
+   item.append(balance);
+  }
   const actions=n('div',undefined,'virtual-actions');item.append(actions);
   const error=n('p',undefined,'virtual-status');error.setAttribute('role','status');item.append(error);
   let filePromise;
@@ -36,11 +41,11 @@ export async function mountVirtualCards(parent,{data,api,renderCards,language}){
  }
 }
 export const virtualCardCss=`
-.family-private .virtual-collection{display:grid;gap:28px;grid-template-columns:minmax(0,1fr);max-width:760px;margin:auto}
-.family-private .virtual-item{min-width:0}
+.family-private .virtual-collection{display:grid;gap:28px;grid-template-columns:minmax(0,1fr);max-width:1000px;margin:auto}
+.family-private .virtual-item{min-width:0;width:100%;max-width:490px;margin-inline:auto}
 .family-private .family-pass-card{max-width:430px;margin:18px auto}
 .family-private .family-pass-card .virtual-card-image{max-width:100%;margin:14px auto}
-.family-private .virtual-rendered-card{min-width:0;min-height:120px}
+.family-private .virtual-rendered-card{min-width:0;min-height:120px;overflow:hidden;border-radius:5% / 8%;box-shadow:0 12px 26px -16px #29180f88}
 .family-private .virtual-card-image{display:block;width:100%;height:auto;border-radius:18px;-webkit-touch-callout:default;user-select:auto;box-shadow:0 12px 30px -20px #29180f77}
 .family-private .virtual-card{position:relative;isolation:isolate;overflow:hidden;border-radius:22px;padding:24px;color:var(--customer-charcoal);background:linear-gradient(125deg,var(--customer-surface),var(--customer-ivory));border:1px solid var(--customer-rose);box-shadow:0 16px 32px -24px color-mix(in srgb,var(--customer-charcoal) 30%,transparent);min-height:260px;display:flex;flex-direction:column;gap:18px}
 .family-private .virtual-card::before{content:'';position:absolute;inset:8px;border:1px solid color-mix(in srgb,var(--customer-rose) 40.0%,transparent);border-radius:16px;pointer-events:none;z-index:-1}
@@ -61,13 +66,17 @@ export const virtualCardCss=`
 .family-private .virtual-identity strong{display:block;font-size:20px;line-height:1.5;overflow-wrap:anywhere;font-weight:500}
 .family-private .virtual-card-bottom{display:flex;justify-content:space-between;gap:20px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--customer-rose) 40.0%,transparent)}
 .family-private .virtual-card-bottom span{display:block;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.family-private .virtual-rendered-card .virtual-card-image{border-radius:0;box-shadow:none;margin:0}
+.family-private .virtual-balance{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;margin-top:14px;font-size:14px}
+.family-private .virtual-balance strong{font-size:18px;overflow-wrap:anywhere}
+.family-private .virtual-actions button+button{background:transparent;color:inherit;border:1px solid var(--customer-line)}
 .family-private .virtual-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .family-private .virtual-actions button{flex:1;min-height:44px;font-size:13px;padding:10px 14px}
 .family-private .virtual-details{margin-top:14px;border-top:1px solid var(--customer-line);padding:12px 0;color:var(--customer-charcoal);font-size:14px}
 .family-private .virtual-details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:12px}
 .family-private .virtual-details summary::after{content:'＋';margin-left:auto}.family-private .virtual-details[open] summary::after{content:'−'}
 .family-private .virtual-details p{margin:8px 0}.virtual-status:empty{display:none}
-@media(min-width:760px){.family-private .virtual-collection{grid-template-columns:repeat(2,minmax(0,1fr))}.family-private .virtual-card{padding:24px 22px;min-height:278px}}
+@media(min-width:760px){.family-private .virtual-collection{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.family-private .virtual-card{padding:24px 22px;min-height:278px}}
 @media(max-width:360px){.family-private .virtual-card{padding:22px 18px}.family-private .virtual-brand{gap:6px}.family-private .virtual-wordmark{font-size:11px}.family-private .virtual-card h3{font-size:30px}}
 .family-private.family-vip .virtual-card:not(.virtual-points){background:linear-gradient(125deg,var(--customer-charcoal),var(--customer-deep));color:var(--customer-ivory)}
 .family-private.family-vip .virtual-card:not(.virtual-points) .virtual-tier{color:var(--customer-rose)}

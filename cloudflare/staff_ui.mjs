@@ -2512,7 +2512,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       }
       form.append(attachments);
       const videoAttachments=node("fieldset");videoAttachments.className="intake-details";
-      videoAttachments.append(node("legend","วิดีโอกิจกรรม · สูงสุด 2 คลิป"),node("p","MP4 / MOV · ไม่เกิน 60 วินาที และ 50 MB ต่อคลิป · ไม่ย่อวิดีโออัตโนมัติ"));
+      videoAttachments.append(node("legend","วิดีโอกิจกรรม · สูงสุด 2 คลิป"),node("p","MP4 / MOV · ไม่เกิน 1 นาทีต่อคลิป · ไฟล์เกิน 50 MB จะบีบอัดอัตโนมัติก่อนอัปโหลด"));
       const videoRemovals=new Map();
       for(const video of event?.videos || []){
         const item=node("div"),player=Object.assign(node("video"),{controls:true,preload:"none"});player.setAttribute("playsinline","");
@@ -2604,7 +2604,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             const videoFiles=[...videoGallery.files,...videoCamera.files],removedVideos=[...videoRemovals].filter(([control])=>control.checked).map(([,video])=>({...video}));
             if(videoFiles.length+videoRemovals.size-removedVideos.length>2)throw Error("แนบได้สูงสุด 2 วิดีโอต่อกิจกรรม");
             const preparedVideos=[];
-            for(const file of videoFiles){outcome.textContent="กำลังตรวจวิดีโอและเตรียมภาพปก…";preparedVideos.push(await prepareActivityVideo(file,key()));}
+            for(const file of videoFiles){outcome.textContent="กำลังตรวจวิดีโอและเตรียมภาพปก…";preparedVideos.push(await prepareActivityVideo(file,key(),message=>{outcome.textContent=message;}));}
             videoWork={add:preparedVideos,remove:removedVideos};
             const add = [];
             for (const file of files) add.push({image:await resizedPhoto(file),key:key()});

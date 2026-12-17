@@ -1,3 +1,4 @@
+import videoCompressor from './video_compress_generated.mjs';
 import {pickupDaySql} from './pickup_schedule.mjs';
 import {googleEnabled,googleSession,createGoogleChallenge,finishGoogleLogin,logoutGoogle,isGoogleCookie} from './staff_google_auth.mjs';
 import {staffGooglePrivacy,staffGooglePage} from './staff_google_pages.mjs';
@@ -392,6 +393,9 @@ export default {
         const report = await makeReport(env.DB,reportMatch[1],filters);
         if (report.error) return json(reportMatch[2] ? {error:report.error} : {report,choices:await reportChoices(env.DB)},422);
         return reportMatch[2] ? await exportReport(env,report,reportMatch[2]) : json({report,choices:await reportChoices(env.DB)});
+      }
+      if(assetMatch?.[1]==='activity-compress-v1.js'&&['GET','HEAD'].includes(request.method)){
+        return new Response(request.method==='HEAD'?null:videoCompressor,{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'}});
       }
       if (assetMatch) return staffAsset(request,assetMatch[1],env);
       if (ledgerMatch) {
