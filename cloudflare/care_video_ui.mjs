@@ -9,7 +9,7 @@ export async function prepareActivityVideo(file,key){
   duration=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(en?'Could not read this video. Try exporting it as MP4 (H.264).':'อ่านวิดีโอไม่ได้ กรุณาลองส่งออกเป็น MP4 (H.264)')),15000);
    video.onloadedmetadata=()=>{clearTimeout(timer);resolve(video.duration);};video.onerror=()=>{clearTimeout(timer);reject(Error(en?'This device cannot read this video. Try MP4 (H.264).':'อุปกรณ์นี้อ่านวิดีโอไม่ได้ กรุณาลองใช้ MP4 (H.264)'));};video.src=url;
   });
-  if(!Number.isFinite(duration)||duration<=0||duration>30)throw Error(en?'Each video must be no longer than 30 seconds.':'วิดีโอแต่ละคลิปต้องยาวไม่เกิน 30 วินาที');
+  if(!Number.isFinite(duration)||duration<=0||duration>60)throw Error(en?'Each video must be no longer than 60 seconds.':'วิดีโอแต่ละคลิปต้องยาวไม่เกิน 60 วินาที');
   const canvas=document.createElement('canvas');canvas.width=960;canvas.height=540;const context=canvas.getContext('2d');
   context.fillStyle='#e6f1eb';context.fillRect(0,0,960,540);context.fillStyle='#155747';context.beginPath();context.moveTo(425,175);context.lineTo(425,365);context.lineTo(590,270);context.fill();
   context.font='28px system-ui';context.textAlign='center';context.fillText('Little Paws · '+Math.ceil(duration)+'s',480,440);

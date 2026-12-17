@@ -2,7 +2,7 @@ import {eventVideoHearts} from './care_interactions.mjs';
 import {authorizedStaff} from './stay_payments.mjs';
 import {validJpeg} from './dog_photos.mjs';
 export const videoLimit=50_000_000;
-export const videoSeconds=30;
+export const videoSeconds=60;
 const revisionPattern=/^[a-f0-9-]{36}$/;
 export const validVideoKey=key=>typeof key==='string' && /^care\/videos\/[a-f0-9-]{36}\.(?:mp4|mov)$/.test(key);
 export const validPosterKey=key=>typeof key==='string' && /^care\/videos\/[a-f0-9-]{36}\.jpg$/.test(key);
