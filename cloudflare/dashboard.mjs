@@ -1,3 +1,4 @@
+import {bookingExtrasSql,stayExtrasSql} from './booking_extras.mjs';
 import {pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
 import {bookingForecast,bookingForecastMonths} from './bookings.mjs';
 import {dashboardFinance} from "./dashboard_finance.mjs";
@@ -26,17 +27,26 @@ export async function dashboardOverview(db,from,to) {
         AND COALESCE(substr(s.actual_checkin_at,1,10),s.checkin)<=date('now','+7 hours')
       ORDER BY ${pickupDaySql},d.name,d.id`).bind(),
     db.prepare(`SELECT a.id,'booking' AS source,a.customer_id,a.checkin,a.checkout,a.charged_nights,a.service_type,
+        json_extract(bc.details,'$.checkin_time') AS checkin_time,json_extract(bc.details,'$.checkout_time') AS checkout_time,
+        ROUND(a.agreed_total*100)+${bookingExtrasSql()} AS total_cents,
+        (SELECT COUNT(*) FROM appointment_dogs WHERE appointment_id=a.id) AS booking_dog_count,
         d.id AS dog_id,d.name AS dog,c.name AS owner,${contact} AS contact,dp.object_key,
         CAST(julianday(a.checkin)-julianday(date('now','+7 hours')) AS INTEGER) AS days_until
       FROM appointments a JOIN customers c ON c.id=a.customer_id
+      LEFT JOIN boarding_charges bc ON bc.appointment_id=a.id
       JOIN appointment_dogs ad ON ad.appointment_id=a.id JOIN dogs d ON d.id=ad.dog_id
       LEFT JOIN dog_photos dp ON dp.dog_id=d.id WHERE a.status='pending' AND a.stay_id IS NULL
       UNION ALL
       SELECT s.id,'stay',s.customer_id,s.checkin,s.checkout,s.charged_nights,
         json_extract(CASE WHEN json_valid(s.intake) THEN s.intake ELSE '{}' END,'$.service_type'),
+        COALESCE(json_extract(bc.details,'$.checkin_time'),json_extract(CASE WHEN json_valid(s.intake) THEN s.intake ELSE '{}' END,'$.arrival_time')),
+        COALESCE(json_extract(bc.details,'$.checkout_time'),${pickupTimeSql}),
+        ROUND(s.agreed_total*100)+${stayExtrasSql()},
+        (SELECT COUNT(*) FROM stay_dogs WHERE stay_id=s.id),
         d.id,d.name,c.name,${contact},dp.object_key,
         CAST(julianday(s.checkin)-julianday(date('now','+7 hours')) AS INTEGER)
       FROM stays s JOIN customers c ON c.id=s.customer_id JOIN stay_dogs sd ON sd.stay_id=s.id
+      LEFT JOIN boarding_charges bc ON bc.stay_id=s.id
       JOIN dogs d ON d.id=sd.dog_id LEFT JOIN dog_photos dp ON dp.dog_id=d.id
       WHERE s.status='booked' AND s.cancelled_at IS NULL ORDER BY checkin,owner,dog`).bind(),
     db.prepare(`SELECT category,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents FROM transactions

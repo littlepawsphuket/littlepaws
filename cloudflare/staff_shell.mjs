@@ -116,6 +116,8 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .boarding-list .boarding-period>small{flex:1 1 220px;min-width:0;line-height:1.65;color:#705540}
   .staff-app .boarding-list .boarding-period>.boarding-duration{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;white-space:nowrap;gap:6px;padding:6px 14px;border:1px solid #DAB78F;border-radius:999px;background:#F4E5D1;color:#4A2915;font-size:14px;font-weight:700;line-height:1.5}
 
+  .staff-app .upcoming-dates{display:grid;gap:8px;flex:1 1 230px;min-width:0}.staff-app .upcoming-dates>div{display:grid;gap:3px}.staff-app .upcoming-dates small{font-size:12px;color:#79634f}.staff-app .upcoming-dates strong{font-size:14px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}
+  .staff-app .upcoming-price{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin:0 0 16px;padding:12px 14px;border:1px solid #e0c6a7;border-radius:14px;background:#f7ecd9;color:#543922;font-size:13px}.staff-app .upcoming-price strong{font-size:20px;font-weight:700}.staff-app .upcoming-price small{flex-basis:100%;font-size:12px;color:#79634f}
   .staff-app .boarding-checkout-actions button{padding:7px 10px;font-size:14px}
   .staff-app .dog-care button{margin-top:.65rem}
   .staff-app .boarding-list article>span,.staff-app .boarding-list article>small{display:block}

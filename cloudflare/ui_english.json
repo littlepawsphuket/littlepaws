@@ -3,14 +3,12 @@
   "ตรวจสอบผู้รับ": "Review recipients",
   "ยืนยันบันทึกกิจกรรม": "Confirm activity",
   "น้องที่พักวันนี้": "Pets staying today",
-
   "กลับไปหน้าจอง": "Back to booking",
   "ตรวจสอบการจอง": "Review booking",
   "ตรวจสิทธิ์ Stay Pass ในขั้นตอนเดิมหลังยืนยันจอง": "Stay Pass eligibility is reviewed after booking confirmation.",
   "กลับไปแก้ไข": "Back to edit",
   "ยอดคงเหลือ": "Remaining balance",
   "มัดจำ": "Deposit",
-
   "กลับ": "Back",
   "ใช้บ่อย": "Frequently used",
   "ยืนยันแล้ว": "Confirmed",
@@ -785,5 +783,9 @@
   "จัดการผู้ใช้ Google": "Manage Google accounts",
   "เพิ่มผู้ใช้ทางเข้าเดิม": "Add legacy sign-in user",
   "เพิ่มพนักงานผ่านเมนู Google ได้ด้านบน ส่วนบัญชีทางเข้าเดิมยังต้องได้รับอนุญาตใน Cloudflare Access": "Add staff through Google accounts above. Legacy sign-in users still require Cloudflare Access permission.",
-  "เข้าสู่ระบบด้วย Google": "Signed in with Google"
+  "เข้าสู่ระบบด้วย Google": "Signed in with Google",
+  "ยังไม่ระบุเวลา": "Time not set",
+  "ยอดรวมการจอง": "Booking total",
+  "รอสรุปราคา": "Pending quote",
+  "รวมสุนัขทั้ง ": "Total for all "
 }

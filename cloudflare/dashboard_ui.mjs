@@ -138,14 +138,21 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       const badge = Object.assign(node("strong",countdown),{className:dog.days_until === 0 ? "pickup-today" : "boarding-duration"});
       heading.append(photo(dog,true),badge);
       const period = Object.assign(node("div"),{className:"boarding-period"});
-      period.append(node("small",dateLabel(dog.checkin)+" ถึง "+dateLabel(dog.checkout)),
-        Object.assign(node("strong",dog.charged_nights+" "+(dog.service_type === "monthly" ? "เดือน" : "วัน")),{className:"boarding-duration"}));
+      const en=document.documentElement.lang==='en';
+      const dates=Object.assign(node("div"),{className:"upcoming-dates"});
+      for(const [label,day,time] of [[en?'Check-in':'เข้าพัก',dog.checkin,dog.checkin_time],[en?'Pickup':'รับกลับ',dog.checkout,dog.checkout_time]]){
+        const row=node("div");row.append(node("small",label),node("strong",dateLabel(day)+" · "+(time|| (en?'Time not set':'ยังไม่ระบุเวลา'))));dates.append(row);
+      }
+      period.append(dates,Object.assign(node("strong",dog.charged_nights+" "+(dog.service_type === "monthly" ? "เดือน" : "วัน")),{className:"boarding-duration"}));
+      const price=Object.assign(node("div"),{className:"upcoming-price"});
+      price.append(node("span",en?'Booking total':'ยอดรวมการจอง'),node("strong",dog.total_cents==null?(en?'Pending quote':'รอสรุปราคา'):baht.format(dog.total_cents/100)));
+      if(dog.booking_dog_count>1)price.append(node("small",en?'Total for all '+dog.booking_dog_count+' dogs':'รวมสุนัขทั้ง '+dog.booking_dog_count+' ตัว'));
       const actions = Object.assign(node("div"),{className:"boarding-checkout-actions"});
       actions.append(button("ดูการจอง",() => dog.source === "booking" ? viewBooking(dog.id) : openStay(dog.id),true),
         button("เช็กอิน",() => dog.source === "booking" ? checkInBooking(dog.id) : openStay(dog.id)));
       article.append(heading,node("strong",dog.dog),node("span",dog.owner));
       if (dog.contact) article.append(node("small",dog.contact));
-      article.append(period,actions);
+      article.append(period,price,actions);
       list.append(article);
     }
     view.append(list);
