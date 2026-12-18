@@ -1,4 +1,8 @@
 {
+  "ยังไม่มีเบอร์โทร": "No phone number",
+  "จัดการลิงก์ครอบครัว": "Manage family link",
+  "ดำเนินการไม่สำเร็จ ตรวจสอบเหตุผลแล้วเปิดข้อมูลลูกค้าใหม่อีกครั้ง": "Could not complete. Check the reason and reopen the customer details.",
+  "โหลดลิงก์ไม่ได้ กรุณาพับแล้วเปิดใหม่": "Unable to load. Close and reopen this section.",
   "นำออก": "Remove",
   "ตรวจสอบผู้รับ": "Review recipients",
   "ยืนยันบันทึกกิจกรรม": "Confirm activity",

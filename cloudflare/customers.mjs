@@ -17,7 +17,7 @@ export async function searchCustomers(db, after, search, page=null, options=null
  const vipSoon=tables.has('rewards_memberships')?`(${vip} AND EXISTS(SELECT 1 FROM rewards_memberships m WHERE m.customer_id=c.id AND julianday(m.vip_expires_at)<=julianday('now','+30 days')))`:'0';
  const wallet=tables.has('customer_advance_accounts')?`COALESCE((SELECT balance_cents FROM customer_advance_accounts WHERE customer_id=c.id),0)`:'0';
  const pass=tables.has('stay_passes')&&tables.has('stay_pass_credit_lots')?`EXISTS(SELECT 1 FROM stay_passes p JOIN stay_pass_credit_lots l ON l.pass_id=p.id WHERE p.customer_id=c.id AND p.status IN('active','fully_used') AND julianday(p.expires_at)>julianday('now') AND julianday(l.expires_at)>julianday('now') AND l.remaining_units-l.reserved_units-l.refund_held_units>0)`:'0';
- const base=`WITH directory AS (SELECT c.id,c.name,c.registered_at,${customerCardDogs} dog_photos,
+ const base=`WITH directory AS (SELECT c.id,c.name,c.owner_phone,c.registered_at,${customerCardDogs} dog_photos,
  (SELECT COUNT(*) FROM dogs d WHERE d.customer_id=c.id AND d.archived=0) dog_count,
  ${vip} is_vip,${vipSoon} vip_expiring,${wallet} advance_cents,${pass} has_pass,
  EXISTS(SELECT 1 FROM stays s WHERE s.customer_id=c.id AND s.status='checked_in' AND s.cancelled_at IS NULL) is_current,

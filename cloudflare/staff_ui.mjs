@@ -1,3 +1,4 @@
+import {familyLinkControls} from './rewards/family_link.mjs';
 import {installStaffNavigation} from './staff_shell.mjs';
 import {installStaffGoogleAdmin,staffGoogleAdminCss} from './staff_google_ui.mjs';
 import {installCustomerDirectory,customerDirectoryCss} from './customer_directory_ui.mjs';
@@ -118,7 +119,7 @@ const css = `
   #stays>article>button{margin-top:1rem}
 `;
 
-function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScreen,reportScreen,applyTheme,themeLabels,ledgerKinds,ledgerCategories,canExport,installCarePhotoViewer,accountScreen,backupScreen,storedArchive,uiLabels,overnightPricing,prepareActivityVideo,uploadActivityFile,checkoutAction,checkoutView,passCheckoutWrites,extensionView,passExtensionWrites,renderFamilySummary,mountSectionTabs,bookingExtraPanel,linkExpiryDisplay,passBookingUi,passBookingWrites,shorteningView,pendingPassView) {
+function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScreen,reportScreen,applyTheme,themeLabels,ledgerKinds,ledgerCategories,canExport,installCarePhotoViewer,accountScreen,backupScreen,storedArchive,uiLabels,overnightPricing,prepareActivityVideo,uploadActivityFile,checkoutAction,checkoutView,passCheckoutWrites,extensionView,passExtensionWrites,renderFamilySummary,mountSectionTabs,bookingExtraPanel,linkExpiryDisplay,passBookingUi,passBookingWrites,shorteningView,pendingPassView,familyLinkControls) {
   installCarePhotoViewer();
   const translateLabel=value=>Object.hasOwn(uiLabels,value) ? uiLabels[value] : value;
   for(const link of document.querySelectorAll('[data-ui-language]'))link.addEventListener('click',()=>{
@@ -569,7 +570,14 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     const details = Object.assign(node("button", "ดูข้อมูลลูกค้า"), {type:"button"});
     details.addEventListener("click", () => showCustomer(customer.id));
     const initial=Object.assign(node("span",Array.from(customer.name || "?")[0]),{className:"customer-initial"});initial.setAttribute("aria-hidden","true");
-    const copy=node("div");copy.append(node("h2",customer.name),node("p","สุนัข " + customer.dog_count + " ตัว"));
+    const copy=node("div");copy.append(node("h2",customer.name));
+    const phone=String(customer.owner_phone||'').trim(),dial=phone.replace(/[\s().-]/g,'');
+    const callable=/^\+?\d{7,15}$/.test(dial);
+    const contact=node(callable?'a':'span',phone|| (document.documentElement.lang==='en'?'No phone number':'ยังไม่มีเบอร์โทร'));
+    contact.className='directory-phone';
+    if(callable)contact.href='tel:'+dial;
+    const icon=node('span','☎');icon.setAttribute('aria-hidden','true');contact.prepend(icon);
+    copy.append(contact,node("p","สุนัข " + customer.dog_count + " ตัว"));
     if(customer.is_vip)copy.append(Object.assign(node('span','♛ Paws VIP'),{className:'lp-vip-badge'}));
     const facts=Object.assign(node('div'),{className:'lp-customer-facts'});for(const [label,value] of [["พักสำเร็จ",customer.completed_stays+' '+translateLabel('ครั้ง')],["วันเข้าพักสะสม",customer.completed_days+' '+translateLabel('วัน')],["รับชำระสุทธิ",baht.format(customer.net_paid_cents/100)]])facts.append(node('span',translateLabel(label)+' · '+value));
     const en=document.documentElement.lang==='en',t=(th,eng)=>en?eng:th;
@@ -845,6 +853,48 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       form.onsubmit=e=>{e.preventDefault();review('approve');};decline.onclick=()=>{if(!reason.value.trim()){reason.focus();status.textContent=t('กรุณาระบุเหตุผล','Please enter a reason');return;}if(confirm(t('ยืนยันไม่รับคำขอจองนี้?','Decline this booking request?')))review('decline');};
     }catch{bookingContent.replaceChildren(node('p','โหลดข้อมูลการจองไม่ได้ กรุณาลองใหม่'));}
   }
+  function customerFamilyLink(id,text,signal,refresh){
+    const panel=node('details'),summary=node('summary',text('จัดการลิงก์ครอบครัว','Manage family link'));
+    panel.className='customer-family-link';
+    const profile=node('div'),status=node('p');
+    status.setAttribute('role','status');
+    panel.append(summary,status,profile);
+    function field(label,type='text'){
+      const wrap=node('label',label),input=node('input');input.type=type;
+      if(type==='checkbox')wrap.prepend(input);else wrap.append(input);
+      return {wrap,input};
+    }
+    async function api(path,body){
+      const response=await fetch('/api/rewards'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{signal});
+      const data=await response.json();
+      if(!response.ok)throw Error(data.error||data.status||'failed');
+      return data;
+    }
+    function button(label,fn,parent){
+      const b=Object.assign(node('button',label),{type:'button'});
+      b.onclick=async()=>{
+        if(signal.aborted||profile.inert)return;
+        status.textContent='';profile.inert=true;
+        try{await fn();}
+        catch{status.textContent=text('ดำเนินการไม่สำเร็จ ตรวจสอบเหตุผลแล้วเปิดข้อมูลลูกค้าใหม่อีกครั้ง','Could not complete. Check the reason and reopen the customer details.');}
+        finally{profile.inert=false;}
+      };
+      parent.append(b);return b;
+    }
+    let loaded=false;
+    panel.ontoggle=async()=>{
+      if(!panel.open||loaded)return;
+      loaded=true;status.textContent=text('กำลังโหลด…','Loading…');
+      try{
+        await familyLinkControls({id,profile,text,node,field,button,api,refresh:async()=>{
+          if(!signal.aborted)await refresh();
+        }});
+        status.textContent='';
+      }catch{loaded=false;status.textContent=text('โหลดลิงก์ไม่ได้ กรุณาพับแล้วเปิดใหม่','Unable to load. Close and reopen this section.');}
+    };
+    return panel;
+  }
+
   async function showCustomer(id) {
     customerRequest?.abort();
     const controller = customerRequest = new AbortController();
@@ -871,6 +921,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           if(data.rewards?.profile?.enabled&&data.rewards.profile.phone_ready){const link=Object.assign(node('button','คัดลอกลิงก์ให้ลูกค้าจอง'),{type:'button'});link.onclick=async()=>{try{await navigator.clipboard.writeText(data.rewards.profile.url+'/booking');document.getElementById('customer-status').textContent='คัดลอกลิงก์จองแล้ว';}catch{document.getElementById('customer-status').textContent='คัดลอกไม่สำเร็จ กรุณาลองใหม่';}};actions.append(link);}
           if(data.rewards){const r=data.rewards,en=document.documentElement.lang==='en',t=(th,eng)=>en?eng:th,box=node('section');box.className='lp-rewards-view';box.append(node('h3',t('สมาชิกและสิทธิ์ของครอบครัว','Family membership & rewards')));
            if(r.status==='ready'){
+            if(familyLinkControls&&r.member_id)customerContent.append(customerFamilyLink(r.member_id,t,controller.signal,()=>showCustomer(id)));
             if(r.membership.status==='ready')renderFamilySummary(box,'membership',r.membership,en?'en':'th');
             const extra=node('details'),title=node('summary',t('รายละเอียด Rewards · ','Rewards details · ')+(r.wallet.balance_units??0)/10000+t(' คะแนน',' points'));extra.append(title);
             if(r.wallet.status==='ready')renderFamilySummary(extra,'wallet',{...r.wallet,tier:r.membership.tier},en?'en':'th');
@@ -3790,7 +3841,7 @@ export function outstandingPage(isAdmin = false,canExport = false,theme = "class
     <style nonce="${nonce}">${bookingExtraCss}${settingsRecordsCss}.extension-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.extension-fields>label{min-width:0;max-width:100%}.extension-fields input,.extension-fields textarea{box-sizing:border-box;max-width:100%;min-width:0;width:100%}.extension-fields input[type=checkbox]{width:24px;height:24px;margin-right:10px}.extension-wide{grid-column:1/-1}.stay-extension-form{min-width:0;overflow-wrap:anywhere}.sp-pass-metrics{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;background:var(--card,#FFF8EF);border:1px solid var(--border,#E6C6A0);border-radius:16px}.sp-pass-metrics dt{font-size:.875rem;color:var(--text,#4A2915);min-width:0}.sp-pass-metrics dd{margin:0;text-align:right;font-weight:650;min-width:0;overflow-wrap:anywhere}.sp-pass-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin:16px 0}.sp-pass-choices>h4,.sp-pass-choices>p,.sp-pass-choices>button{grid-column:1/-1}.sp-pass-choices article.card{margin:0;padding:16px;border:1px solid var(--border,#E6C6A0);border-radius:18px;background:var(--card,#FFF8EF);box-shadow:0 4px 12px #4a29150b}.sp-pass-choice,.sp-pass-choices article>label:first-child{display:flex;align-items:center;gap:10px;font-weight:650}.sp-pass-choices input[type=checkbox]{width:22px!important;height:22px;flex:0 0 22px;accent-color:#80502D}.sp-pass-choices article>label+label{display:grid;gap:6px;margin-top:12px;font-size:.875rem}.sp-pass-choices input[type=number]{width:100%;box-sizing:border-box;min-height:44px}</style>
     <script nonce="${nonce}">(${installStaffNavigation.toString()})();(${installCustomerDirectory.toString()})();(${uiFunction("main",main,language)})(${JSON.stringify(uiValues(intakeGroups,language))},${uiFunction("couponScreen",couponScreen,language)},${uiFunction("settingsScreen",settingsScreen,language)},${uiFunction("ledgerScreen",ledgerScreen,language)},${uiFunction("dashboardScreen",dashboardScreen,language)},${uiFunction("reportScreen",reportScreen,language)},${applyStaffTheme.toString()},${JSON.stringify(uiValues(themes,language))},${JSON.stringify(uiValues(ledgerKinds,language))},${JSON.stringify(ledgerCategories)},${canExport},${installCarePhotoViewer.toString()},${uiFunction("accountScreen",accountScreen,language)},${uiFunction("backupScreen",backupScreen,language)},${storedArchive.toString()},${JSON.stringify(language==="en" ? fixedUiLabels : {})},${overnightPricing.toString()},${prepareActivityVideo.toString()},${uploadActivityFile.toString()},${staffCheckoutAction.toString()},
     ${stayPassPreview && isAdmin ? passCheckoutUi.toString() : "null"},${stayPassPreview && isAdmin && passCheckoutWrites},
-    ${stayPassPreview && isAdmin ? passExtensionUi.toString() : "null"},${stayPassPreview && isAdmin && passExtensionWrites},${renderFamilySummary.toString()},${mountSectionTabs.toString()},${bookingExtraPanel.toString()},${linkExpiryDisplay.toString()},${stayPassPreview && isAdmin ? bookingPassControls.toString() : "null"},${stayPassPreview && isAdmin && passBookingWrites},${stayPassPreview && isAdmin ? passShorteningUi.toString() : "null"},${stayPassPreview && isAdmin ? pendingPassChangeUi.toString() : "null"})</script><script nonce="${nonce}">(${installStaffGoogleAdmin.toString()})();(${installCustomerAdvances.toString()})();(${staffFamilyExperienceUi.toString()})();(${installDailyCare.toString()})(${mountDailyPlanEditor.toString()},${mountDailyCareBoard.toString()});(${installCareCopyAssistant.toString()})();</script>${requiredFieldsMarkup(nonce)}<script nonce="${nonce}">if(document.body.dataset.staffCareOnly==='1'){document.title=(document.documentElement.lang==='en'?'Care desk':'งานดูแลน้อง')+' · Little Paws';document.getElementById('screen-title').textContent=document.documentElement.lang==='en'?'Care desk':'งานดูแลน้อง';const button=document.getElementById('staff-open-care');if(button)button.onclick=()=>document.dispatchEvent(new CustomEvent('daily-care:open'));document.dispatchEvent(new CustomEvent('daily-care:open'));}</script></body></html>`,language), {
+    ${stayPassPreview && isAdmin ? passExtensionUi.toString() : "null"},${stayPassPreview && isAdmin && passExtensionWrites},${renderFamilySummary.toString()},${mountSectionTabs.toString()},${bookingExtraPanel.toString()},${linkExpiryDisplay.toString()},${stayPassPreview && isAdmin ? bookingPassControls.toString() : "null"},${stayPassPreview && isAdmin && passBookingWrites},${stayPassPreview && isAdmin ? passShorteningUi.toString() : "null"},${stayPassPreview && isAdmin ? pendingPassChangeUi.toString() : "null"},${isAdmin ? familyLinkControls.toString() : "null"})</script><script nonce="${nonce}">(${installStaffGoogleAdmin.toString()})();(${installCustomerAdvances.toString()})();(${staffFamilyExperienceUi.toString()})();(${installDailyCare.toString()})(${mountDailyPlanEditor.toString()},${mountDailyCareBoard.toString()});(${installCareCopyAssistant.toString()})();</script>${requiredFieldsMarkup(nonce)}<script nonce="${nonce}">if(document.body.dataset.staffCareOnly==='1'){document.title=(document.documentElement.lang==='en'?'Care desk':'งานดูแลน้อง')+' · Little Paws';document.getElementById('screen-title').textContent=document.documentElement.lang==='en'?'Care desk':'งานดูแลน้อง';const button=document.getElementById('staff-open-care');if(button)button.onclick=()=>document.dispatchEvent(new CustomEvent('daily-care:open'));document.dispatchEvent(new CustomEvent('daily-care:open'));}</script></body></html>`,language), {
     headers: {
       "Content-Type":"text/html; charset=utf-8", "Cache-Control":"private, no-store",
       "X-Content-Type-Options":"nosniff",

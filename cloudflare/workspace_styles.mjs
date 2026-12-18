@@ -10,6 +10,15 @@ export const workspaceCss = `
 .staff-app #stays[data-screen=customers]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .staff-app #stays>.customer-directory-card{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0;padding:24px;min-width:0}
 .staff-app .customer-directory-card>div{flex:1;min-width:0}
+.staff-app .customer-directory-card .directory-phone{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:40px;overflow-wrap:anywhere;color:var(--brand-teal);font-weight:600;font-variant-numeric:tabular-nums;text-decoration:none}
+.staff-app .customer-directory-card a.directory-phone:hover{text-decoration:underline}
+.staff-app .customer-family-link{margin:12px 0;padding:0 16px;border:1px solid var(--season-border,#dec5a6);border-radius:16px;min-width:0;overflow-wrap:anywhere}
+.staff-app .customer-family-link summary{cursor:pointer;padding:14px 0;font-weight:600}
+.staff-app .customer-family-link>div{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding-bottom:16px}
+.staff-app .customer-family-link label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;min-height:42px}
+.staff-app .customer-family-link input[type=checkbox]{width:20px;height:20px;flex:none}
+.staff-app .customer-family-link :is(input,button){max-width:100%;box-sizing:border-box;white-space:normal}
+.staff-app .customer-family-link p:empty{display:none}
 .staff-app .customer-directory-card h2{font-size:20px;overflow-wrap:anywhere;margin:0}
 .staff-app .customer-directory-card p{margin:5px 0 0;color:#687c71}
 .staff-app .customer-directory-card>button{margin:0!important;flex-basis:100%}
