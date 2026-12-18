@@ -587,7 +587,7 @@ export default {
         const form = await smallJson(request);
         if (!form) return json({error:"invalid"},400);
         if (form.action === "create" && !origin) return json({status:"origin_missing"},503);
-        const result = form.action === "copy-event" ? await copyCareEvent(env.DB,env.MEDIA,stayId,dogId,form,user)
+        const result = ["copy-event","copy-status"].includes(form.action) ? await copyCareEvent(env.DB,env.MEDIA,stayId,dogId,form,user)
           : form.action === "read-comments" ? await markCareCommentsRead(env.DB,stayId,dogId,form,user)
           : ["edit-comment","delete-comment","like-comment"].includes(form.action) ? await staffCommentMutation(env.DB,stayId,dogId,form,user)
           : form.action === "reply-comment" ? await staffReply(env.DB,stayId,dogId,form,user)

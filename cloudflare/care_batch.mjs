@@ -27,6 +27,8 @@ export async function copyCareEvent(db,media,stayId,dogId,form,actor){
  const submission='bulk:'+actor.id+':'+src.eventId+':'+key+':'+stayId+':'+dogId;
  const existing=await db.prepare(`SELECT id eventId,cloud_revision revision FROM care_events WHERE cloud_create_key=? AND ${authorizedStaff}`).bind(submission,...auth).first();
  if(existing)return {status:'saved',...existing,replayed:true};
+ // A status probe must never start another media copy.
+ if(form.action==='copy-status')return {status:'pending'};
  const source=await db.prepare(`SELECT e.* FROM care_events e WHERE ${sourceWhere}`).bind(...sourceArgs).first();
  if(!source)return {status:'conflict'};
  const photos=(await db.prepare('SELECT id,object_key FROM care_photos WHERE event_id=? ORDER BY id').bind(src.eventId).all()).results;

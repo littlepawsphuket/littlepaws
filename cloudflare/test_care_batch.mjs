@@ -54,7 +54,11 @@ const requestBody={action:'copy-event',source:{stayId:2,dogId:2,eventId:privateC
 const requestOptions={method:'POST',headers:{Origin:'https://staff.example.test','Content-Type':'application/json'},body:JSON.stringify(requestBody)};
 assert.equal((await route('/api/stays/1/dogs/1/timeline',{...requestOptions,headers:{...requestOptions.headers,Origin:'https://evil.example'}})).status,403);
 assert.equal((await route('/api/stays/1/dogs/1/timeline',{...requestOptions,headers:{...requestOptions.headers,'Content-Type':'text/plain'}})).status,415);
-const routeResult=await route('/api/stays/1/dogs/1/timeline',requestOptions);assert.equal(routeResult.status,200);const saved=await routeResult.json();assert.equal(saved.status,'saved');
+const probe=async()=> (await route('/api/stays/1/dogs/1/timeline',{...requestOptions,body:JSON.stringify({...requestBody,action:'copy-status'})})).json();
+const beforeProbe=puts;
+assert.equal((await probe()).status,'pending');
+assert.equal(puts,beforeProbe);
+const routeResult=await route('/api/stays/1/dogs/1/timeline',requestOptions);assert.equal(routeResult.status,200);const saved=await routeResult.json();assert.equal(saved.status,'saved');assert.equal((await probe()).eventId,saved.eventId);
 assert.equal((await (await route('/api/stays/1/dogs/1/timeline',requestOptions)).json()).eventId,saved.eventId);
 console.log('Bulk care passed: active dogs and authorized staff only; identical text/time/visibility and streamed independent photos/videos/posters; no duplicate retry; cancellation/source-mutation races; storage failure cleanup; private inheritance and independent deletion. In-memory synthetic records only.');
 
