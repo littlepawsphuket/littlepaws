@@ -1,5 +1,5 @@
 import {pickupRefundedSql,effectiveBoardingSql} from './pickup_schedule.mjs';
-import {stayExtrasSql,extraTypes} from './booking_extras.mjs';
+import {stayExtrasSql,extraTypes,stayChargeFields} from './booking_extras.mjs';
 import {decodeBoardingPrice} from "./boarding_pricing.mjs";
 import {refundableBalance,stayBalance} from "./stay_payments.mjs";
 import {stayPaymentSnapshot} from './stay_edits.mjs';
@@ -15,7 +15,8 @@ export async function checkoutState(db,id){
 
 export async function staySummary(db, id) {
   const [record,dogs,payments,consent,links,deletions,refunds] = await db.batch([
-    db.prepare(`SELECT s.id,s.customer_id,s.cloud_revision,(${stayPaymentSnapshot}) AS payment_snapshot,s.stay_number,s.status,s.checkin,s.checkout,s.actual_checkin_at,s.actual_checkout_at,
+    db.prepare(`SELECT s.id,s.customer_id,s.cloud_revision,${stayChargeFields},
+        (SELECT value FROM system_settings WHERE key='extra_charge_types') AS extra_catalog,(${stayPaymentSnapshot}) AS payment_snapshot,s.stay_number,s.status,s.checkin,s.checkout,s.actual_checkin_at,s.actual_checkout_at,
         s.charged_nights,s.note,s.cancelled_at,s.cancel_reason,
         CASE WHEN json_valid(s.intake) THEN COALESCE(json_extract(s.intake,'$.service_type'),'overnight')
           ELSE 'overnight' END AS service_type,s.intake,
@@ -45,9 +46,9 @@ export async function staySummary(db, id) {
       WHERE stay_id=? AND kind='refund' ORDER BY occurred_on,received_time,id`).bind(id),
   ]);
   if (!record.results[0]) return null;
-  const {price_snapshot,extra_snapshot,...stay}=record.results[0];
+  const {price_snapshot,extra_snapshot,extra_catalog,...stay}=record.results[0];
   try { stay.intake = JSON.parse(stay.intake) || {}; } catch { stay.intake = {}; }
   const pricing=decodeBoardingPrice(price_snapshot),adjustment=pricing?.stay_pass?-refunds.results.reduce((n,r)=>n+Math.round(r.amount*100),0):pricing?.rewards_redemption?.precheckin_cash_adjustment_cents||0;
-  return {...stay,extra_charges:extraTypes(extra_snapshot),paid_cents:payments.results.reduce((n,p)=>n+p.amount_cents,0)+adjustment-stay.pickup_refunded_cents,pricing,dogs:dogs.results,payments:payments.results,payment_deletions:deletions.results,refunds:refunds.results,
+  return {...stay,extra_types:extraTypes(extra_catalog),extra_charges:[...extraTypes(extra_snapshot),...extraTypes(stay.stay_extra_snapshot)],paid_cents:payments.results.reduce((n,p)=>n+p.amount_cents,0)+adjustment-stay.pickup_refunded_cents,pricing,dogs:dogs.results,payments:payments.results,payment_deletions:deletions.results,refunds:refunds.results,
     consent:consent.results[0] || null,timeline_views:links.results};
 }

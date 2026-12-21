@@ -1,4 +1,4 @@
-import {bookingExtras} from '../booking_extras.mjs';
+import {extraTypes} from '../booking_extras.mjs';
 import {rewardsExpiry,rewardsConfig} from './settings.mjs';
 import {requireMigrationScope,migrationClaimGuard} from './migration_context.mjs';
 import {adminGuard,actorArgs,digest} from '../stay_pass/repository.mjs';
@@ -37,7 +37,9 @@ export async function loadRewardService(db,{bookingId=null,stayId=null}){
   if(JSON.stringify(actualDogs)!==JSON.stringify(expected))return {status:'review',code:'service_pets_changed',booking,stay,owner,member};
   for(const dogId of expected){const quantity=snapshot.lines.filter(l=>l.dog_id===dogId).reduce((n,l)=>n+l.quantity_units,0);if(quantity!==Math.round(stay.charged_nights*10000))return {status:'review',code:'service_duration_changed',booking,stay,owner,member};}
  }
- const extras_snapshot=booking?(await db.prepare('SELECT extra_charges FROM boarding_charges WHERE appointment_id=?').bind(booking.id).first())?.extra_charges??null:null;const extras=booking?await bookingExtras(db,booking.id):[];for(const x of extras.filter(x=>!x.voided_at&&x.amount_cents>0)){snapshot.lines.push({key:'booking-extra:'+x.id,service:'extra',funding:'cash',qualifying_service:'booking_extra',quantity_units:10000,entitled_cents:x.amount_cents,cash_cents:x.amount_cents});total+=x.amount_cents;}snapshot.total_cents=total;
+ const extras_snapshot=booking?(await db.prepare('SELECT extra_charges FROM boarding_charges WHERE appointment_id=?').bind(booking.id).first())?.extra_charges??null:null;
+ const stay_extras=stay?(await db.prepare('SELECT extra_charges FROM boarding_charges WHERE stay_id=?').bind(stay.id).first())?.extra_charges??null:null;
+ const extras=[...extraTypes(extras_snapshot),...extraTypes(stay_extras)];for(const x of extras.filter(x=>!x.voided_at&&x.amount_cents>0)){snapshot.lines.push({key:'booking-extra:'+x.id,service:'extra',funding:'cash',qualifying_service:'booking_extra',quantity_units:10000,entitled_cents:x.amount_cents,cash_cents:x.amount_cents});total+=x.amount_cents;}snapshot.total_cents=total;
  const receipts=(await db.prepare(`SELECT id,customer_id,kind,payment_type,ROUND(amount*100) amount_cents,occurred_on,received_time
   FROM transactions WHERE ((? IS NOT NULL AND stay_id=?) OR (? IS NOT NULL AND deposit_appointment_id=?)) AND auto_stay=0
   ORDER BY occurred_on,COALESCE(received_time,''),id`).bind(stay?.id||null,stay?.id||null,booking?.id||null,booking?.id||null).all()).results;
@@ -49,7 +51,7 @@ export async function loadRewardService(db,{bookingId=null,stayId=null}){
  if(imported.some(r=>!voided.has(r.transaction_id)&&!payments.some(p=>p.id===r.transaction_id)))return {status:'review',code:'payment_removed_review_required',booking,stay,owner,member};
  if(payments.some(p=>p.customer_id!==owner||p.amount_cents<0))return {status:'review',code:'payment_owner_review_required',booking,stay,owner,member};
  const paid=payments.reduce((n,p)=>n+integer(p.amount_cents),0);if(paid>total)return {status:'review',code:'payment_allocation_review_required',booking,stay,owner,member};
- return {status:'ready',booking,stay,member,agreement,agreement_ids,snapshot,payments,paid,total,boarding_total,extras_snapshot};
+ return {status:'ready',booking,stay,member,agreement,agreement_ids,snapshot,payments,paid,total,boarding_total,extras_snapshot,stay_extras};
 }
 
 async function importReceipt(db,service,receipt,before,actor,now,migrationRun=null){
@@ -62,11 +64,11 @@ async function importReceipt(db,service,receipt,before,actor,now,migrationRun=nu
  const after=allocateCash(service.snapshot.lines,before.reduce((n,v)=>n+v,0)+receipt.amount_cents,before),allocations=service.snapshot.lines.map((line,i)=>({...line,paid_cents:after[i]-before[i]})).filter(l=>l.paid_cents>0),hash=await digest({source,allocations});
  const member=await db.prepare('SELECT revision FROM rewards_memberships WHERE id=?').bind(service.member.id).first(),id=crypto.randomUUID(),at=now.toISOString(),occurred=paidAt(receipt);
  if(occurred<service.member.joined_at&&!migrationRun)fail('historical_migration_review_required');if(occurred>at)fail('future_payment');
- const guard=`${service.booking?"(SELECT extra_charges FROM boarding_charges WHERE appointment_id="+service.booking.id+") IS ? AND ":''}EXISTS(SELECT 1 FROM transactions t WHERE t.id=? AND t.customer_id=? AND t.kind=? AND t.payment_type=? AND ROUND(t.amount*100)=? AND t.occurred_on=? AND t.received_time IS ? AND (t.stay_id=? OR t.deposit_appointment_id=?))
+ const guard=`${service.stay?"(SELECT extra_charges FROM boarding_charges WHERE stay_id=?) IS ? AND ":''}${service.booking?"(SELECT extra_charges FROM boarding_charges WHERE appointment_id="+service.booking.id+") IS ? AND ":''}EXISTS(SELECT 1 FROM transactions t WHERE t.id=? AND t.customer_id=? AND t.kind=? AND t.payment_type=? AND ROUND(t.amount*100)=? AND t.occurred_on=? AND t.received_time IS ? AND (t.stay_id=? OR t.deposit_appointment_id=?))
   AND NOT EXISTS(SELECT 1 FROM transactions WHERE (stay_id=? OR deposit_appointment_id=?) AND kind='refund')`;
  const writes=[db.prepare(`INSERT INTO rewards_operations(id,member_id,request_key,request_hash,kind,expected_revision,actor_id,recorded_at,reason)
   SELECT ?,id,?,?,'service_receipt',revision,?,?,? FROM rewards_memberships WHERE id=? AND revision=? AND ${adminGuard} AND ${guard}${migrationRun?' AND '+migrationClaimGuard('rewards_memberships'):''}`)
-  .bind(id,`service-receipt:${receipt.id}`,hash,actor.id,at,'Allocate existing committed service receipt',service.member.id,member.revision,...actorArgs(actor),...(service.booking?[service.extras_snapshot]:[]),...receiptFields.map(k=>source[k]),service.stay?.id||null,service.booking?.id||null,service.stay?.id||null,service.booking?.id||null,...(migrationRun?[migrationRun]:[])),
+  .bind(id,`service-receipt:${receipt.id}`,hash,actor.id,at,'Allocate existing committed service receipt',service.member.id,member.revision,...actorArgs(actor),...(service.stay?[service.stay.id,service.stay_extras]:[]),...(service.booking?[service.extras_snapshot]:[]),...receiptFields.map(k=>source[k]),service.stay?.id||null,service.booking?.id||null,service.stay?.id||null,service.booking?.id||null,...(migrationRun?[migrationRun]:[])),
   db.prepare(`INSERT INTO rewards_receipt_imports(transaction_id,agreement_id,operation_id,source_hash,allocated_cents,snapshot)
    SELECT ?,?,id,?,?,? FROM rewards_operations WHERE id=?`).bind(receipt.id,service.agreement.id,hash,receipt.amount_cents,JSON.stringify({source,allocations}),id)
  ];

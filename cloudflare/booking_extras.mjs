@@ -1,6 +1,15 @@
 import {authorizedStaff} from './stay_payments.mjs';
 export function bookingExtrasSql(id='a.id') {return `(SELECT COALESCE(SUM(CAST(json_extract(x.value,'$.amount_cents') AS INTEGER)),0) FROM boarding_charges bx,json_each(bx.extra_charges) x WHERE bx.appointment_id=${id} AND json_extract(x.value,'$.voided_at') IS NULL)`;}
-export function stayExtrasSql(id='s.id') {return bookingExtrasSql(`(SELECT ax.id FROM appointments ax WHERE ax.stay_id=${id} LIMIT 1)`);}
+export function stayExtrasSql(id='s.id') {
+ return `(${bookingExtrasSql(`(SELECT ax.id FROM appointments ax WHERE ax.stay_id=${id} LIMIT 1)`)} + ${directExtrasSql(id)})`;
+}
+export function directExtrasSql(id='s.id'){
+ return `(SELECT COALESCE(SUM(CAST(json_extract(x.value,'$.amount_cents') AS INTEGER)),0)
+  FROM boarding_charges bx,json_each(bx.extra_charges) x WHERE bx.stay_id=${id} AND json_extract(x.value,'$.voided_at') IS NULL)`;
+}
+export const stayChargeFields=`s.cloud_revision AS stay_revision,
+  (SELECT extra_charges FROM boarding_charges WHERE stay_id=s.id) AS stay_extra_snapshot,
+  (s.status='checked_in' AND s.cancelled_at IS NULL AND s.actual_checkout_at IS NULL AND s.payment_tracking=1) AS can_add_extra`;
 export function extraTypes(value) {try{const rows=typeof value==='string'?JSON.parse(value):value;return Array.isArray(rows)?rows:[];}catch{return [];}}
 export function validExtraTypes(rows){return Array.isArray(rows)&&rows.length<=60&&new Set(rows.map(r=>r.id)).size===rows.length&&rows.every(r=>r&&/^[a-f0-9]{32}$/.test(r.id)&&typeof r.name==='string'&&r.name.trim().length>0&&r.name.length<=100&&Number.isSafeInteger(r.amount_cents)&&r.amount_cents>=0&&r.amount_cents<=99999999&&typeof r.active==='boolean')&&new Set(rows.map(r=>r.name.trim().toLowerCase())).size===rows.length;}
 export async function bookingExtras(db,id){const r=await db.prepare('SELECT extra_charges FROM boarding_charges WHERE appointment_id=?').bind(id).first();return extraTypes(r?.extra_charges);}
@@ -28,5 +37,35 @@ export async function writeBookingExtra(db,id,form,actor){
  WHERE a.id=? AND a.status='pending' AND a.stay_id IS NULL AND a.cloud_revision IS ? AND b.extra_charges IS ? AND ${authorizedStaff}
  AND ? >= COALESCE((SELECT SUM(ROUND(t.amount*100)) FROM transactions t WHERE t.deposit_appointment_id=a.id AND t.payment_type!=''),0)+COALESCE(json_extract(b.details,'$.booking_cash_adjustment_cents'),0)
  ON CONFLICT(appointment_id) DO UPDATE SET extra_charges=excluded.extra_charges`).bind(serialized,id,source.cloud_revision,source.extra_charges,...[actor.id,actor.email],total).run();
+ return {status:result.meta.changes?'saved':'conflict'};
+}
+
+// Keep the booking invoice intact. New charges belong to the active stay,
+// including walk-ins with no appointment. Both screens use the stay snapshot.
+export async function addStayExtra(db,id,form,actor){
+ if(!Number.isSafeInteger(id)||id<1||form?.action!=='add'||typeof form.key!=='string'||!/^[a-f0-9]{32}$/.test(form.key)||
+    !Number.isSafeInteger(form.amount_cents)||form.amount_cents<1||form.amount_cents>99999999)return {status:'invalid'};
+ const current=await db.prepare(`SELECT s.status,s.cancelled_at,s.actual_checkout_at,s.payment_tracking,s.cloud_revision,b.extra_charges
+   FROM stays s LEFT JOIN boarding_charges b ON b.stay_id=s.id WHERE s.id=? AND ${authorizedStaff}`).bind(id,actor.id,actor.email).first();
+ if(!current)return {status:'not_found'};
+ const rows=extraTypes(current.extra_charges);
+ const prior=rows.find(x=>x.id===form.key);
+ const custom=form.type_id===null;
+ const name=typeof form.name==='string'?form.name.trim():'';
+ if(prior){
+  const same=prior.created_by===actor.id&&prior.amount_cents===form.amount_cents&&prior.type_id===form.type_id&&(!custom||prior.name===name);
+  return same?{status:'saved',replayed:true}:{status:'conflict'};
+ }
+ if(current.status!=='checked_in'||current.cancelled_at||current.actual_checkout_at||current.payment_tracking!==1)return {status:'stay_closed'};
+ if(current.cloud_revision!==form.revision||current.extra_charges!==form.snapshot)return {status:'conflict'};
+ const type=custom?{id:null,name}:(await extraCatalog(db)).find(t=>t.id===form.type_id&&t.active);
+ if(!type?.name?.trim()||type.name.length>100||rows.length>=50)return {status:'invalid'};
+ rows.push({id:form.key,type_id:type.id,name:type.name.trim(),amount_cents:form.amount_cents,created_at:new Date().toISOString(),created_by:actor.id});
+ const result=await db.prepare(`INSERT INTO boarding_charges(stay_id,details,extra_charges)
+   SELECT s.id,'{}',? FROM stays s LEFT JOIN boarding_charges b ON b.stay_id=s.id
+   WHERE s.id=? AND s.status='checked_in' AND s.cancelled_at IS NULL AND s.actual_checkout_at IS NULL
+   AND s.payment_tracking=1 AND s.cloud_revision IS ? AND b.extra_charges IS ? AND ${authorizedStaff}
+   ON CONFLICT(stay_id) DO UPDATE SET extra_charges=excluded.extra_charges`)
+   .bind(JSON.stringify(rows),id,current.cloud_revision,current.extra_charges,actor.id,actor.email).run();
  return {status:result.meta.changes?'saved':'conflict'};
 }

@@ -8,7 +8,7 @@ import {googleUserAdmin} from './staff_google_admin.mjs';
 import {customerAdvanceRoute} from './customer_advance_routes.mjs';
 import {dailyCareRoute} from './daily_care.mjs';
 import {careBatchTargets,copyCareEvent} from './care_batch.mjs';
-import {writeBookingExtra} from './booking_extras.mjs';
+import {writeBookingExtra,addStayExtra} from './booking_extras.mjs';
 import {staffFamilyExperience} from './family_experience_staff.mjs';
 import {purgeExpiredPublicDrafts} from './public_booking_cleanup.mjs';
 import {publicIntakeDetail,publicIntakePhoto,reviewPublicIntake} from './public_booking_admin.mjs';
@@ -228,7 +228,7 @@ export default {
     const videoReadMatch=/^\/api\/stays\/(\d+)\/dogs\/(\d+)\/timeline\/videos\/(\d+)(\/poster\.jpg)?$/.exec(url.pathname);
     const videoWriteMatch=/^\/api\/stays\/(\d+)\/dogs\/(\d+)\/timeline\/events\/(\d+)\/videos(?:\/(\d+)(\/poster)?)?$/.exec(url.pathname);
     const careMediaMatch = /^\/api\/stays\/(\d+)\/dogs\/(\d+)\/timeline\/events\/(\d+)\/photos(?:\/(\d+))?$/.exec(url.pathname);
-    const extraMatch=/^\/api\/bookings\/(\d+)\/extras$/.exec(url.pathname);
+    const extraMatch=/^\/api\/(bookings|stays)\/(\d+)\/extras$/.exec(url.pathname);
     const dailyCare=url.pathname==='/api/daily-care';
     const familyExperienceRoute=url.pathname==='/api/family-experience';
     const batchTargetsRoute=url.pathname==='/api/care/batch-targets';
@@ -269,7 +269,7 @@ export default {
       if(user.care_only&&!careStaffRoute(url.pathname,request.method))return json({error:'care_role_required'},403);
       if(googleUsers){if(!user.is_admin)return json({status:'forbidden'},403);if(request.method==='GET')return json({...await googleUserAdmin(env.DB,user),configured:env.STAFF_GOOGLE_LOGIN==='1'&&/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(env.STAFF_GOOGLE_CLIENT_ID||'')});if(request.method!=='POST')return json({status:'method_not_allowed'},405);if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);const input=await smallJson(request,8192);if(!input)return json({status:'invalid'},400);const result=await googleUserAdmin(env.DB,user,input);return json(result,result.status==='saved'?200:result.status==='forbidden'?403:409);}
       if (user.needs_password && !accountMatch && !assetMatch && url.pathname!=='/') return json({error:'password_change_required'},403);
-      if(extraMatch){if(request.method!=='POST')return json({status:'method_not_allowed'},405);if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);const form=await smallJson(request,160000);if(!form)return json({status:'invalid'},400);const result=await writeBookingExtra(env.DB,Number(extraMatch[1]),form,user);return json(result,{saved:200,invalid:400,not_found:404,conflict:409,booking_closed:409,payment_exceeds:409}[result.status]||409);}
+      if(extraMatch){if(request.method!=='POST')return json({status:'method_not_allowed'},405);if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);const form=await smallJson(request,160000);if(!form)return json({status:'invalid'},400);const result=await (extraMatch[1]==='stays'?addStayExtra:writeBookingExtra)(env.DB,Number(extraMatch[2]),form,user);return json(result,{saved:200,invalid:400,not_found:404,conflict:409,booking_closed:409,payment_exceeds:409}[result.status]||409);}
       if(advanceRoute)return customerAdvanceRoute(request,env,user,source=>queueServiceRewards(env,source,user,ctx));
       if(dailyCare)return dailyCareRoute(request,env,user);
       if(familyExperienceRoute)return staffFamilyExperience(request,env,user);

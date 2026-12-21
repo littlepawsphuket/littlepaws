@@ -3406,6 +3406,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         recordFacts(stay,service,unit),
         recordAmounts([["ยอดสุทธิ",stay.total_cents],["รับชำระแล้ว",stay.paid_cents ?? stay.payments.reduce((sum,payment)=>sum+payment.amount_cents,0)],
           ["ยอดคงเหลือ",stay.status === "cancelled" ? null : Math.max(0,stay.due_cents)]]));
+      if(stay.can_add_extra)bookingContent.append(bookingExtraPanel({node,record:stay,money,stayOnly:true,en:document.documentElement.lang==='en',
+        reload:async message=>{toast(message);if(!controller.signal.aborted)await Promise.all([showStay(id),load(true)]);}}));
       if(stay.status==='checked_in'){const advance=Object.assign(node('button',document.documentElement.lang==='en'?'Use customer deposit':'ใช้เงินรับล่วงหน้าของลูกค้า'),{type:'button'});advance.dataset.customerAdvance=String(stay.customer_id);advance.dataset.advanceTarget='stay';advance.dataset.advanceId=String(id);bookingContent.append(advance);}
       if(stay.pricing)bookingContent.append(pricingBreakdown(stay));if(stay.extra_charges?.some(x=>!x.voided_at))bookingContent.append(bookingExtraPanel({node,record:stay,money:c=>baht.format(c/100),editable:false,en:document.documentElement.lang==='en'}));
       const reconciled=stay.pricing?.stay_pass?.checkout_reconciliation;
@@ -3630,7 +3632,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
 
       if (data.note) bookingContent.append(node("p", data.note));
       bookingContent.append(node("h3", "สุนัขที่จอง"));
-      bookingContent.append(recordDogs(data,unit,false), bookingExtraPanel({node,record:data,money,reload:()=>showBooking(id,'payment'),en:document.documentElement.lang==='en'}), node("h3", "การชำระเงิน"));
+      bookingContent.append(recordDogs(data,unit,false), bookingExtraPanel({node,record:data,money,reload:async message=>{if(message)toast(message);if(!controller.signal.aborted)await Promise.all([showBooking(id,'payment'),...(message?[load(true)]:[])]);},en:document.documentElement.lang==='en'}), node("h3", "การชำระเงิน"));
       if(!data.stay_id&&data.status==='pending'){const advance=Object.assign(node('button',document.documentElement.lang==='en'?'Use customer deposit':'ใช้เงินรับล่วงหน้าของลูกค้า'),{type:'button'});advance.dataset.customerAdvance=String(data.customer_id);advance.dataset.advanceTarget='booking';advance.dataset.advanceId=String(id);bookingContent.append(advance);}
       if (!data.payments.length) bookingContent.append(node("p", "ยังไม่มีรายการชำระ"));
       for (const payment of data.payments) {

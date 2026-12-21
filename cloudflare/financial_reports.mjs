@@ -274,7 +274,7 @@ export async function financialReport(db,r,{today,instant,filters},limit){
         (SELECT COUNT(*) FROM stay_dogs WHERE stay_id=s.id) dogs,
         (SELECT group_concat(DISTINCT COALESCE(d.size,'?')) FROM stay_dogs sd JOIN dogs d ON d.id=sd.dog_id WHERE sd.stay_id=s.id) sizes,
         json_extract(b.details,'$.fee_cents') fee,
-        (SELECT bx.extra_charges FROM appointments a JOIN boarding_charges bx ON bx.appointment_id=a.id WHERE a.stay_id=s.id LIMIT 1) extras
+        (SELECT bx.extra_charges FROM appointments a JOIN boarding_charges bx ON bx.appointment_id=a.id WHERE a.stay_id=s.id LIMIT 1) extras, (SELECT extra_charges FROM boarding_charges WHERE stay_id=s.id) stay_extras
         FROM stays s JOIN customers c ON c.id=s.customer_id LEFT JOIN boarding_charges b ON b.stay_id=s.id
         WHERE ${completed} AND (?='' OR ${serviceType}=?) ORDER BY day DESC,s.id DESC LIMIT ?`,start,end,filters.service,filters.service,limit+1),
       query(`SELECT s.id,l.origin_value_cents,l.issued_units,t.before_units,t.after_units,t.delta_units
@@ -291,7 +291,7 @@ export async function financialReport(db,r,{today,instant,filters},limit){
     columns(ref,day,family,['บริการ','Service'],['ขนาด','Size'],['ค่าบริการสุทธิ','Net charge','money'],['บริการเสริม','Extras','money'],['Stay Pass','Stay Pass','money'],value);
     let total=0,dogdays=0,fees=0;
     for(const x of stays){
-      const other=extraTypes(x.extras).filter(e=>!e.voided_at);
+      const other=[...extraTypes(x.extras),...extraTypes(x.stay_extras)].filter(e=>!e.voided_at);
       for(const e of other)tally(extras,e.name||unknown,e.amount_cents);
       const add=sum(other,'amount_cents'),pass=byStay.get(x.id)||0,price=x.agreed+add+pass;
       const size=x.sizes?.includes(',')?t('หลายขนาด','Mixed'):({small:'S',medium:'M',large:'L',xl:'XL'})[x.sizes]||unknown;

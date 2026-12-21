@@ -1,5 +1,5 @@
 import {scheduledDaySql,pickupRefundedSql,effectiveBoardingSql,pickupTrackedSql} from './pickup_schedule.mjs';
-import {bookingExtrasSql,stayExtrasSql,extraTypes} from './booking_extras.mjs';
+import {bookingExtrasSql,stayExtrasSql,extraTypes,directExtrasSql,stayChargeFields} from './booking_extras.mjs';
 import {bookingRewardRefunds} from './rewards/precheckin_cash.mjs';
 import {addPassBadges} from './stay_pass/booking_badges.mjs';
 import {bookingCashRefunds} from './stay_pass/precheckin_cash.mjs';
@@ -70,10 +70,10 @@ export async function bookingDetails(db, id) {
         ELSE (SELECT details FROM boarding_charges WHERE appointment_id=a.id) END AS price_snapshot,
       (SELECT extra_charges FROM boarding_charges WHERE appointment_id=a.id) AS extra_snapshot,
       (SELECT value FROM system_settings WHERE key='extra_charge_types') AS extra_catalog,
-      a.status,a.stay_id,(${pickupTrackedSql}) AS pickup_tracked,${pickupRefundedSql} AS pickup_refunded_cents,${effectiveBoardingSql}+${bookingExtrasSql()} AS current_total_cents,a.note,a.discount_cents,a.rounding_cents,c.name AS customer,
+      ${stayChargeFields},a.status,a.stay_id,(${pickupTrackedSql}) AS pickup_tracked,${pickupRefundedSql} AS pickup_refunded_cents,${effectiveBoardingSql}+${bookingExtrasSql()}+${directExtrasSql()} AS current_total_cents,a.note,a.discount_cents,a.rounding_cents,c.name AS customer,
       COALESCE(NULLIF(TRIM(c.owner_phone || ' / ' || c.line_id,' /'),''),c.contact) AS contact,
       ROUND(COALESCE(s.agreed_total,a.agreed_total)*100) AS boarding_cents,
-      ROUND(COALESCE(s.agreed_total,a.agreed_total)*100)+${bookingExtrasSql()} AS total_cents
+      ROUND(COALESCE(s.agreed_total,a.agreed_total)*100)+${bookingExtrasSql()}+${directExtrasSql()} AS total_cents
       FROM appointments a JOIN customers c ON c.id=a.customer_id LEFT JOIN stays s ON s.id=a.stay_id
       WHERE a.id=? AND a.status!='cancelled'`).bind(id),
     db.prepare(`SELECT d.id,d.name,d.size,d.profile,ad.nightly_rate_cents
@@ -93,7 +93,7 @@ export async function bookingDetails(db, id) {
   const paidCents = payments.results.reduce((sum, payment) => sum + payment.amount_cents, 0)+(booking.stay_id?pricing?.stay_pass?.precheckin_cash_adjustment_cents||pricing?.rewards_redemption?.precheckin_cash_adjustment_cents||0:pricing?.booking_cash_adjustment_cents||0);
   const cashHistory=booking.stay_id?pricing?.stay_pass?.precheckin_cash_history||pricing?.rewards_redemption?.precheckin_cash_history||[]:pricing?.booking_cash_adjustment_cents?(pricing?.rewards_redemption?(await bookingRewardRefunds(db,id,pricing))?.history||[]:(await bookingCashRefunds(db,id)).history):[];
   return {
-    ...booking, extra_charges:extraTypes(booking.extra_snapshot),extra_types:extraTypes(extra_catalog), refunds:cashHistory.map(row=>({date:row.occurred_on,received_time:row.received_time,amount:row.amount_cents/100,note:''})),pricing, dogs: dogs.results, payments: payments.results, paid_cents: paidCents-(booking.pickup_refunded_cents||0),
+    ...booking, extra_charges:[...extraTypes(booking.extra_snapshot),...extraTypes(booking.stay_extra_snapshot)],extra_types:extraTypes(extra_catalog), refunds:cashHistory.map(row=>({date:row.occurred_on,received_time:row.received_time,amount:row.amount_cents/100,note:''})),pricing, dogs: dogs.results, payments: payments.results, paid_cents: paidCents-(booking.pickup_refunded_cents||0),
     balance_cents: quotePending ? null : Math.max(0, (booking.pickup_tracked?booking.current_total_cents:booking.total_cents) - paidCents+(booking.pickup_refunded_cents||0)),
   };
 }

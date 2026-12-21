@@ -8,3 +8,10 @@ sqlite.prepare('UPDATE boarding_charges SET extra_charges=? WHERE appointment_id
 const after=await quotePassCheckout(db,input,actor,new Date('2027-03-03T07:00:00Z'));
 assert.equal(after.settlement.cash_cents,before.settlement.cash_cents);assert.equal(after.settlement.extra_cents,30000);assert.equal(after.settlement.balance_cents,Math.max(0,after.settlement.cash_cents+30000-after.settlement.paid_cents));assert.equal(after.settlement.refund_review_cents,Math.max(0,after.settlement.paid_cents-after.settlement.cash_cents-30000));assert.equal(sqlite.prepare('SELECT agreed_total FROM stays WHERE id=?').get(id).agreed_total,raw);assert.notEqual(after.quote_hash,before.quote_hash);
 console.log('Pass with booking extras passed: separate boarding settlement, 300 THB additional invoice, correct combined due/refund and new quote hash; original credits and agreed boarding cash unchanged.');
+import {addStayExtra} from './booking_extras.mjs';
+sqlite.exec("ALTER TABLE stays ADD COLUMN cloud_revision INTEGER DEFAULT 1");
+const charge=sqlite.prepare('SELECT s.cloud_revision revision,b.extra_charges snapshot FROM stays s LEFT JOIN boarding_charges b ON b.stay_id=s.id WHERE s.id=?').get(id);
+assert.equal((await addStayExtra(db,id,{...charge,key:'a'.repeat(32),action:'add',type_id:null,name:'Bath',amount_cents:12500},actor)).status,'saved');
+const extended=await quotePassCheckout(db,input,actor,new Date('2027-03-03T07:00:00Z'));
+assert.equal(extended.settlement.extra_cents,42500);
+assert.equal(extended.settlement.cash_cents,before.settlement.cash_cents);
