@@ -124,4 +124,33 @@ export const checkinTouchCss=`
 .staff-app .mobile-booking-page[hidden],.mobile-booking-page>div[hidden]{display:none!important}
 .mobile-booking-page input,.mobile-booking-page select,.mobile-booking-page textarea{max-width:100%;box-sizing:border-box;font-size:16px}
 .mobile-booking-page form:not(.checkin-form){display:grid;gap:12px}.mobile-booking-page .booking-draft-review{margin-top:20px}
+
+/* Shared recipient and intake controls */
+body.staff-app[data-theme] :is(.intake-details,.care-family-box) label.lp-toggle-row,
+body.staff-app[data-theme] :is(.intake-details,.care-family-box) label.lp-toggle-row:has(input:checked){
+ display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:9px 12px;margin:6px 0;box-sizing:border-box;
+ background:var(--season-card,#fffaf3);color:inherit;border:1px solid var(--season-border,#ddcaba);border-radius:15px;cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation
+}
+body.staff-app[data-theme] :is(.intake-details,.care-family-box) label.lp-toggle-row:has(input:checked){border-color:var(--brand-teal);background:var(--season-soft,#f8eddd)}
+body.staff-app[data-theme] :is(.intake-details,.care-family-box) .lp-toggle-row input[role=switch]{
+ -webkit-appearance:none;appearance:none;flex:0 0 46px;width:46px!important;min-width:46px;height:28px!important;min-height:28px;padding:0;margin:0;border:0;border-radius:99px;
+ background:radial-gradient(circle,#fff 10px,transparent 11px) left 3px center/22px 22px no-repeat #978d83;cursor:pointer;box-shadow:inset 0 1px 3px #321d1226
+}
+body.staff-app[data-theme] :is(.intake-details,.care-family-box) .lp-toggle-row input[role=switch]:checked{background-position:right 3px center;background-color:var(--brand-teal,#7b4929)}
+body.staff-app[data-theme] :is(.intake-details,.care-family-box) .lp-toggle-row input:disabled{opacity:.7;cursor:default}
+body.staff-app[data-theme] .care-bulk-recipients .actions{display:grid;grid-template-columns:2fr 3fr;gap:8px}
+body.staff-app[data-theme] .care-bulk-recipients .actions button{padding:8px 4px;white-space:normal;margin:0;min-height:44px;font-size:14px}
+body.staff-app[data-theme] .intake-details .intake-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
+body.staff-app[data-theme] .intake-details :is(.intake-choice,.touch-answer-options){
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:4px;padding:4px;margin:6px 0 0;background:var(--season-soft,#f3e5d3);border-radius:16px
+}
+body.staff-app[data-theme] .intake-details .touch-answer-options{grid-template-columns:repeat(auto-fit,minmax(min(100%,92px),1fr))}
+body.staff-app[data-theme] .intake-details :is(.intake-choice label,.touch-answer-options button){
+ position:relative;display:flex;align-items:center;justify-content:center;text-align:center;min-width:0;min-height:44px;line-height:1.35;font-size:14px;white-space:normal;overflow-wrap:anywhere;padding:6px 2px;margin:0;border:0;border-radius:12px;background:transparent;color:inherit;box-shadow:none
+}
+body.staff-app[data-theme] .intake-details .intake-choice input[type=radio]{position:absolute;inset:0;opacity:0;margin:0;width:100%!important;height:100%!important;cursor:pointer}
+body.staff-app[data-theme] .intake-details :is(.intake-choice label:has(:checked),.touch-answer-options button[aria-pressed=true]){background:var(--brand-teal,#794928);color:white;font-weight:600}
+body.staff-app[data-theme] .intake-details .intake-choice label:has([value=normal]:checked){background:#336750}
+body.staff-app[data-theme] .intake-details .intake-choice label:has([value=abnormal]:checked){background:#993e30}
+body.staff-app[data-theme] .intake-details label:has(input:focus-visible){outline:2px solid var(--brand-teal);outline-offset:2px}
 `;

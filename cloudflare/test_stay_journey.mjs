@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {medalShortcut,journeyPanel,petMilestones,medals} from './stay_journey.mjs';
+const link={checkin:'2026-12-30',checkout:'2027-01-03',status:'checked_in'};
+assert.match(journeyPanel(link,'2027-01-01','th'),/วันที่ 3 จาก 5 วัน.*อีก 2 วัน/);
+assert.match(journeyPanel(link,'2027-01-03','en'),/Homecoming day/);
+assert.match(journeyPanel({...link,checkout:link.checkin},link.checkin,'en'),/Day 1 of 1/);
+assert.match(journeyPanel({...link,status:'completed',actual_checkout_at:'2026-12-31T18:00:00Z'},'2027-01-07','en'),/Day 3 of 3.*Home again/);
+assert.equal(medals({visits:5,days:30,hearts:50,plays:20,walks:10}).filter(m=>m.goal===m.value).length,6);
+const sql=new DatabaseSync(':memory:');
+sql.exec(`CREATE TABLE stays(id,customer_id,status,checkin,actual_checkin_at,actual_checkout_at,cancelled_at);
+CREATE TABLE stay_dogs(stay_id,dog_id);CREATE TABLE dogs(id,name,customer_id);
+CREATE TABLE care_events(id,dog_id,stay_id,activity_label,customer_visible);
+CREATE TABLE care_photos(id,event_id);CREATE TABLE care_photo_hearts(photo_id);
+CREATE TABLE care_videos(id,event_id);CREATE TABLE care_video_hearts(video_id);
+INSERT INTO dogs VALUES(1,'A',1),(2,'B',2);
+INSERT INTO stays VALUES(1,1,'completed','2026-10-01',NULL,'2026-10-06T00:00:00Z',NULL),(2,1,'completed','2026-10-01',NULL,'2026-10-06','x'),(3,2,'checked_in','2026-10-01',NULL,NULL,NULL);
+INSERT INTO stay_dogs VALUES(1,1),(2,1),(3,2);
+INSERT INTO care_events VALUES(1,1,1,'เดินเล่น',1),(2,1,1,'เล่น',0),(3,1,2,'เล่น',1),(4,2,3,'เล่น',1);
+INSERT INTO care_photos VALUES(1,1),(2,2);INSERT INTO care_photo_hearts VALUES(1),(2);
+INSERT INTO care_videos VALUES(1,1);INSERT INTO care_video_hearts VALUES(1);`);
+sql.exec(`ALTER TABLE stays ADD COLUMN checkout;ALTER TABLE care_events ADD COLUMN kind;ALTER TABLE care_events ADD COLUMN recorded_at;
+ALTER TABLE care_photo_hearts ADD COLUMN created_at;ALTER TABLE care_video_hearts ADD COLUMN created_at;`);
+const db={prepare:q=>({bind:(...args)=>({all:()=>({results:sql.prepare(q).all(...args)})})})};
+assert.deepEqual(await petMilestones(db,1,2),[]);
+assert.deepEqual(await petMilestones(db,1),await petMilestones(db,1,1));
+assert.deepEqual((await petMilestones(db,1))[0].medals.map(m=>m.value),[1,1,0,2,1,6,0,1,1,6,1,1,1,1,2,6]);
+// A returning dog keeps completed stays even without an active share link.
+sql.exec(`INSERT INTO stays(id,customer_id,status,checkin,actual_checkin_at,actual_checkout_at,cancelled_at) VALUES(4,1,'completed','2026-11-01',NULL,'2026-11-03T08:00:00Z',NULL);
+INSERT INTO stay_dogs VALUES(4,1);
+INSERT INTO care_events(id,dog_id,stay_id,activity_label,customer_visible) VALUES(5,1,4,'เดินเล่น',1),(6,1,4,'เล่น',1);`);
+assert.deepEqual((await petMilestones(db,1))[0].medals.map(m=>m.value),[1,2,1,2,2,9,0,1,1,9,2,2,1,1,2,9]);
+sql.exec(`INSERT INTO stays VALUES(5,1,'completed','2026-12-01',NULL,'2027-03-30T00:00:00Z',NULL,NULL);
+INSERT INTO stay_dogs VALUES(5,1);
+WITH RECURSIVE nums(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM nums WHERE n<20)
+INSERT INTO care_events SELECT 100+n,1,5,'ทานอาหาร',1,'food',date('2026-12-01','+'||n||' day') FROM nums;
+INSERT INTO care_videos SELECT id,id FROM care_events WHERE id>100;
+UPDATE care_events SET recorded_at='2026-10-01' WHERE recorded_at IS NULL;`);
+const all=(await petMilestones(db,1))[0].medals;
+assert.deepEqual(all.map(m=>m.tier),['Bronze','Bronze','Silver','Silver','Gold','Gold','Bronze','Gold','Silver','Diamond','Diamond','Diamond','Diamond','Diamond','Legendary','Legendary']);
+assert.equal(all[6].earned,'2026-12-21');
+assert.equal(all[8].earned,'2026-12-10');
+assert.equal(all[9].earned,'2027-03-01');
+
+assert.match(medalShortcut('th',medals({visits:1,walks:10,plays:20})),/aria-label="เหรียญของน้อง 3\/16".*>3\/16<\/button>/);
+assert.doesNotMatch(medalShortcut('th'),/0\/16/);
+
+sql.exec("UPDATE stays SET actual_checkout_at='2028-01-01' WHERE id=5");
+const legacy=(await petMilestones(db,1,1))[0].medals;
+assert.equal(legacy[15].earned,'2027-11-21');
+assert.equal(legacy[15].value,365);
+assert.deepEqual(medals({visits:16,walks:201,photos:1001,hearts:501,days:366,videos:101}).slice(10).map(m=>m.value),[15,200,1000,100,500,365]);

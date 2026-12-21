@@ -1,3 +1,4 @@
+import {releaseCareObject} from './care_shared.mjs';
 import {authorizedStaff} from "./stay_payments.mjs";
 import {validCarePhotoKey} from "./timeline.mjs";
 import {validJpeg} from "./dog_photos.mjs";
@@ -49,6 +50,6 @@ export async function removeCarePhoto(db,media,scope,actor,form) {
       (SELECT e.id ${activeEvent})`).bind(photoId,form.key,...args),
   ]);
   if (!target.results.length) return "conflict";
-  if (remove.meta.changes === 1) await deleteObject(media,form.key);
+  if (remove.meta.changes === 1) await releaseCareObject(db,media,form.key);
   return "saved";
 }

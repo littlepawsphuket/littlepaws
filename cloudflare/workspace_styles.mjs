@@ -21,7 +21,9 @@ export const workspaceCss = `
 .staff-app .customer-family-link p:empty{display:none}
 .staff-app .customer-directory-card h2{font-size:20px;overflow-wrap:anywhere;margin:0}
 .staff-app .customer-directory-card p{margin:5px 0 0;color:#687c71}
-.staff-app .customer-directory-card>button{margin:0!important;flex-basis:100%}
+.staff-app .customer-directory-card>.customer-booking-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:9px;flex:0 0 100%}
+.staff-app .customer-booking-actions button{margin:0!important;min-height:44px;padding:9px 6px;white-space:normal}
+
 .staff-app .customer-initial{width:56px;height:56px;display:grid;place-items:center;flex:none;font-size:25px;font-weight:700;color:var(--brand-teal);background:var(--season-card,#edf7f0);border:1px solid var(--season-border,#c8ded4);border-radius:18px}
 .staff-app #customer-detail>h2,.staff-app #ledger-editor>h2{margin:0 65px 22px 0;font-size:20px}
 .staff-app #customer-detail>#close-customer,.staff-app #ledger-editor>#ledger-close{position:absolute;top:18px;right:18px;margin:0;background:var(--season-card,#edf7f0);color:var(--brand-teal)}
@@ -85,7 +87,7 @@ export const workspaceCss = `
 .staff-app #ledger-filters :is(input,select){min-width:0;box-sizing:border-box;width:100%}
 .staff-app .ledger-sheet{border-radius:16px;box-shadow:0 4px 18px #163d260a}
 .staff-app .ledger-sheet :is(th,td){padding:16px!important}
-.staff-app .ledger-sheet td:nth-child(4){white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums;text-align:end}
+.staff-app :not(.report-workspace-output)>.ledger-sheet td:nth-child(4){white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums;text-align:end}
 .staff-app .ledger-sheet tr[data-kind=income] td:nth-child(2)>strong{color:#17624b;background:#e7f5eb;padding:4px 9px;border-radius:999px;font-size:12px}
 .staff-app .ledger-sheet tr[data-kind=expense] td:nth-child(2)>strong{color:#8b5430;background:#fff1df;padding:4px 9px;border-radius:999px;font-size:12px}
 .staff-app .ledger-sheet tr[data-kind=refund] td:nth-child(2)>strong{color:#8a425b;background:#faeaf0;padding:4px 9px;border-radius:999px;font-size:12px}
@@ -120,11 +122,24 @@ export const workspaceCss = `
 .staff-app .backup-workspace>a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--season-border,#c8ded4);text-decoration:none}
 .staff-app .report-workspace-toolbar{padding:24px}
 .staff-app .report-workspace-toolbar>button{margin:0 0 20px}
-.staff-app .report-filters{display:block}
-.staff-app .report-filters>.formgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.staff-app .report-filters label{min-width:0}
-.staff-app .report-filters :is(input,select){width:100%;box-sizing:border-box;min-width:0}
-.staff-app .report-filters .actions{gap:10px;display:flex;flex-wrap:wrap;margin:20px 0 0}
+.staff-app .report-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:16px}
+.staff-app .report-filters>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end;min-width:0}
+.staff-app .report-filters>.report-selection{grid-column:1/-1;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.staff-app .report-filters>.report-options{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.staff-app .report-filters label{display:grid;gap:6px;min-width:0;margin:0}
+.staff-app .report-filters :is(input,select,button){width:100%;box-sizing:border-box;min-width:0;min-height:46px;margin:0}
+.staff-app .report-filters .report-shortcuts button{background:transparent!important;color:var(--staff-ink,#56351f)!important;border:1px solid var(--season-border,#c8ded4)!important;box-shadow:none!important}
+.staff-app .report-filters .report-shortcuts button:hover{background:#86502712!important}
+.staff-app #history-toolbar:not([hidden]){display:grid;grid-template-columns:1fr 1fr 2fr auto;align-items:end;gap:12px}
+.staff-app #history-toolbar .history-status{grid-column:1/-1}
+.staff-app #history-toolbar label{min-width:0}
+.staff-app #history-toolbar input{min-width:0;width:100%}
+@media(max-width:900px){
+.staff-app .report-filters{grid-template-columns:minmax(0,1fr)}
+.staff-app #ledger-filters>label:first-child{grid-column:1/-1}
+.staff-app #history-toolbar:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+.staff-app #history-toolbar>:is(label:last-of-type,button){grid-column:1/-1}
+}
 .staff-app .report-workspace-output{padding:24px}
 .staff-app .report-workspace-output>h2{font-size:24px}
 .staff-app .report-stat{min-width:0;box-shadow:0 4px 14px #163d2608}
@@ -141,10 +156,99 @@ export const workspaceCss = `
 .staff-app #ledger-toolbar{padding:16px}.staff-app #ledger-filters>label:first-child{grid-column:1/-1}
 .staff-app .ledger-fields,.staff-app .coupon-form,.staff-app .account-workspace form{grid-template-columns:minmax(0,1fr)}
 .staff-app :is(#ledger-editor,#coupon-dialog,#account-dialog){padding:18px;width:calc(100vw - 16px)}
-.staff-app .report-filters>.formgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.staff-app .report-filters>.formgrid>label:first-child{grid-column:1/-1}
+.staff-app .report-filters>.report-selection{grid-template-columns:minmax(0,1fr)}
+.staff-app .report-filters>div{gap:8px}
+.staff-app .report-filters :is(input,button),.staff-app :is(#ledger-filters,#history-toolbar) input[type=date]{padding-inline:6px}
+.staff-app .report-filters>.report-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+.staff-app .report-options>label:first-child:nth-last-child(odd){grid-column:1/-1}
 .staff-app .report-workspace-toolbar,.staff-app .report-workspace-output{padding:18px}
 .staff-app .customer-profile-heading h3{font-size:23px}
 .staff-app .backup-workspace{padding:20px!important}
+}
+`;
+
+export const businessReportsCss=`
+.staff-app .report-filters .report-horizons{grid-template-columns:repeat(3,minmax(0,1fr))}
+.staff-app .report-filters .report-wide{grid-column:1/-1}
+.staff-app .report-workspace-output,.staff-app .report-workspace-toolbar{min-width:0;max-width:100%;box-sizing:border-box}
+.staff-app .report-heading{position:relative;overflow:hidden;isolation:isolate;padding:28px;border-radius:20px;background:linear-gradient(115deg,#70442a,#412316);color:#fff3df}
+.staff-app .report-heading:after{content:"";position:absolute;z-index:-1;right:-66px;top:-88px;width:230px;aspect-ratio:1;border:1px solid #ffe2a74a;border-radius:50%;box-shadow:0 0 0 14px #ffe2a711,0 0 0 32px #ffe2a70b,0 0 0 54px #ffe2a711}
+.staff-app .report-heading small{letter-spacing:.13em;color:#f8d19d!important;font-weight:600;font-size:12px}
+.staff-app .report-heading h2{margin:12px 0 4px;font-size:clamp(23px,3vw,34px);color:white!important;line-height:1.35}
+.staff-app .report-heading p{margin:0;color:#fff0df!important}
+.staff-app .report-workspace-output .report-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.staff-app .report-workspace-output .report-stat{min-width:0;text-align:start;display:flex;flex-direction:column;align-items:start;gap:4px;border-radius:16px!important;background:linear-gradient(130deg,#fffaf2,#f9ead5)!important;border:1px solid #dec4a4!important;box-shadow:none!important;color:#562d16!important;white-space:normal;padding:16px}
+.staff-app .report-workspace-output .report-stat :is(strong,small){overflow-wrap:anywhere;text-align:start;color:#59351c!important;max-width:100%}
+.staff-app .report-workspace-output .report-stat strong{font-size:clamp(17px,1.7vw,24px);margin:0;letter-spacing:-.02em}
+.staff-app .report-workspace-output .report-stat small{font-size:14px}
+.staff-app .report-workspace-output button.report-stat small:last-child{margin-top:auto;padding-top:7px;text-decoration:underline;text-underline-offset:4px}
+.staff-app .report-workspace-output button.report-stat:hover{border-color:#995524!important}
+.staff-app .report-workspace-output>p{line-height:1.7;font-size:15px}
+.staff-app .report-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;margin:20px 0}
+.staff-app .report-sections>details:only-child{grid-column:1/-1}
+.staff-app .report-sections details,.staff-app .report-files{border:1px solid #dac2a5;border-radius:16px;padding:0 16px;margin:0;overflow-wrap:anywhere;min-width:0}
+.staff-app .report-workspace-output summary{padding:14px 0;font-weight:600;cursor:pointer}
+.staff-app .report-files .actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.staff-app .report-sections .dashboard-recent{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 0;border-top:1px solid #e9d7bf}
+.staff-app .report-sections .dashboard-recent strong{font-variant-numeric:tabular-nums;flex-shrink:0}
+.staff-app .report-legend{display:flex;flex-wrap:wrap;gap:18px;font-size:14px;margin-top:16px}
+.staff-app .report-legend span{color:#583721!important;border-left:9px solid;padding-left:7px}
+.staff-app .report-workspace-output .dashboard-month{min-width:96px;cursor:pointer}
+.staff-app .report-workspace-output .dashboard-month:hover{background:#bb915a13}
+.staff-app .report-workspace-output .dashboard-month button{background:transparent!important;color:#61432c!important;box-shadow:none!important;font-size:13px;padding:5px 2px;border:none!important}
+.staff-app .report-workspace-output .ledger-sheet{overflow-x:auto;max-width:100%}
+.staff-app .report-workspace-output .ledger-sheet td{font-variant-numeric:tabular-nums}
+.staff-app .report-workspace-output td[data-type=money]{font-weight:600}
+.staff-app .receipt-calendar{margin:20px auto;max-width:860px}
+.staff-app .receipt-nav{display:flex;justify-content:space-between;align-items:center;margin:12px 0}
+.staff-app .receipt-nav button{font-size:24px;min-width:44px;padding:3px}
+.staff-app .receipt-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:stretch;text-align:center}
+.staff-app .receipt-days>span,.staff-app .receipt-days>small{display:grid;place-items:center;min-height:40px;color:#76543b!important}
+.staff-app .receipt-days button{padding:7px 2px;min-width:0;font-weight:600}
+.staff-app .receipt-days button small{display:block;font-size:12px;color:white!important;overflow-wrap:anywhere}
+@media(max-width:700px){
+ .staff-app .receipt-days{gap:2px}
+ .staff-app .receipt-days button small{display:none}
+}
+@media(max-width:960px){
+ .staff-app .report-workspace-output .report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+ .staff-app .report-sections{grid-template-columns:minmax(0,1fr)}
+ .staff-app .report-heading{padding:20px}
+ .staff-app .report-workspace-output .report-summary{gap:8px;margin:14px 0}
+ .staff-app .report-workspace-output .report-stat{padding:12px 9px}
+ .staff-app .report-workspace-output .report-stat small{font-size:13px}
+ .staff-app .report-workspace-output .ledger-sheet :is(table,tbody,tr){display:block;width:100%;min-width:0}
+ .staff-app .report-workspace-output .ledger-sheet thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ .staff-app .report-workspace-output .ledger-sheet tr{padding:12px;margin:12px 0;border:1px solid #dfc4a5;border-radius:16px}
+ .staff-app .report-workspace-output .ledger-sheet td{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:end;white-space:normal;padding:6px 0!important;overflow-wrap:anywhere;border:0}
+ .staff-app .report-workspace-output .ledger-sheet td:before{content:attr(data-label);color:#72543d;text-align:start;font-size:14px;flex:0 0 37%}
+ .staff-app .report-workspace-output .ledger-sheet td button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+}
+
+.staff-app .report-quick{display:flex;gap:6px;padding:5px;background:#f2e3cf;border-radius:18px;margin:14px 0}
+.staff-app .report-quick button{flex:1;min-width:0;min-height:44px;padding:6px 3px;font-size:14px;line-height:1.35;background:transparent!important;border:0!important;color:#57371f!important;box-shadow:none!important;overflow-wrap:anywhere}
+.staff-app .report-quick button:is(:hover,[aria-pressed=true]){background:#593822!important;color:#fff8e9!important;border-radius:13px}
+.staff-app .report-dates label:only-child{grid-column:1/-1}
+.staff-app .report-dates input[type=month]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;min-height:46px}
+.staff-app .report-sections details[data-page] summary:before{content:attr(data-page);display:inline-block;color:#8b581e;font:italic 21px Georgia;margin-right:10px}
+.staff-app .report-sections details[data-page]:last-child{grid-column:1/-1}
+.staff-app .report-sections .dashboard-recent strong{white-space:normal!important;overflow-wrap:anywhere;text-align:end}
+.staff-app .receipt-calendar [data-load=na]{--load:#ebdfcf}
+.staff-app .receipt-calendar [data-load=low]{--load:#d8e9db}
+.staff-app .receipt-calendar [data-load=mid]{--load:#f7e4af}
+.staff-app .receipt-calendar [data-load=busy]{--load:#f4c294}
+.staff-app .receipt-calendar [data-load=full]{--load:#79382b}
+.staff-app .report-workspace-output .receipt-calendar [data-load]{color:#362413!important;background:var(--load)!important;border:0!important;box-shadow:none!important;border-radius:11px!important;font-variant-numeric:tabular-nums}
+.staff-app .report-workspace-output .receipt-calendar [data-load=full]{color:white!important}
+.staff-app .receipt-days button[data-load] small{display:block;color:inherit!important;font-size:13px}
+.staff-app .receipt-days button[data-load][aria-current=date]{outline:2px solid #3c281d;outline-offset:-3px}
+.staff-app .receipt-days button[data-load]:is(:hover,:focus-visible){outline:2px solid #633f26;outline-offset:1px}
+.staff-app .occupancy-key{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 8px}
+.staff-app .occupancy-key span{font-size:13px;padding:5px 9px}
+@media(prefers-reduced-motion:no-preference){
+ .staff-app .report-quick button,.staff-app .receipt-days button[data-load]{transition:background-color .2s ease,transform .2s ease}
+ .staff-app .receipt-days button[data-load]:hover{transform:translateY(-2px)}
 }
 `;

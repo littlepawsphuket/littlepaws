@@ -14,11 +14,15 @@ export async function timelineRewards(db,customerId,at=new Date().toISOString())
  const data={tier:effectiveTier(m,at),badge:m.badge_enabled!==0,theme:m.theme_enabled!==0,welcome:m.welcome_enabled!==0};
  if(m.summary_enabled!==1)return data;
  const summary={};
- if(m.stamp_balance_enabled===1||m.stamp_expiry_enabled===1){const balance=await walletBalance(db,m.id,at);
+ const [balance,progress]=await Promise.all([
+  m.stamp_balance_enabled===1||m.stamp_expiry_enabled===1?walletBalance(db,m.id,at):null,
+  m.progress_enabled===1?spendingProgress(db,m,at):null
+ ]);
+ if(balance){
   if(m.stamp_balance_enabled===1){summary.balance_units=balance.balance_units;summary.choices=redemptionChoices(balance.balance_units);}
   if(m.stamp_expiry_enabled===1&&balance.earliest_expiry){summary.expiry=balance.earliest_expiry;summary.expiring_units=balance.earliest_expiry_units;}}
  if(m.vip_expiry_enabled===1&&data.tier==='vip')summary.vip_expires_at=m.vip_expires_at;
- if(m.progress_enabled===1)summary.progress_basis_points=(await spendingProgress(db,m,at)).progress_basis_points;
+ if(m.progress_enabled===1)summary.progress_basis_points=progress.progress_basis_points;
  return {...data,summary};
 }
 export const rewardsTimelineCss=`

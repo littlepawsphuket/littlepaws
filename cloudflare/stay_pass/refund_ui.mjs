@@ -24,7 +24,7 @@ export function passRefundUi({root,node,api,money,en,pass,lots,writes,onChanged}
  async function load(){try{const data=await api('/refunds?'+new URLSearchParams({pass:pass.id}));if(!section.isConnected)return;
   if(!data.refunds.length)section.append(node('p',t('ยังไม่มีประวัติการคืนเงิน','No refund history.')));
   for(const row of data.refunds){const card=Object.assign(node('article'),{className:'sp-read-card'});section.append(card);
-   card.append(node('h4',states[row.status]),node('p',(causes[row.kind]||row.kind)+' · '+days(row.units)+' '+t('วัน','days')+' · '+money(row.amount_cents)),node('p',t('คืนภายใน ','Due by ')+row.due_day+' 23:59 · '+row.reason));
+   card.append(node('h4',states[row.status]),node('p',(causes[row.kind]||row.kind)+' · '+days(row.units)+' '+t('วัน','days')+' · '+money(row.amount_cents)),node('p',t('คืนภายใน ','Due by ')+displayDate(row.due_day)+' 23:59 · '+row.reason));
    if(row.alert)card.append(node('strong',row.alert==='overdue'?t('เกินกำหนดคืนเงิน','Refund overdue'):t('ใกล้ครบกำหนดคืนเงิน','Refund due soon')));
    if(!writes||!['requested','approved'].includes(row.status))continue;
    const form=Object.assign(node('form'),{className:'sp-form'});form.onsubmit=e=>e.preventDefault();card.append(form);
@@ -57,7 +57,7 @@ export function passRefundUi({root,node,api,money,en,pass,lots,writes,onChanged}
   const values=()=>({passId:pass.id,kind:kind.value,units:Number(units.value)*4,requestedAt:requestedAt.value+(requestedAt.value.length===16?':00':'')+'+07:00',reason:reason.value,evidence:evidence.value});let serial=0;
   form.oninput=()=>{serial++;quoteBox.replaceChildren();};
   preview.onclick=async()=>{if(!form.reportValidity())return;const seq=++serial;preview.disabled=true;quoteBox.replaceChildren();try{const data=values(),q=await api('/refunds/quote',data);if(seq!==serial)return;if(q.status!=='ready')throw Error(errors[q.reason]||errors[q.status]||t('ไม่เข้าเงื่อนไข กรุณาตรวจสอบ','Not eligible. Review this request.'));
-   quoteBox.append(node('p',t('ยอดคืน ','Refund ')+money(q.amount_cents)+' · '+days(q.units)+' '+t('วัน','days')),node('p',t('คืนภายใน ','Due by ')+q.due_day+' 23:59'),node('p',t('โควตายกยอดที่ยังคงอยู่ ','Carried credits preserved: ')+days(q.carry_preserved_units)+' '+t('วัน','days')));
+   quoteBox.append(node('p',t('ยอดคืน ','Refund ')+money(q.amount_cents)+' · '+days(q.units)+' '+t('วัน','days')),node('p',t('คืนภายใน ','Due by ')+displayDate(q.due_day)+' 23:59'),node('p',t('โควตายกยอดที่ยังคงอยู่ ','Carried credits preserved: ')+days(q.carry_preserved_units)+' '+t('วัน','days')));
    const b=button(quoteBox,t('บันทึกคำขอและระงับโควตาที่ขอคืน','Save request and hold refund credits'));
    b.onclick=writer(form,b,'/refunds/request',()=>({...data,quoteHash:q.quote_hash}),()=>t('บันทึกคำขอคืนเงิน ','Save refund request ')+money(q.amount_cents)+t(' และระงับโควตาเฉพาะส่วนนี้ ยังไม่บันทึกเงินคืน?',' and hold only these credits, without recording a cash payout yet?'));
   }catch(error){quoteBox.replaceChildren(node('p',errors[error.code]||error.message));}finally{preview.disabled=false;}};

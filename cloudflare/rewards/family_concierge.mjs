@@ -1,3 +1,4 @@
+import {petMilestones} from '../stay_journey.mjs';
 import {ownedTrip,sessionGuard} from './family_experience.mjs';
 import {profileResourceKey} from './profile_auth.mjs';
 import {authorizedStaff} from '../stay_payments.mjs';
@@ -52,6 +53,10 @@ export async function familyInvites(env,s,key,input){allowed(s,'memories');const
  return {status:'ready',invites:(await env.DB.prepare('SELECT id,label,created_at,expires_at,revoked_at FROM family_guest_invites WHERE customer_id=? AND stay_id=? ORDER BY created_at DESC LIMIT 20').bind(s.customer_id,trip.id).all()).results};
 }
 
+export async function familyMedals(env,s){
+ allowed(s,'history');allowed(s,'pets');
+ return {status:'ready',achievements:await petMilestones(env.DB,s.customer_id,null,id=>profileResourceKey(env,s,'pet',id))};
+}
 export async function passport(env,s,{offset=0}={}){allowed(s,'history');if(!Number.isSafeInteger(offset)||offset<0||offset>10000)fail('invalid');
  const total=(await env.DB.prepare("SELECT COUNT(*) count FROM stays WHERE customer_id=? AND cancelled_at IS NULL AND status='completed' AND actual_checkout_at IS NOT NULL").bind(s.customer_id).first()).count;
  const rows=(await env.DB.prepare(`SELECT s.id,s.stay_number reference,s.checkin,s.checkout,s.actual_checkout_at,
@@ -59,7 +64,8 @@ export async function passport(env,s,{offset=0}={}){allowed(s,'history');if(!Num
  (SELECT COUNT(*) FROM care_events e JOIN dogs d ON d.id=e.dog_id WHERE e.stay_id=s.id AND e.customer_visible=1 AND d.customer_id=s.customer_id) activities,
  (SELECT p.id FROM care_photos p JOIN care_events e ON e.id=p.event_id JOIN dogs d ON d.id=e.dog_id WHERE e.stay_id=s.id AND e.customer_visible=1 AND d.customer_id=s.customer_id ORDER BY EXISTS(SELECT 1 FROM family_photo_favorites f WHERE f.customer_id=s.customer_id AND f.photo_id=p.id) DESC,e.recorded_at DESC,p.id DESC LIMIT 1) photo
  FROM stays s WHERE s.customer_id=? AND s.cancelled_at IS NULL AND s.status='completed' AND s.actual_checkout_at IS NOT NULL ORDER BY s.actual_checkout_at DESC,s.id DESC LIMIT 13 OFFSET ?`).bind(s.customer_id,offset).all()).results;
- return {status:'ready',total,entries:await Promise.all(rows.slice(0,12).map(async(r,i)=>({resource:await resource(env,s,r.id),number:total-offset-i,reference:r.reference,checkin:r.checkin,checkout:r.checkout,pets:r.pets||'',activities:r.activities,photo:s.settings.memories&&r.photo?`photo-${r.photo}-${await profileResourceKey(env,s,'experience-photo',r.photo)}`:null}))),next_offset:rows.length>12?offset+12:null};
+ const achievements=!offset&&s.settings.pets?await petMilestones(env.DB,s.customer_id,null,id=>profileResourceKey(env,s,'pet',id)).catch(()=>[]):[];
+ return {status:'ready',achievements,total,entries:await Promise.all(rows.slice(0,12).map(async(r,i)=>({resource:await resource(env,s,r.id),number:total-offset-i,reference:r.reference,checkin:r.checkin,checkout:r.checkout,pets:r.pets||'',activities:r.activities,photo:s.settings.memories&&r.photo?`photo-${r.photo}-${await profileResourceKey(env,s,'experience-photo',r.photo)}`:null}))),next_offset:rows.length>12?offset+12:null};
 }
 
 export async function conciergeContext(env,s){
@@ -79,8 +85,10 @@ export async function conciergeNotices(env,s){const items=[];if(s.settings.curre
 }
 
 export async function staffConcierge(env,actor){const auth=await env.DB.prepare(`SELECT 1 WHERE ${authorizedStaff}`).bind(actor.id,actor.email).first();if(!auth)fail('forbidden');
- const pickups=(await env.DB.prepare("SELECT p.*,c.name customer,s.stay_number reference FROM family_pickups p JOIN customers c ON c.id=p.customer_id JOIN stays s ON s.id=p.stay_id AND s.customer_id=p.customer_id WHERE s.status='checked_in' AND s.checkout=date('now','+7 hours') AND s.cancelled_at IS NULL AND p.status IN('submitted','ready') ORDER BY p.created_at LIMIT 50").all()).results;
- const feedback=(await env.DB.prepare("SELECT f.*,c.name customer,s.stay_number reference FROM family_home_feedback f JOIN customers c ON c.id=f.customer_id JOIN stays s ON s.id=f.stay_id AND s.customer_id=f.customer_id WHERE s.status='completed' AND s.cancelled_at IS NULL AND f.status='submitted' ORDER BY f.contact_requested DESC,f.updated_at LIMIT 50").all()).results;
+ const [{results:pickups},{results:feedback}]=await Promise.all([
+  env.DB.prepare("SELECT p.*,c.name customer,s.stay_number reference FROM family_pickups p JOIN customers c ON c.id=p.customer_id JOIN stays s ON s.id=p.stay_id AND s.customer_id=p.customer_id WHERE s.status='checked_in' AND s.checkout=date('now','+7 hours') AND s.cancelled_at IS NULL AND p.status IN('submitted','ready') ORDER BY p.created_at LIMIT 50").all(),
+  env.DB.prepare("SELECT f.*,c.name customer,s.stay_number reference FROM family_home_feedback f JOIN customers c ON c.id=f.customer_id JOIN stays s ON s.id=f.stay_id AND s.customer_id=f.customer_id WHERE s.status='completed' AND s.cancelled_at IS NULL AND f.status='submitted' ORDER BY f.contact_requested DESC,f.updated_at LIMIT 50").all()
+ ]);
  return {pickups,feedback};
 }
 export async function reviewConcierge(env,actor,input){if(!Number.isSafeInteger(input.stay_id)||input.stay_id<1||!Number.isSafeInteger(input.revision)||input.revision<1)fail('invalid');let write;

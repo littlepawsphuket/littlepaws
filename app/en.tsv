@@ -788,3 +788,42 @@ QR Code สำหรับโอนเงิน	Payment QR code
 โหลดข้อตกลงอีกครั้ง	Reload agreement
 กรุณาตรวจการยอมรับข้อตกลงและลายเซ็น	Review agreement acceptance and signature.
 ต่อวันพัก · ใช้ Stay Pass	Extend with Stay Pass
+ส่วนลดทั้งบิล (บาท)	Booking discount (THB)
+ราคา (บาท) · แก้ไขได้	Rate (THB) · Editable
+ส่วนลดของน้อง (บาทต่อการจอง)	Dog discount (THB per booking)
+กรุณาตรวจส่วนลดของน้อง ต้องไม่เกินค่าบริการของน้องแต่ละตัว	Check each dog’s discount. It cannot exceed that dog’s base charge.
+ส่วนลดของน้องจะบวกกับส่วนลดทั้งบิล เมื่อเปิดแก้ไข ยอดรวมจะแสดงในช่องส่วนลดทั้งบิล	Dog discounts are added to the booking discount. When editing, the combined amount appears in the booking discount field.
+ลบทั้งหมด	Clear all
+ลบการแจ้งเตือนทั้งหมด	Clear all
+รายการออกจากบัญชีนี้? ข้อความและงานที่รอดำเนินการจะยังอยู่	notifications for this account? Messages and pending tasks will stay available.
+ลบไม่ได้ กรุณาลองอีกครั้ง	Could not clear notifications. Try again.
+สมุดดูแล	Care notes
+แจ้งรับกลับ	Pickup
+คำขอพิเศษ	Special request
+ความคิดเห็นหลังเข้าพัก	Stay feedback
+รอยืนยัน	Pending
+ลบการแจ้งเตือน	Delete notification
+ไม่มีการแจ้งเตือน	No notifications
+แสดง	Showing
+คัดลอกลิงก์จอง	Copy booking link
+ครอบครัว	Family
+ประวัติ	History
+สรุป	Summary
+เงินและเอกสาร	Payment & docs
+ผิดปกติ	Abnormal
+กลับบ้าน	Pick-up
+เช็กอินสำเร็จ	Checked in successfully
+เช็กเอาต์สำเร็จ	Checked out successfully
+บันทึกกิจกรรมสำเร็จ	Activity saved
+รับชำระแล้ว กรุณาโหลดหน้าใหม่เพื่อดูยอดล่าสุด	Payment received. Refresh to see the latest balance.
+คัดลอกลิงก์รวม	Copy family link
+ดูไทม์ไลน์รวม	Family timeline
+ลิงก์เฉพาะตัว · 	Individual link · 
+เพิ่มน้องต่างรายการ · 	Add from other stays · 
+ทั้งครอบครัว	Whole family
+เฉพาะตัวนี้	This pet only
+น้องที่เข้าพักด้วยกัน	Pets staying together
+เลือกเฉพาะน้องที่ร่วมกิจกรรม ลิงก์รวมจะแสดงกิจกรรมที่เปิดให้ลูกค้าเห็นของทุกตัวในการเข้าพักนี้	Choose the pets in this activity. The family link shows all customer-visible updates for this stay.
+เลือกทุกครอบครัว	Select all families
+ยังไม่มีลิงก์รวม กรุณาตรวจสอบลิงก์รายตัวของน้องทุกตัวก่อน	Family link unavailable. Check that every pet has an active timeline link.
+ยกเลิกลิงก์รายตัวนี้และลิงก์รวมของการเข้าพักนี้หรือไม่?	Revoke this individual link and the family link for this stay?

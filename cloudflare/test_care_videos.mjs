@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFile} from 'node:fs/promises';
 import {addCareVideo,saveVideoPoster,removeCareVideo,inspectStoredVideo,parseMovieMetadata,eventVideos,videoResponse,videoRange,videoLimit} from './care_videos.mjs';
+import {optimizeVideo} from './video_renditions.mjs';
+import {mobileKey} from './care_shared.mjs';
 import timeline from './timeline.mjs';
 import {writeCareEvent} from './care_staff.mjs';
 import {care as careFixture} from './test_customer_image_fixtures.mjs';
@@ -16,8 +18,9 @@ function movie(seconds=10,codec='avc1',brand='isom'){
  const moov=atom('moov',atom('mvhd',mvhd),atom('trak',atom('mdia',atom('hdlr',hdlr),atom('minf',atom('stbl',atom('stsd',stsd,atom(codec,Buffer.alloc(8))))))));
  return {bytes:Buffer.concat([atom('ftyp',Buffer.from(brand+'0000')),atom('mdat',Buffer.alloc(16)),moov]),moov};
 }
-for(const [seconds,expected] of [[1,1000],[10,10000],[30,30000],[60,60000]])assert.equal(parseMovieMetadata(movie(seconds).moov).duration_ms,expected);
-assert.throws(()=>parseMovieMetadata(movie(61).moov),/too_long/);assert.throws(()=>parseMovieMetadata(movie(10,'vp09').moov),/invalid_video/);
+for(const [seconds,expected] of [[1,1000],[10,10000],[29.999,29999],[30,30000]])assert.equal(parseMovieMetadata(movie(seconds).moov).duration_ms,expected);
+for(const seconds of [30.001,31,60,61])assert.throws(()=>parseMovieMetadata(movie(seconds).moov),/too_long/);
+assert.throws(()=>parseMovieMetadata(movie(10,'vp09').moov),/invalid_video/);
 assert.throws(()=>parseMovieMetadata(Buffer.from('<html>not video</html>')),/invalid_video/);
 // iPhone/QuickTime MOV includes minf/hdlr=alis for each track. Never let that
 // data-reference handler replace mdia/hdlr=vide (or count the audio as video).
@@ -33,7 +36,7 @@ for(const codec of ['avc1','hvc1']){
  assert.deepEqual(await inspectStoredVideo(media,'local',bytes.length),{duration_ms:29000,codec,mime:'video/quicktime'});
 }
 {
- const bytes=quickTimeMovie('avc1',61),media={async get(key,{range}){return {arrayBuffer:async()=>Uint8Array.from(bytes.subarray(range.offset,range.offset+range.length)).buffer};}};
+ const bytes=quickTimeMovie('avc1',31),media={async get(key,{range}){return {arrayBuffer:async()=>Uint8Array.from(bytes.subarray(range.offset,range.offset+range.length)).buffer};}};
  await assert.rejects(()=>inspectStoredVideo(media,'local',bytes.length),/too_long/);
 }
 
@@ -60,29 +63,47 @@ const media={async put(key,value){objects.set(key,Buffer.from(await new Response
  if(options?.range){reads.push(options.range);bytes=full.subarray(options.range.offset,options.range.offset+options.range.length);}return {body:bytes,arrayBuffer:async()=>Uint8Array.from(bytes).buffer};},async delete(key){objects.delete(key);}};
 const actor={id:1,email:'staff@example.test'},scope={stayId:1,dogId:1,eventId:1},revision='11111111-1111-4111-8111-111111111111';
 const request=(bytes,key='1',size=bytes.length)=>new Request('https://staff.example.test/upload',{method:'POST',headers:{'X-Event-Revision':revision,'X-Upload-Key':key.repeat(32),'X-Video-Size':String(size)},body:bytes});
-let created=await addCareVideo(db,media,scope,actor,request(movie(60).bytes));assert.equal(created.status,'saved');const id=created.videoId;
+let created=await addCareVideo(db,media,scope,actor,request(movie(30).bytes));assert.equal(created.status,'saved');const id=created.videoId;
 assert.equal((await addCareVideo(db,media,scope,actor,request(movie().bytes))).videoId,id);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM care_videos').get().n,1);
 assert.equal((await addCareVideo(db,media,scope,{id:2,email:'off@example.test'},request(movie().bytes,'2'))).status,'conflict');
 assert.equal((await addCareVideo(db,media,{...scope,dogId:2},actor,request(movie().bytes,'2'))).status,'conflict');
-for(const [bytes,expected] of [[movie(61).bytes,'too_long'],[Buffer.from('not video'),'invalid_video'],[movie(10,'vp09').bytes,'invalid_video']])assert.equal((await addCareVideo(db,media,scope,actor,request(bytes,'2'))).status,expected);
+for(const [bytes,expected] of [[movie(30.001).bytes,'too_long'],[movie(60).bytes,'too_long'],[Buffer.from('not video'),'invalid_video'],[movie(10,'vp09').bytes,'invalid_video']])assert.equal((await addCareVideo(db,media,scope,actor,request(bytes,'2'))).status,expected);
 assert.equal(objects.size,1);assert.equal((await addCareVideo(db,media,scope,actor,request(movie().bytes,'2',videoLimit+1))).status,'invalid_size');
 assert.equal((await addCareVideo(db,media,scope,actor,request(movie().bytes,'2',movie().bytes.length+1))).status,'invalid_size');assert.equal(objects.size,1);
 const jpeg=Uint8Array.from([255,216,255,192,0,17,8,0,4,0,4,3,1,17,0,2,17,0,3,17,0,255,217]);
 assert.equal(await saveVideoPoster(db,media,{...scope,videoId:id},actor,jpeg,revision),'saved');
-const row=(await eventVideos(db,[1]))[0];assert.ok(row.poster_key);assert.equal(row.duration_ms,60000);
+const row=(await eventVideos(db,[1]))[0];assert.ok(row.poster_key);assert.equal(row.duration_ms,30000);
+// Simulate a clip saved before the upload limit changed.
+const legacy=movie(60).bytes;
+sqlite.prepare('UPDATE care_videos SET duration_ms=60000 WHERE id=?').run(id);
+objects.set(row.object_key,legacy);
+assert.equal((await eventVideos(db,[1]))[0].duration_ms,60000);
 assert.deepEqual(videoRange('bytes=1-3',10),{offset:1,length:3});assert.deepEqual(videoRange('bytes=-3',10),{offset:7,length:3});
 assert.equal(videoRange('bytes=10-',10),false);assert.equal(videoRange('bytes=0-1,3-4',10),false);
 const root='https://timeline.example.test/updates/';const env={DB:db,MEDIA:media};
 const get=(token,suffix='',options={})=>timeline.fetch(new Request(root+token.repeat(43)+suffix,options),env);
+assert.deepEqual(Buffer.from(await (await get('a','/videos/'+id)).arrayBuffer()),legacy);
 let response=await get('a','/videos/'+id,{headers:{Range:'bytes=0-15'}});assert.equal(response.status,206);assert.equal((await response.arrayBuffer()).byteLength,16);assert.match(response.headers.get('Content-Range'),/^bytes 0-15\//);
 response=await get('a','/videos/'+id,{method:'HEAD'});assert.equal(response.status,200);assert.equal(response.headers.get('Content-Length'),String(movie().bytes.length));assert.equal((await response.arrayBuffer()).byteLength,0);
 assert.equal((await get('a','/videos/'+id+'/poster.jpg')).status,200);
 for(const token of ['b','c','z'])assert.equal((await get(token,'/videos/'+id)).status,404);
 sqlite.exec('UPDATE care_events SET customer_visible=0 WHERE id=1');assert.equal((await get('a','/videos/'+id)).status,404);sqlite.exec('UPDATE care_events SET customer_visible=1 WHERE id=1');
-const html=await (await get('a','?day=all')).text();assert.ok(html.includes('preload="none"'));assert.ok(html.includes('/videos/'+id+'/poster.jpg'));
+const html=await (await get('a','?day=all')).text();assert.ok(html.includes('preload="none"'));
+assert.match(html,/<video controls playsinline/);
+assert.match(html,/class="clip-info"/);
+const galleryScript=await (await get('a','/gallery.js')).text();
+assert.ok(galleryScript.includes('data-padded-cover'));
+new Function(galleryScript);
+assert.ok(html.includes('/videos/'+id+'/poster.jpg'));
 assert.match((await get('a','?day=all')).headers.get('Content-Security-Policy'),/media-src 'self'/);
 assert.equal((await videoResponse(media,row,new Request('https://example.test/',{headers:{Range:'bytes=99999-'}}))).status,416);
 const snapshot=await cloudSnapshot(db);assert.equal(snapshot.rows.care_videos.length,1);assert.ok(snapshot.required_media.includes(row.object_key));assert.ok(snapshot.required_media.includes(row.poster_key));assert.ok(await backupMedia(env,row.object_key));
+// A mobile copy made later must still match the original minute-long clip.
+sqlite.prepare('UPDATE care_videos SET byte_size=? WHERE id=?').run(legacy.length+50,id);
+const optimize=bytes=>optimizeVideo(new Request('https://staff.example.test/optimize?id='+id,{method:'POST',headers:{Origin:'https://staff.example.test','Content-Type':'video/mp4'},body:bytes}),env,(body,status=200)=>({body,status}),async req=>new Uint8Array(await req.arrayBuffer()));
+assert.equal((await optimize(movie(30).bytes)).status,422);
+assert.equal((await optimize(legacy)).status,200);
+assert.deepEqual(objects.get(mobileKey(row.object_key)),legacy);
 const second=await addCareVideo(db,media,scope,actor,request(movie(5,'hvc1','qt  ').bytes,'2'));assert.equal(second.status,'saved');assert.equal((await addCareVideo(db,media,scope,actor,request(movie().bytes,'3'))).status,'conflict');
 sqlite.exec("UPDATE stays SET status='completed',actual_checkout_at='2020-01-01' WHERE id=1");assert.equal((await get('a','/videos/'+id)).status,404);assert.equal(await removeCareVideo(db,media,{...scope,videoId:id},actor,{key:row.object_key,revision}),'conflict');sqlite.exec("UPDATE stays SET status='checked_in',actual_checkout_at=NULL WHERE id=1");
 assert.equal(await removeCareVideo(db,media,{...scope,videoId:id},actor,{key:row.object_key,revision}),'saved');assert.ok(!objects.has(row.object_key));assert.ok(!objects.has(row.poster_key));

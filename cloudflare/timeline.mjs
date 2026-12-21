@@ -1,3 +1,8 @@
+import {familyPage} from './family_timeline.mjs';
+import {mountMedals,medalCss} from './medal_ui.mjs';
+import {petMilestones,journeyPanel,medalShortcut,routeCss} from './stay_journey.mjs';
+import {installTimelineVideos,timelineVideoCss} from './timeline_video.mjs';
+import {timelineClicks} from './business_tracking.mjs';
 import {missingLevels,missingReactionButton} from './missing_reaction.mjs';
 import {installMissingReaction} from './missing_reaction_ui.mjs';
 import {activityShareButton,installActivityShare} from './activity_share.mjs';
@@ -89,7 +94,7 @@ async function timeline(env, token, url, printable = false) {
   const lang = url.searchParams.get("lang") === "en" ? "en" : "th";
   const en = lang === "en";
   const [links, days, activities] = await env.DB.batch([
-    env.DB.prepare(`SELECT s.id AS stay_id,s.customer_id,s.checkin,s.checkout,s.status,d.customer_id AS dog_customer_id,d.id AS dog_id,d.name,dp.object_key,cfg.value AS expiry_hours,
+    env.DB.prepare(`SELECT s.id AS stay_id,s.customer_id,s.checkin,s.checkout,s.actual_checkout_at,s.status,d.customer_id AS dog_customer_id,d.id AS dog_id,d.name,dp.object_key,cfg.value AS expiry_hours,
         (SELECT value FROM system_settings WHERE key='theme') AS theme_value
       ${activeLink} ${profileJoin} WHERE ${activeCondition}`).bind(token),
     env.DB.prepare(`SELECT DISTINCT substr(e.recorded_at,1,10) AS day ${activeLink}
@@ -105,10 +110,24 @@ async function timeline(env, token, url, printable = false) {
   const visibleDays = days.results.map((row) => row.day);
   if (!link || (day !== "all" && day !== today && !visibleDays.includes(day))) return missing();
 
-  let rewards=null;
-  if(!printable&&link.dog_customer_id===link.customer_id&&rewardsEnabled(env)){try{rewards=await timelineRewards(env.DB,link.customer_id);}catch{ /* Rewards failure must not hide existing activities or imply a tier. */ }}
+  const ids=activities.results.map(e=>e.id);
+  const family=!printable&&link.dog_customer_id===link.customer_id;
+  // Only fan out after the scoped, unexpired link and requested day are verified.
+  const [rewards,access,feedback,videos,favorites,personal,achievements]=await Promise.all([
+    family&&rewardsEnabled(env)?timelineRewards(env.DB,link.customer_id).catch(()=>null):null,
+    family&&profileEnabled(env)?env.DB.prepare('SELECT link_token,settings FROM family_profile_access WHERE customer_id=? AND enabled=1').bind(link.customer_id).first().catch(()=>null):null,
+    printable?{comments:[],hearts:[]}:eventInteractions(env.DB,ids),
+    eventVideos(env.DB,ids),
+    family&&ids.length?loadFavorites():[],
+    printable?null:timelinePersonalContext(env.DB,link,today).catch(()=>null),
+    family?petMilestones(env.DB,link.customer_id,link.dog_id).catch(()=>[]):[]
+  ]);
+  async function loadFavorites(){
+    try{return (await env.DB.prepare(`SELECT f.photo_id FROM family_photo_favorites f JOIN care_photos p ON p.id=f.photo_id WHERE f.customer_id=? AND p.event_id IN (SELECT value FROM json_each(?))`).bind(link.customer_id,JSON.stringify(ids)).all()).results.map(r=>r.photo_id);}
+    catch(error){if(!/no such table/i.test(String(error)))throw error;return [];}
+  }
   let familyEntry='',pickupEntry='';
-  if(!printable&&link.dog_customer_id===link.customer_id&&profileEnabled(env)){try{const access=await env.DB.prepare('SELECT link_token,settings FROM family_profile_access WHERE customer_id=? AND enabled=1').bind(link.customer_id).first();if(/^[A-Za-z0-9_-]{43}$/.test(access?.link_token||'')){familyEntry=`<a class="family-entry" aria-label="My Family Profile" href="/family/${access.link_token}?from=${token}&amp;lang=${lang}">${en?'My Family Profile':'โปรไฟล์ครอบครัว'}</a>`;if(link.status==='checked_in'&&link.checkout===today&&JSON.parse(access.settings||'{}').current===true)pickupEntry=`<a class="timeline-pickup-entry" href="/family/${access.link_token}?from=${token}&amp;lang=${lang}#experience-pickup">${en?'On my way to pick up':'กำลังไปรับน้อง'} →</a>`;}}catch{ /* An unavailable profile never hides the pet timeline. */ }}
+  try{if(/^[A-Za-z0-9_-]{43}$/.test(access?.link_token||'')){familyEntry=`<a class="family-entry" aria-label="My Family Profile" href="/family/${access.link_token}?from=${token}&amp;lang=${lang}">${en?'My Family Profile':'โปรไฟล์ครอบครัว'}</a>`;if(link.status==='checked_in'&&link.checkout===today&&JSON.parse(access.settings||'{}').current===true)pickupEntry=`<a class="timeline-pickup-entry" href="/family/${access.link_token}?from=${token}&amp;lang=${lang}#experience-pickup">${en?'On my way to pick up':'กำลังไปรับน้อง'} →</a>`;}}catch{ /* An unavailable profile never hides the pet timeline. */ }
   const route = `/updates/${token}`;
   const theme=customerBrandTheme;
   const photoPath = printable ? url.origin + route : route;
@@ -119,11 +138,6 @@ async function timeline(env, token, url, printable = false) {
     ${value === day ? 'aria-current="page"' : ""}>${escape(label)}</a>`;
   const availableDays = [...new Set([today, ...visibleDays])].sort().reverse();
   let lastDay = "";
-  const feedback=printable ? {comments:[],hearts:[]} : await eventInteractions(env.DB,activities.results.map(event=>event.id));
-  const videos=await eventVideos(env.DB,activities.results.map(event=>event.id));
-  let favorites=[];
-  if(!printable&&link.customer_id===link.dog_customer_id){try{favorites=(await env.DB.prepare(`SELECT f.photo_id FROM family_photo_favorites f JOIN care_photos p ON p.id=f.photo_id WHERE f.customer_id=? AND p.event_id IN (SELECT value FROM json_each(?))`).bind(link.customer_id,JSON.stringify(activities.results.map(e=>e.id))).all()).results.map(r=>r.photo_id);}catch(error){if(!/no such table/i.test(String(error)))throw error;}}
-  let personal=null;if(!printable){try{personal=await timelinePersonalContext(env.DB,link,today);}catch{/* Optional memories never hide the current diary. */}}
   const milestones=printable?new Map():timelineMilestones(activities.results,lang);
   const journal=printable?null:journalParts({events:activities.results.map(e=>({...e,activity_label:careActivityName(e,lang),video_count:videos.filter(v=>v.event_id===e.id).length})),link,route,lang,day,favorites,personal,profile:validDogPhotoKey(link.object_key,link.dog_id),hearts:feedback.hearts.map(h=>h.photo_id)});
   const cards = activities.results.filter(e=>!printable||day==='all'||e.recorded_at.slice(0,10)===day).map((event) => {
@@ -142,7 +156,7 @@ async function timeline(env, token, url, printable = false) {
         const videoUrl=photoPath+'/videos/'+video.id,poster=video.poster_key?videoUrl+'/poster.jpg':null;
         const label=(en?'Activity video':'วิดีโอกิจกรรม')+' · '+Math.ceil(video.duration_ms/1000)+(en?' sec':' วินาที');
         return printable ? `<div class="care-video-tile">${poster?`<img src="${poster}" alt="${label}" style="max-width:100%;max-height:65mm;border-radius:12px">`:''}<p>▶ ${label}</p><a href="${url.origin+route}?day=all&amp;lang=${lang}#event-${event.id}">${videoQr(url.origin+route+'?day=all&lang='+lang+'#event-'+event.id)}${en?'Open timeline to watch':'เปิดไทม์ไลน์เพื่อดูวิดีโอ'}</a></div>`
-          : `<div class="care-video-tile"><video controls playsinline preload="none" aria-label="${label}" ${poster?`poster="${poster}"`:''}><source src="${videoUrl}" type="${video.mime}"></video><p>▶ ${label}</p><a href="${videoUrl}" target="_blank" rel="noopener noreferrer">${en?'Open video if it does not play':'เปิดวิดีโอ หากอุปกรณ์นี้เล่นไม่ได้'}</a><button type="button" class="care-heart care-video-heart" data-video="${video.id}" aria-pressed="${!!video.hearted}" aria-label="${en?'Send love to this video':'ส่งหัวใจให้วิดีโอนี้'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><span>${video.hearted?(en?'Loved · 1':'ส่งหัวใจแล้ว · 1'):(en?'Send love':'ส่งหัวใจ')}</span></button></div>`;
+          : `<div class="care-video-tile"><video controls playsinline preload="none" aria-label="${label}" ${poster?`data-poster="${poster}"`:''}><source src="${videoUrl}" type="${video.mime}"></video><div class="clip-info"><p>▶ ${label}</p><button type="button" class="care-heart care-video-heart" data-video="${video.id}" aria-pressed="${!!video.hearted}" aria-label="${en?'Send love to this video':'ส่งหัวใจให้วิดีโอนี้'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><span>${video.hearted?(en?'Loved · 1':'ส่งหัวใจแล้ว · 1'):(en?'Send love':'ส่งหัวใจ')}</span></button></div><a href="${videoUrl}" target="_blank" rel="noopener noreferrer">${en?'Open video if it does not play':'เปิดวิดีโอ หากอุปกรณ์นี้เล่นไม่ได้'}</a></div>`;
       }).join('')}</div>`:''}${printable ? "" : `<div class="journal-social-actions">${missingReactionButton(event.id,feedback.comments.filter(c=>c.event_id===event.id),en)}${activityShareButton().replace('SHARE_LABEL',en?'Share':'แชร์').replace('SHARE_OPTIONS',en?'Sharing options':'ตัวเลือกการแชร์')}</div><p class="journal-social-status" data-social-status role="status"></p><details class="journal-discussion"><summary>${en?'Comments':'ความคิดเห็น'} · ${feedback.comments.filter(c=>c.event_id===event.id&&!c.parent_id).length}</summary>${discussionMarkup(feedback.comments.filter(comment=>comment.event_id===event.id),event.id,route,lang)}</details>`}</article>`;
   }).join("");
   const expiryHours = link.expiry_hours === null ? 48 : Number(link.expiry_hours);
@@ -156,7 +170,7 @@ async function timeline(env, token, url, printable = false) {
     ${dayLink("all", en ? "All days" : "ทั้งหมด")}
     ${availableDays.map((value) => dayLink(value, value === today ? (en ? "Today" : "วันนี้") : dateLabel(value))).join("")}</nav>`;
   const html = `<!doctype html><html lang="${lang}"><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Little Paws</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>${printable ? "" : escape(link.name)+" - "}${title} · Little Paws</title>
     <style>
     @font-face{font-family:"Little Paws Sukhumvit";src:url("${photoPath}/font.woff2") format("woff2");font-display:swap}
     ${videoCss}
@@ -179,12 +193,12 @@ async function timeline(env, token, url, printable = false) {
       h2{break-after:avoid-page}h1{font-size:26pt}
       .photos img{width:auto;max-width:100%;height:auto;max-height:115mm}
     }
-    ${printable ? "" : careGalleryCss+interactionCss+customerThemeCss(theme)+(rewards?rewardsTimelineCss:"")+compactTimelineCss+timelineHeaderCss+customerBrandCss+journalCss}
-    </style><body${printable?'':' data-journal data-customer-brand data-theme="'+theme+'"'}${rewards?.theme?' class="rewards-'+(rewards.tier==='vip'?'vip':'member')+'-timeline"':''}><main>${printable ? `<header><strong>Little Paws Homestay Phuket</strong><div class="profile-heading">${profile}<div><span class="section-label">${title}</span><h1>${escape(link.name)}</h1></div></div></header>` : timelineHeader({name:link.name,profile,route,language:lang,day,pdf:pdf?`<a href="#journal-keepsake">${en?"Save memories":"เก็บความทรงจำ"}</a>`:"",familyEntry,pickupEntry,rewards})+journal.reading+journal.review+timelineRewardsMarkup(rewards?{...rewards,badge:false,welcome:false}:null,lang)}${printable?"":journal.cover+journal.story}${controls}
+    ${printable ? "" : careGalleryCss+interactionCss+customerThemeCss(theme)+(rewards?rewardsTimelineCss:"")+compactTimelineCss+timelineHeaderCss+customerBrandCss+journalCss+timelineVideoCss+routeCss+medalCss}
+    </style><body${printable?'':' data-journal data-customer-brand data-theme="'+theme+'"'}${rewards?.theme?' class="rewards-'+(rewards.tier==='vip'?'vip':'member')+'-timeline"':''}><main>${printable ? `<header><strong>Little Paws Homestay Phuket</strong><div class="profile-heading">${profile}<div><span class="section-label">${title}</span><h1>${escape(link.name)}</h1></div></div></header>` : timelineHeader({name:link.name,profile,route,language:lang,day,pdf:pdf?`<a href="#journal-keepsake">${en?"Save memories":"เก็บความทรงจำ"}</a>`:"",familyEntry,pickupEntry,rewards,medalEntry:family?medalShortcut(lang,achievements[0]?.medals):''})+journal.reading+journal.review+timelineRewardsMarkup(rewards?{...rewards,badge:false,welcome:false}:null,lang)}${printable?"":journal.cover+journeyPanel(link,today,lang,achievements[0]?.medals)+journal.story}${controls}
     ${cards}${printable?(cards?"":`<p>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`):`<p data-journal-empty${activities.results.some(e=>day==='all'||e.recorded_at.slice(0,10)===day)?' hidden':''}>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`}
     ${printable?"":journal.end.replace('<div class="journal-actions">','<div class="journal-actions">'+pdf)+journal.manifest}
     ${hours === 0 ? '' : `<footer>${linkExpiryDisplay(hours,en ? "en" : "th")}</footer>`}
-    </main>${printable ? "" : `<script src="${route}/gallery.js?v=review-float-20261217" defer></script>`}</body></html>`;
+    </main>${printable ? "" : `<script src="${route}/gallery.js?v=playback-v10" defer></script>`}</body></html>`;
   return respond(html, 200, {"Content-Type": "text/html; charset=utf-8", "Content-Language": lang});
 }
 
@@ -213,7 +227,7 @@ async function timelinePdf(env, token, url) {
 }
 
 export function validCarePhotoKey(key, id) {
-  return typeof key === "string" && (key === `care/${id}.jpg` ||
+  return typeof key === "string" && (/^care\/[1-9]\d*\.jpg$/.test(key) ||
     /^care\/uploads\/[a-f0-9-]{36}\.jpg$/.test(key));
 }
 
@@ -249,11 +263,18 @@ async function documentFont(env, token) {
 
 async function galleryScript(env, token) {
   const active = await env.DB.prepare(`SELECT 1 ${activeLink} WHERE ${activeCondition}`).bind(token).first();
-  return active ? respond(`(${installDiaryHeadline.toString()})(${JSON.stringify(diaryHeadlines)},${nextDiaryHeadline.toString()});(${installTimelineJourney.toString()})();(${installCustomerReveal.toString()})();(${installCarePhotoViewer.toString()})();(${guardianInteractions.toString()})(${JSON.stringify(missingLevels)});(${installTimelineJournal.toString()})(${storedArchive.toString()});(${installTimelineDelight.toString()})();(${installRequiredIndicators.toString()})();(${installMissingReaction.toString()})(${JSON.stringify(missingLevels)});(${installActivityShare.toString()})();`,200,{"Content-Type":"text/javascript; charset=utf-8"}) : missing();
+  return active ? respond(`(${timelineClicks.toString()})();(${installTimelineVideos.toString()})();(${installDiaryHeadline.toString()})(${JSON.stringify(diaryHeadlines)},${nextDiaryHeadline.toString()});(${installTimelineJourney.toString()})();(()=>{const host=document.querySelector('.paw-medals'),source=document.querySelector('#journal-sources');if(!host||!source){
+ const b=document.querySelector('.timeline-medals');
+ if(b)b.onclick=()=>{
+  const d=document.createElement('dialog'),msg=document.createElement('p'),close=document.createElement('button'),en=document.documentElement.lang==='en';
+  d.className='lp-collection';msg.textContent=en?'Medals unavailable. Please refresh and try again.':'ยังโหลดเหรียญไม่ได้ กรุณารีเฟรชแล้วลองอีกครั้ง';
+  close.textContent=en?'Close':'ปิด';close.onclick=()=>d.close();d.onclose=()=>d.remove();d.append(msg,close);document.body.append(d);d.showModal();
+ };
+}else (${mountMedals.toString()})(host,{name:source.dataset.name,medals:JSON.parse(host.dataset.medals)},document.querySelector('img.profile')?.src||(source.dataset.demo?source.dataset.cover:''));})();(${installCustomerReveal.toString()})();(${installCarePhotoViewer.toString()})();(${guardianInteractions.toString()})(${JSON.stringify(missingLevels)});(${installTimelineJournal.toString()})(${storedArchive.toString()});(${installTimelineDelight.toString()})();(${installRequiredIndicators.toString()})();(${installMissingReaction.toString()})(${JSON.stringify(missingLevels)});(${installActivityShare.toString()})();`,200,{"Content-Type":"text/javascript; charset=utf-8"}) : missing();
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
 
     const url = new URL(request.url);
     if(url.hostname==='www.littlepawsphuket.com')return new Response(null,{status:['GET','HEAD'].includes(request.method)?308:405,headers:{Location:'https://littlepawsphuket.com'+url.pathname+url.search,'Cache-Control':'private, no-store'}});
@@ -266,6 +287,16 @@ export default {
     const token = path[2];
     if (path[1] !== "updates" || !tokenPattern.test(token || "")) return missing();
     try {
+      if(path.length===5 && path[3]==='together' && request.method==='GET' && /^[a-f0-9]{64}$/.test(path[4])){
+        return await familyPage(env,url,token,{shareActive,escape,careActivityName,respond,missing});
+      }
+      if(path.length===5&&path[3]==='count'&&['pdf','share','review'].includes(path[4])){
+        if(request.method!=='POST'||request.headers.get('Origin')!==url.origin)return missing();
+        await env.DB.prepare(`INSERT INTO business_timeline_daily(day,kind,n)
+          SELECT date('now','+7 hours'),?,1 ${activeLink} WHERE ${activeCondition}
+          ON CONFLICT(day,kind) DO UPDATE SET n=n+1`).bind(path[4],token).run();
+        return new Response(null,{status:204});
+      }
       if(path.length===4 && path[3]==="interactions") {
         const json=(body,status=200)=>respond(JSON.stringify(body),status,{"Content-Type":"application/json; charset=utf-8"});
         if(request.method==="GET") {
@@ -293,7 +324,7 @@ export default {
         const row=await env.DB.prepare(`SELECT v.* ${activeLink}
           JOIN care_events e ON e.stay_id=l.stay_id AND e.dog_id=l.dog_id JOIN care_videos v ON v.event_id=e.id
           WHERE ${activeCondition} AND e.customer_visible=1 AND v.id=?`).bind(token,id).first();
-        return row && env.MEDIA ? videoResponse(env.MEDIA,row,request,path.length===6) : missing();
+        return row && env.MEDIA ? videoResponse(env.MEDIA,row,request,path.length===6,true,true) : missing();
       }
       if (request.method !== "GET") return respond("Method not allowed", 405, {Allow:"GET"});
       if (path.length === 3) {
@@ -301,8 +332,13 @@ export default {
         const speculative = ["Purpose","Sec-Purpose"].some((name) =>
           request.headers.get(name)?.toLowerCase().includes("prefetch"));
         if (page.ok && !speculative) {
-          await env.DB.prepare(`UPDATE care_share_links SET view_count=view_count+1
+          const updated=await env.DB.prepare(`UPDATE care_share_links SET view_count=view_count+1
             WHERE token IN (SELECT l.token ${activeLink} WHERE ${activeCondition})`).bind(token).run();
+          if(updated?.meta?.changes===1){
+            const log=Promise.resolve().then(()=>env.DB.prepare(`INSERT INTO business_timeline_daily VALUES(date('now','+7 hours'),'view',1)
+              ON CONFLICT(day,kind) DO UPDATE SET n=n+1`).bind().run()).catch(()=>{});
+            if(ctx?.waitUntil)ctx.waitUntil(log);else await log;
+          }
         }
         return page;
       }

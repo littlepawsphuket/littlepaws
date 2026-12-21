@@ -10,7 +10,7 @@ export {cashTopupCents} from './settlement.mjs';
 import {bookingWarnings,snapshotParams} from '../booking_warnings.mjs';
 import {overnightPricing,savedBoardingPrice} from '../boarding_pricing.mjs';
 import {adminGuard,actorArgs,digest} from './repository.mjs';
-import {balances,applyCreditOperation} from './credits.mjs';
+import {balances,balancesForPasses,applyCreditOperation} from './credits.mjs';
 import {fail,stamp,releaseGates} from './rules.mjs';
 export function bookingCreditUnits(service,quantity,dogCount){
  if(!['overnight','daycare'].includes(service)||!Number.isSafeInteger(quantity)||quantity<1||quantity>36600||!Number.isSafeInteger(dogCount)||dogCount<1||dogCount>30)fail('invalid_pass_booking');
@@ -113,7 +113,8 @@ export async function passOptionsForBooking(db,bookingId,actor,now=new Date()){
   AND NOT EXISTS(SELECT 1 FROM appointment_dogs ad JOIN dogs d ON d.id=ad.dog_id LEFT JOIN stay_pass_pets pp ON pp.dog_id=d.id AND pp.pass_id=p.id
    WHERE ad.appointment_id=a.id AND (pp.pass_id IS NULL OR d.archived!=0 OR d.customer_id!=p.customer_id OR d.size!=p.size))
   ORDER BY p.expires_at,p.id LIMIT 50`).bind(bookingId,now.toISOString(),now.toISOString()).all();
- const passes=[];for(const p of rows.results){const b=await balances(db,p.id);passes.push({...p,remaining_units:b.remaining_units,reserved_units:b.reserved_units,available_units:b.available_units});}
+ const byPass=await balancesForPasses(db,rows.results.map(p=>p.id));
+ const passes=[];for(const p of rows.results){const b=byPass.get(p.id);passes.push({...p,remaining_units:b.remaining_units,reserved_units:b.reserved_units,available_units:b.available_units});}
  return {passes};
 }
 

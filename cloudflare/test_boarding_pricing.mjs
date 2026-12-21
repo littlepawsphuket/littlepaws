@@ -96,6 +96,6 @@ const direct=await checkInDirect(db,{...consent,pricingVersion:1,arrivalDay:dire
 assert.equal(direct.status,'created');assert.equal((await savedBoardingPrice(db,'stay',direct.stayId)).fee_cents,12500);
 for(const format of ['pdf','png'])for(const lang of ['th','en']){
  const html=documentHtml({...fixture,format,lang,pricing:overnightPricing(base),kind:'booking'});
- assert.ok(html.includes('17:00'));assert.ok(html.includes('125.00'));assert.ok(html.includes('25%'));assert.ok(html.includes(lang==='th'?'รับกลับล่าช้า':'Late check-out'));
+ assert.ok(html.includes('17:00'));assert.ok(html.includes('125.00'));assert.ok(html.includes('25%'));assert.ok(html.includes(lang==='th'?'รับกลับล่าช้า':format==='png'?'How late pickup is charged':'Late check-out'));
 }
 console.log('Boarding pricing passed: poster example, exact thresholds, per-dog/whole-baht fees, edited days, legacy prices, D1 booking/check-in snapshots, deposits/coupons/partial payments, TH/EN PDF/PNG.');

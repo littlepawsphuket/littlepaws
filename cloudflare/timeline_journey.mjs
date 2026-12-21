@@ -49,6 +49,16 @@ export function installTimelineJourney(){
  reduce.addEventListener('change',()=>{if(reduce.matches){cancel();for(const a of animations)a.cancel();}schedule();});
  addEventListener('pagehide',()=>{cancel();cancelAnimationFrame(progressFrame);observer?.disconnect();for(const a of animations)a.cancel();},{once:true});
  addEventListener('pageshow',e=>{if(e.persisted){if(observer)sections.forEach(el=>observer.observe(el));schedule();}});
+ const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
+ document.body.dataset.hour=hour<5||hour>=19?'night':hour<11?'morning':hour<16?'day':'dusk';
+ if(document.querySelector('.stay-route')){
+  const tools=document.createElement('div'),top=document.createElement('button');
+  tools.className='route-tools';top.type='button';top.textContent='↑';top.setAttribute('aria-label',en?'Back to top':'กลับขึ้นบน');
+  top.onclick=()=>{cancel();scrollTo({top:0,behavior:reduce.matches?'instant':'smooth'});};
+  tools.append(top);document.body.append(tools);
+  const toggle=()=>{tools.hidden=scrollY<innerHeight*.8;};
+  addEventListener('scroll',toggle,{passive:true});toggle();
+ }
  const initial=new URL(location.href).searchParams.get('day');if(initial&&initial!=='all')requestAnimationFrame(()=>go(initial,{smooth:false}));
  schedule();
 }

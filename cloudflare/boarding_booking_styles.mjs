@@ -42,7 +42,7 @@ export const boardingBookingCss = `
 .staff-app .record-dogs li{display:flex;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--season-border,#c8ded4)}
 .staff-app .record-dogs img{width:64px;height:64px;border-radius:14px;object-fit:cover;flex:none}
 .staff-app .record-dogs li>div{flex:1;min-width:0}
-.staff-app .record-dogs small{display:block;color:#697a70}
+.staff-app .record-dogs small{display:block;color:#697a70}.record-dogs small.record-dog-traits{overflow-wrap:anywhere;color:inherit;font-weight:500;line-height:1.6}
 .staff-app .record-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 0}
 .staff-app .record-actions button{margin:0}
 .staff-app #booking-content>.record-actions{margin-bottom:20px}
@@ -159,6 +159,22 @@ export const extensionLayoutCss = `
 .staff-app .extension-fields :is(input,textarea){width:100%;min-width:0;box-sizing:border-box;min-height:48px;font-size:16px}
 .staff-app .extension-fields textarea{min-height:82px;resize:vertical}
 .staff-app .extension-wide{grid-column:1/-1;min-width:0}
+.staff-app .sp-extension .extension-fields{align-items:start;margin-top:16px;gap:12px}
+.staff-app .sp-extension .sp-pass-choices{margin:4px 0 0;padding:14px;border:1px solid var(--season-border,#e6c6a0);background:var(--season-card,#fff8ef);border-radius:16px;gap:8px}
+.staff-app .sp-extension :is(.sp-pass-choices,.sp-amount-summary) :is(h4,p),.staff-app .sp-extension .sp-amount-summary{margin:0}
+.staff-app .sp-extension .sp-pass-choices summary{cursor:pointer;font-size:14px;padding-block:8px}
+.staff-app .sp-extension .sp-pass-choices details a{display:block;padding:8px 0}
+.staff-app .sp-extension .sp-pass-choice{flex-direction:row}
+.staff-app .sp-extension input[type=checkbox]{min-height:0;height:22px}
+.staff-app .sp-extension .sp-payment-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px;border-radius:16px;border:1px solid var(--season-border,#e6c6a0)}
+.staff-app .sp-extension .sp-payment-modes button{min-width:0;min-height:46px;margin:0;padding:8px 4px;white-space:normal;font-size:15px}
+.staff-app .sp-extension .sp-payment-modes button[aria-pressed=false]{background:transparent;color:inherit;border-color:transparent;box-shadow:none}
+.staff-app .sp-extension .sp-amount-summary{font-weight:650;text-align:center}
+.staff-app .sp-extension .sp-pass-metrics{margin:0 0 10px;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+.staff-app .sp-extension input:is([type=date],[type=time]){appearance:none;-webkit-appearance:none;display:block;padding:10px 8px}
+.staff-app .sp-extension input::-webkit-date-and-time-value{text-align:left;min-width:0}
+.staff-app .sp-extension .record-actions button[type=submit]{flex:1 1 auto}
+@media(max-width:360px){.staff-app .sp-extension .extension-fields{grid-template-columns:minmax(0,1fr)}}
 .staff-app .stay-extension-form .record-amounts{margin:8px 0;gap:8px}
 .staff-app .stay-extension-form :is(h3,p){overflow-wrap:anywhere}
 .staff-app .record-actions button{min-height:46px}
@@ -172,5 +188,43 @@ export const extensionLayoutCss = `
 .staff-app .stay-extension-form .record-amounts{padding:10px}
 .staff-app .stay-extension-form .record-amounts strong{font-size:18px}
 .staff-app .stay-extension-form .record-amounts>div+div{padding-left:8px}
+}
+
+body.staff-app[data-theme] button[data-tool]:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;line-height:1.4}
+body.staff-app button[data-tool]>svg{flex:none;width:19px;height:19px;pointer-events:none}
+body.staff-app button[data-tool]>span{pointer-events:none}
+body.staff-app[data-theme] button[data-icon-only]{padding:0!important;min-width:44px;width:44px;height:44px;flex:none}
+.staff-app .tool-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body.staff-app[data-theme] :is(#stay-actions,#booking-tabs,.history-status){box-sizing:border-box;gap:4px;max-width:100%}
+body.staff-app[data-theme] :is(#stay-actions,#booking-tabs,.history-status) button[data-tool]{margin:0;min-width:0;padding:9px 14px;font-size:15px}
+body.staff-app[data-theme] #page-actions button[data-tool]{margin:0;padding-inline:14px}
+body.staff-app[data-theme] #copy-public-booking{background:var(--brand-vanilla,#fff9ef)!important;color:var(--brand-espresso,#482919)!important;border:1px solid #cbab86!important;box-shadow:none}
+body.staff-app[data-theme] #calendar-toolbar label{min-width:0}
+body.staff-app[data-theme] #calendar-toolbar :is(input,select){box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+@media(max-width:700px){
+ body.staff-app[data-theme] :is(#booking-tabs,#stay-actions,.history-status):not([hidden]){display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:100%;padding:4px}
+ body.staff-app[data-theme] :is(#booking-tabs,#stay-actions,.history-status) button[data-tool]{width:100%;padding:7px 2px;flex-direction:column;gap:3px;font-size:14px;white-space:normal}
+ body.staff-app[data-theme] #page-actions{gap:8px}
+ body.staff-app[data-theme] #page-actions button[data-tool]{flex:1 1 0;min-width:0;gap:5px;padding:10px 4px;font-size:14px;white-space:normal}
+ body.staff-app[data-theme] #calendar-toolbar:not([hidden]){display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:10px 8px}
+ body.staff-app[data-theme] #calendar-title{grid-column:1/-1;order:-1;min-width:0;text-align:start}
+ body.staff-app[data-theme] #calendar-toolbar button{margin:0;width:100%;height:44px;padding:4px}
+ body.staff-app[data-theme] #calendar-toolbar label{grid-column:1/-1;display:grid;grid-template-columns:1fr minmax(0,1.8fr);align-items:center;gap:6px}
+ body.staff-app[data-theme] #history-toolbar:not([hidden]){grid-template-columns:calc(50% - 4px) minmax(0,1fr) 44px;gap:8px}
+ body.staff-app[data-theme] #history-toolbar label:nth-of-type(2){grid-column:2/4}
+ body.staff-app[data-theme] #history-toolbar label:last-of-type{grid-column:1/3}
+ body.staff-app[data-theme] #history-toolbar button[type=submit],body.staff-app[data-theme] #history-toolbar>button{grid-column:3}
+}
+
+body.staff-app[data-theme] #booking-search:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:end;gap:10px}
+body.staff-app[data-theme] #booking-search :is(label,input){min-width:0;width:100%;box-sizing:border-box}
+body.staff-app[data-theme] #booking-search>button{margin:0}
+body.staff-app[data-theme] :is(#customer-content,#booking-content)>.lp-section-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;padding:4px;gap:3px}
+body.staff-app[data-theme] :is(#customer-content,#booking-content)>.lp-section-tabs button{white-space:normal;min-width:0;padding:8px 2px;height:auto;overflow-wrap:anywhere}
+@media(max-width:680px){
+ body.staff-app[data-theme] :is(#customer-content,#booking-content)>.lp-section-tabs button{flex-direction:column;gap:3px;font-size:14px}
+ body.staff-app[data-theme] .customer-profile-heading .record-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+ body.staff-app[data-theme] .customer-profile-heading .record-actions button{margin:0;width:100%;padding:8px 4px;white-space:normal;min-width:0;font-size:14px}
+ body.staff-app[data-theme] .customer-profile-heading .record-actions button:last-child:nth-child(odd){grid-column:1/-1}
 }
 `;

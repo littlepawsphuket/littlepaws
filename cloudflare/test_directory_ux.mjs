@@ -1,7 +1,7 @@
 import {staySummary} from './stay_summary.mjs';
 // Uses an explicit private local database copy only; never calls production.
 import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {readFile} from 'node:fs/promises';
-import {searchCustomers} from './customers.mjs';import {pendingBookings,bookingDetails} from './bookings.mjs';import {dashboardOverview} from './dashboard.mjs';
+import {searchCustomers} from './customers.mjs';import {pendingBookings,bookingDetails,bookingCalendar} from './bookings.mjs';import {dashboardOverview} from './dashboard.mjs';
 const sql=new DatabaseSync(':memory:');sql.exec(await readFile(process.argv[2],'utf8'));
 const db={prepare(query){let args=[];return {bind(...v){args=v;return this},async first(){return sql.prepare(query).get(...args)||null},async all(){return {results:sql.prepare(query).all(...args)}}};}};db.batch=statements=>Promise.all(statements.map(s=>s.all()));
 for(let i=1;i<=55;i++)sql.prepare("INSERT INTO customers(id,name,registered_at) VALUES(?,?,'2026-12-02T00:00:00Z')").run(1000+i,'UXTEST customer '+i);
@@ -15,3 +15,13 @@ const detail=await bookingDetails(db,1001);assert.equal(JSON.parse(detail.dogs[0
 const overview=await dashboardOverview(db,'2026-12','2026-12');assert(overview.forecast.booking_count>=32);assert(overview.forecast_months.some(m=>m.month==='2027-01'));assert(overview.current.every(d=>typeof d.is_vip==='boolean'));assert(overview.upcoming.every(d=>typeof d.is_vip==='boolean'));
 const sampleStay=sql.prepare('SELECT id FROM stays WHERE cancelled_at IS NULL LIMIT 1').get();if(sampleStay){const summary=await staySummary(db,sampleStay.id);assert(summary.dogs.every(d=>Object.hasOwn(d,'profile')));}
 console.log('Directory UX passed: 55 customers across 3 bounded pages, totals, search, unique date/id booking pagination, countdown, pet facts, VIP flags and future booking forecast. No remote writes.');
+
+const staffView=await dashboardOverview(db,null,null,false);
+assert.deepEqual(Object.keys(staffView).sort(),['amounts_hidden','current','upcoming']);
+assert.equal(staffView.upcoming.length,overview.upcoming.length);
+assert(staffView.upcoming.every(d=>!('total_cents' in d)));
+const list=await pendingBookings(db,0,'uxtest',false);
+assert.equal(list.bookings.length,25);
+assert(!list.forecast && list.bookings.every(b=>!('deposit_cents' in b)&&!('total_cents' in b)));
+assert(!(await bookingCalendar(db,'2026-12-01','2026-12-31',false)).forecast);
+console.log('Staff dashboard, pending bookings and calendar omit financial summaries.');

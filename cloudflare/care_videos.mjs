@@ -1,8 +1,10 @@
+import {renditionSize,timelineStream} from './timeline_stream.mjs';
+import {releaseCareObject,mobileKey} from './care_shared.mjs';
 import {eventVideoHearts} from './care_interactions.mjs';
 import {authorizedStaff} from './stay_payments.mjs';
 import {validJpeg} from './dog_photos.mjs';
 export const videoLimit=50_000_000;
-export const videoSeconds=60;
+export const videoSeconds=30;
 const revisionPattern=/^[a-f0-9-]{36}$/;
 export const validVideoKey=key=>typeof key==='string' && /^care\/videos\/[a-f0-9-]{36}\.(?:mp4|mov)$/.test(key);
 export const validPosterKey=key=>typeof key==='string' && /^care\/videos\/[a-f0-9-]{36}\.jpg$/.test(key);
@@ -21,7 +23,7 @@ function box(bytes,offset,end){
  return {type:four(bytes,offset+4),start:offset+header,end:offset+size,size};
 }
 // Parse container metadata only. Never decode or buffer the video payload in a Worker.
-export function parseMovieMetadata(bytes){
+export function parseMovieMetadata(bytes,maxSeconds=videoSeconds){
  let duration=null,codec=null,videoTracks=0,boxes=0;
  function walk(start,end,depth,container){
   if(depth>8)throw Error('invalid_video');let handler=null,localCodec=null;
@@ -48,10 +50,10 @@ export function parseMovieMetadata(bytes){
  }
  walk(0,bytes.length,0);
  if(videoTracks!==1||!['avc1','avc3','hvc1','hev1'].includes(codec)||!Number.isSafeInteger(duration)||duration<1)throw Error('invalid_video');
- if(duration>videoSeconds*1000)throw Error('too_long');
+ if(duration>maxSeconds*1000)throw Error('too_long');
  return {duration_ms:duration,codec};
 }
-export async function inspectStoredVideo(media,key,size){
+export async function inspectStoredVideo(media,key,size,maxSeconds=videoSeconds){
  async function read(offset,length){const object=await media.get(key,{range:{offset,length}});if(!object)throw Error('invalid_video');
   const bytes=new Uint8Array(await object.arrayBuffer());if(bytes.length!==length)throw Error('invalid_video');return bytes;}
  let position=0,moov=null,mime=null,count=0,hasData=false;
@@ -71,7 +73,7 @@ export async function inspectStoredVideo(media,key,size){
   if(type==='mdat'&&length>head)hasData=true;
   position+=length;
  }
- if(!mime||!moov||!hasData)throw Error('invalid_video');return {...parseMovieMetadata(moov),mime};
+ if(!mime||!moov||!hasData)throw Error('invalid_video');return {...parseMovieMetadata(moov,maxSeconds),mime};
 }
 export async function eventVideos(db,ids){
  if(!ids.length)return [];
@@ -114,7 +116,7 @@ export async function saveVideoPoster(db,media,scope,actor,bytes,revision){
  const row=await db.prepare(`SELECT v.poster_key FROM care_videos v WHERE v.id=? AND v.event_id IN(SELECT e.id ${activeEvent})`).bind(scope.videoId,...args).first();
  if(!row)return 'conflict';const key='care/videos/'+crypto.randomUUID()+'.jpg';await media.put(key,bytes,{httpMetadata:{contentType:'image/jpeg'}});
  const result=await db.prepare(`UPDATE care_videos SET poster_key=? WHERE id=? AND poster_key IS ? AND event_id IN(SELECT e.id ${activeEvent})`).bind(key,scope.videoId,row.poster_key,...args).run();
- if(result.meta.changes!==1){await clean(media,key);return 'conflict';}if(validPosterKey(row.poster_key))await clean(media,row.poster_key);return 'saved';
+ if(result.meta.changes!==1){await clean(media,key);return 'conflict';}if(validPosterKey(row.poster_key))await releaseCareObject(db,media,row.poster_key);return 'saved';
 }
 export async function removeCareVideo(db,media,scope,actor,form){
  if(!validVideoKey(form.key)||!revisionPattern.test(form.revision||''))return 'invalid';
@@ -123,7 +125,7 @@ export async function removeCareVideo(db,media,scope,actor,form){
   db.prepare(`SELECT object_key,poster_key FROM care_videos WHERE id=? AND object_key=? AND event_id IN(SELECT e.id ${activeEvent})`).bind(scope.videoId,form.key,...args),
   db.prepare(`DELETE FROM care_videos WHERE id=? AND object_key=? AND event_id IN(SELECT e.id ${activeEvent})`).bind(scope.videoId,form.key,...args)
  ]);
- if(removed.meta.changes!==1)return 'conflict';for(const row of rows.results){await clean(media,row.object_key);if(validPosterKey(row.poster_key))await clean(media,row.poster_key);}return 'saved';
+ if(removed.meta.changes!==1)return 'conflict';for(const row of rows.results){await releaseCareObject(db,media,row.object_key);if(validPosterKey(row.poster_key))await releaseCareObject(db,media,row.poster_key);}return 'saved';
 }
 export function videoRange(header,size){
  if(!header)return null;const match=/^bytes=(\d*)-(\d*)$/.exec(header);
@@ -133,16 +135,28 @@ export function videoRange(header,size){
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start)return false;
  end=Math.min(end,size-1);return {offset:start,length:end-start+1};
 }
-export async function videoResponse(media,row,request,poster=false){
+export async function videoResponse(media,row,request,poster=false,mobile=true,stream=false){
  const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin'};
  if(poster){if(!validPosterKey(row?.poster_key))return new Response(null,{status:404,headers});const object=await media.get(row.poster_key);return new Response(request.method==='HEAD'?null:object?.body??null,{status:object?200:404,headers:{...headers,'Content-Type':'image/jpeg'}});}
  if(!validVideoKey(row?.object_key))return new Response(null,{status:404,headers});
+ if(mobile&&media.head){
+  const key=mobileKey(row.object_key);
+  const variant=stream?{size:await renditionSize(media,key).catch(()=>0)}:await media.head(key).catch(()=>null);
+  if(variant?.size>0&&variant.size<row.byte_size)row={...row,object_key:key,byte_size:variant.size,mime:'video/mp4'};
+ }
  const range=videoRange(request.headers.get('Range'),row.byte_size);headers['Accept-Ranges']='bytes';headers['Content-Type']=row.mime;
  headers['Content-Disposition']='inline; filename="activity-video.'+(row.mime==='video/quicktime'?'mov':'mp4')+'"';
  if(range===false)return new Response(null,{status:416,headers:{...headers,'Content-Range':'bytes */'+row.byte_size}});
  const length=range?range.length:row.byte_size;headers['Content-Length']=String(length);
  if(range)headers['Content-Range']=`bytes ${range.offset}-${range.offset+range.length-1}/${row.byte_size}`;
  if(request.method==='HEAD')return new Response(null,{status:range?206:200,headers});
+ if(stream){
+  headers['Cache-Control']='private, no-store, no-transform';
+  let body;
+  try{body=await timelineStream(media,row.object_key,range?.offset??0,length,row.byte_size,request.signal);}
+  catch{return new Response(null,{status:503,headers:{'Retry-After':'2','Cache-Control':'no-store'}});}
+  return body?new Response(body,{status:range?206:200,headers}):new Response(null,{status:404});
+ }
  const object=await media.get(row.object_key,range?{range}:undefined);
  return object?new Response(object.body,{status:range?206:200,headers}):new Response(null,{status:404});
 }

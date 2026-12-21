@@ -1,3 +1,4 @@
+import {applyExtensionCredits} from './extension_credit.mjs';
 import {bookingPassIds,passPool,operationMembers,bumpMembers,projectPassBalances,serviceSegments,consumedSegments,serviceUsage} from './multi_pass.mjs';
 import {stayExtrasSql} from '../booking_extras.mjs';
 import {daycareTiming} from './daycare.mjs';
@@ -68,7 +69,7 @@ export const checkoutState=`SELECT json_object('stay',json_object('id',s.id,'cus
  'pricing',(SELECT details FROM boarding_charges WHERE stay_id=s.id),'pets',(SELECT json_group_array(json_object('id',dog_id,'rate',nightly_rate_cents)) FROM (SELECT dog_id,nightly_rate_cents FROM stay_dogs WHERE stay_id=s.id ORDER BY dog_id)),
  'payments',(SELECT json_group_array(json_object('id',id,'kind',kind,'type',payment_type,'amount',amount)) FROM (SELECT id,kind,payment_type,amount FROM transactions WHERE stay_id=s.id AND payment_type!='' ORDER BY id)),
  'allocations',(SELECT json_group_array(json_object('lot',lot_id,'dog',dog_id,'held',reserved_units,'used',consumed_units)) FROM (SELECT a.* FROM stay_pass_booking_allocations a JOIN stay_pass_checkin_commits c ON c.booking_id=a.booking_id WHERE c.stay_id=s.id ORDER BY lot_id,dog_id))) AS state FROM stays s WHERE s.id=?`;
-export async function quotePassCheckout(db,input,actor,now=new Date()){
+export async function quotePassCheckout(db,input,actor,now=new Date(),{applyToBalance=false}={}){
  if(!Number.isSafeInteger(actor?.id)||typeof actor.email!=='string'||!await db.prepare(`SELECT 1 WHERE ${adminGuard}`).bind(...actorArgs(actor)).first())fail('forbidden');
  if(!input||Object.keys(input).some(k=>!['stayId','actualCheckoutAt','quantity100','extraAllocations','passSelections'].includes(k))||!Number.isSafeInteger(input.stayId)||input.stayId<1)fail('invalid_request');
  const [records,allocations,initialLots,pets,payments,initialLedger,state]=await db.batch([
@@ -80,7 +81,7 @@ export async function quotePassCheckout(db,input,actor,now=new Date()){
   db.prepare(`SELECT t.lot_id,SUM(t.delta_units) AS units,SUM(t.delta_reserved) AS reserved,SUM(t.delta_refund_held) AS refund_held FROM stay_pass_credit_transactions t JOIN stay_pass_booking_links b ON b.pass_id=t.pass_id JOIN stay_pass_checkin_commits c ON c.booking_id=b.booking_id WHERE c.stay_id=? GROUP BY t.lot_id`).bind(input.stayId),
   db.prepare(checkoutState).bind(input.stayId)
  ]);
- const row=records.results[0];if(!row){if(input.passSelections!==undefined)return (await import('./regular_extension.mjs')).quoteRegularPassCheckout(db,input,actor,now);fail('not_found');}if(row.status!=='checked_in'||row.cancelled_at)fail('not_checked_in');
+ const row=records.results[0];if(!row){if(applyToBalance)fail('no_extension_balance');if(input.passSelections!==undefined)return (await import('./regular_extension.mjs')).quoteRegularPassCheckout(db,input,actor,now);fail('not_found');}if(row.status!=='checked_in'||row.cancelled_at)fail('not_checked_in');
  let lots=initialLots,ledger=initialLedger,pool=null;const ids=await bookingPassIds(db,row.booking_id);
  if(ids.length>1||input.passSelections!==undefined){const selections=input.passSelections??ids.map(passId=>({passId}));pool=await passPool(db,{passId:row.pass_id,selections,bookingId:row.booking_id,includeLinked:true,allowInactive:input.passSelections===undefined,customerId:row.customer_id,dogIds:pets.results.map(d=>d.id),checkoutAt:iso(input.actualCheckoutAt),nowAt:now.toISOString()});lots={results:pool.lots};ledger={results:[]};for(const id of pool.passes.map(p=>p.id)){ledger.results.push(...(await db.prepare('SELECT lot_id,SUM(delta_units) units,SUM(delta_reserved) reserved,SUM(delta_refund_held) refund_held FROM stay_pass_credit_transactions WHERE pass_id=? GROUP BY lot_id').bind(id).all()).results);}}
  const original=await stayAgreement(db,row.id,row.booking_id,row.snapshot);if(!['overnight','daycare'].includes(original.service))fail('checkout_service_review_required');
@@ -94,6 +95,7 @@ export async function quotePassCheckout(db,input,actor,now=new Date()){
   timing={...d,actual_checkout_at:d.checkout_at,scheduled_checkout_at:original.checkout_at,suggested_quantity100:100,quantity100:100,quantity_overridden:false,early:d.checkout_at<original.checkout_at,extra_minutes:0,late_percent:0,service:'daycare'};
  }else timing=checkoutTiming({checkinAt:row.actual_checkin_at,scheduledCheckoutAt:original.checkout_at,actualCheckoutAt:input.actualCheckoutAt,originalQuantity100:row.charged_nights*100,quantity100:input.quantity100});
  const settlement=checkoutSettlement({timing,original:original.settlement,allocations:await consumedSegments(db,row.booking_id,allocations.results),lots:lots.results,nowAt:now.toISOString(),passStatus:pool?'active':row.pass_status,paidCents:paid,extraAllocations:input.extraAllocations,fixedCashCents:original.cancellation_cash_fees_cents??0,service:original.service,regularBaseline:original.regular_baseline});
+ if(applyToBalance)await applyExtensionCredits(db,{stay:row,original,timing,settlement,lots:lots.results,nowAt:now.toISOString(),regularCash});
  if(settlement.cash_cents!==null){settlement.extra_cents=row.extra_cents;settlement.balance_cents=Math.max(0,settlement.cash_cents+row.extra_cents-paid);settlement.refund_review_cents=Math.max(0,paid-settlement.cash_cents-row.extra_cents);}
  const result={...(pool?{pass_sources:pool.passes,pass_balances:projectPassBalances(pool.passes,pool.lots,settlement,now.toISOString()),pass_selections:input.passSelections}:{}),status:'ready',read_only:true,source_state:state.results[0].state,stay_id:row.id,pass_id:row.pass_id,pass_number:row.pass_number,booking_id:row.booking_id,pass_revision:row.pass_revision,timing,settlement,agreement_snapshot:original,original_agreement:{checkin_at:original.checkin_at,checkout_at:original.checkout_at,quantity100:row.charged_nights*100,cash_cents:row.original_cash_cents},warnings:[...(settlement.refund_review_cents?['cash_refund_review_required']:[]),...(settlement.expired_restored_units?['restored_credit_expired']:[])]};
  return {...result,quote_hash:await digest({...result,source:row,allocations:allocations.results,lots:lots.results,payments:payments.results})};

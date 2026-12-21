@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS care_videos (
  id INTEGER PRIMARY KEY,
  event_id INTEGER NOT NULL REFERENCES care_events(id) ON DELETE CASCADE,
- object_key TEXT NOT NULL UNIQUE,
+ object_key TEXT NOT NULL,
  poster_key TEXT,
  byte_size INTEGER NOT NULL CHECK(byte_size BETWEEN 1 AND 50000000),
  duration_ms INTEGER NOT NULL CHECK(duration_ms BETWEEN 1 AND 60000),
@@ -11,3 +11,5 @@ CREATE TABLE IF NOT EXISTS care_videos (
  cloud_upload_key TEXT NOT NULL UNIQUE
 );
 CREATE INDEX IF NOT EXISTS care_videos_event ON care_videos(event_id);
+CREATE INDEX IF NOT EXISTS care_video_object ON care_videos(object_key);
+CREATE INDEX IF NOT EXISTS care_video_poster ON care_videos(poster_key);

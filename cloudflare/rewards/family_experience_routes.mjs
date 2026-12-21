@@ -1,4 +1,4 @@
-import {pickup,homeFeedback,familyInvites,passport,conciergeContext} from './family_concierge.mjs';
+import {familyMedals,pickup,homeFeedback,familyInvites,passport,conciergeContext} from './family_concierge.mjs';
 import {profileSession} from './profile_auth.mjs';
 import {experienceOverview,careNotebook,saveCareNotebook,preparation,savePreparation,specialRequests,createSpecialRequest,repeatBooking,album,favoritePhoto,familyPhoto,stayReport,familyNotifications,readFamilyNotifications} from './family_experience.mjs';
 import {familyStayReport} from './family_report.mjs';
@@ -11,6 +11,7 @@ export async function familyExperienceRoute(request,env,link,action){const url=n
  else if(kind==='pickup'&&key)result=await pickup(env,session,key,body);
  else if(kind==='home'&&key)result=await homeFeedback(env,session,key,body);
  else if(kind==='invites'&&key)result=await familyInvites(env,session,key,body);
+ else if(kind==='medals'&&!key&&request.method==='GET')result=await familyMedals(env,session);
  else if(kind==='passport'&&!key&&request.method==='GET')result=await passport(env,session,{offset:Number(url.searchParams.get('offset')||0)});
  else if(kind==='overview'&&request.method==='GET')result=await experienceOverview(env,session);
  else if(kind==='notifications')result=request.method==='POST'?await readFamilyNotifications(env,session):await familyNotifications(env,session);

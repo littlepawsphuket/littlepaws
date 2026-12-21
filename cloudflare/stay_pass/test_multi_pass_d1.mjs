@@ -17,5 +17,20 @@ try{
  const early={stayId:created.stayId,actualCheckoutAt:'2027-10-16T14:00:00+07:00'},outClock=new Date('2027-10-16T07:00:00Z'),out=await quotePassCheckout(db,early,actor,outClock);assert.equal(out.settlement.restored_units,32);await confirmPassCheckout(db,{...early,key:key(),quoteHash:out.quote_hash,confirmed:true,reason:'Native actual fifteen days',amountCents:0,paymentDate:'2027-10-16',receivedTime:'14:00'},actor,outClock);assert.equal((await balances(db,pa)).remaining_units,0);assert.equal((await balances(db,pb)).remaining_units,60);
  const cashId=9991;await db.batch([db.prepare("INSERT INTO stays(id,customer_id,checkin,checkout,charged_nights,agreed_total,status,actual_checkin_at,intake,payment_tracking) VALUES(?,1,'2027-10-01','2027-10-06',5,1900,'checked_in','2027-10-01T07:00:00.000Z',?,1)").bind(cashId,JSON.stringify({service_type:'overnight',arrival_time:'14:00',pickup_time:'14:00'})),db.prepare('INSERT INTO stay_dogs(stay_id,dog_id,nightly_rate_cents) VALUES(?,?,40000)').bind(cashId,cashDog),db.prepare('INSERT INTO boarding_charges(stay_id,details) VALUES(?,?)').bind(cashId,JSON.stringify({version:1,service:'overnight',checkin_time:'14:00',checkout_time:'14:00',base_days:5,base_cents:190000,fee_cents:0}))]);
  const cash={stayId:cashId,checkout:'2027-10-11',checkoutTime:'14:00',passSelections:[{passId:cashPass}]},cq=await quotePassExtension(db,cash,actor,clock);assert.equal(cq.total_cents,190000);const cb=await balances(db,cashPass),cf={...cash,key:key(),quoteHash:cq.quote_hash,reason:'Native cash plus five Pass days'};await db.prepare("CREATE TRIGGER native_adoption_fail BEFORE INSERT ON stay_pass_audit_logs WHEN NEW.action='stay_extension' BEGIN SELECT RAISE(ABORT,'native_adoption_failure');END").run();await assert.rejects(()=>confirmPassExtension(db,cf,actor,clock),/native_adoption_failure/);assert.deepEqual(await balances(db,cashPass),cb);assert.equal(await db.prepare('SELECT 1 FROM stay_pass_checkin_commits WHERE stay_id=?').bind(cashId).first(),null);await db.prepare('DROP TRIGGER native_adoption_fail').run();assert.equal((await confirmPassExtension(db,cf,actor,clock)).status,'saved');assert.equal((await balances(db,cashPass)).remaining_units,cb.remaining_units-20);assert.equal((await db.prepare('SELECT agreed_total FROM stays WHERE id=?').bind(cashId).first()).agreed_total,1900);
+ // A saved regular-rate extension may be covered later, without touching the original negotiated cash.
+ const later={...cash,checkout:'2027-10-13',passSelections:[]};
+ const laterPreview=await quotePassExtension(db,later,actor,clock);
+ assert.equal(laterPreview.added_cents,80000);
+ assert.equal((await confirmPassExtension(db,{...later,quoteHash:laterPreview.quote_hash,key:key(),reason:'Pay later',payment:null},actor,clock)).status,'saved');
+ const cover={...later,passSelections:[{passId:cashPass}],applyToBalance:true};
+ const coverQuote=await quotePassExtension(db,cover,actor,clock);
+ assert.equal(coverQuote.covered_cents,80000);
+ assert.equal(coverQuote.total_cents,190000);
+ const apply={...cover,quoteHash:coverQuote.quote_hash,key:key(),reason:'Use pass after extending',payment:null};
+ assert.equal((await confirmPassExtension(db,apply,actor,clock)).status,'saved');
+ assert.equal((await confirmPassExtension(db,apply,actor,clock)).replayed,true);
+ assert.equal((await balances(db,cashPass)).remaining_units,cb.remaining_units-28);
+ await assert.rejects(()=>quotePassExtension(db,cover,actor,clock),/no_extension_balance/);
+ console.log('Native D1: outstanding extension covered later, preserving original cash and dates.');
  assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);console.log('Native D1: all three scenarios, exact card balances, rollback including cash adoption, replay, and FK integrity passed.');
 }finally{await mf.dispose();}

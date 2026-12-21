@@ -1,3 +1,4 @@
+import {createDisplayDate} from './display_date.mjs';
 import {deliverCareBatch} from './care_batch_ui.mjs';
 import {familyLinkControls} from './rewards/family_link.mjs';
 import {installStaffNavigation} from './staff_shell.mjs';
@@ -31,9 +32,9 @@ import {themes,themeName} from "./system_settings.mjs";
 import {intakeGroups} from "./stay_terms.mjs";
 import {dashboardScreen} from "./dashboard_ui.mjs";
 import {reportScreen} from "./report_ui.mjs";
-import {applyStaffTheme,staffHeader,staffFooter,macStyleBridge} from "./staff_shell.mjs";
+import {applyStaffTheme,shellIcon,staffHeader,staffFooter,macStyleBridge} from "./staff_shell.mjs";
 import {installCarePhotoViewer} from "../app/static/care-gallery.js";
-import {workspaceCss} from "./workspace_styles.mjs";
+import {workspaceCss,businessReportsCss} from "./workspace_styles.mjs";
 import {boardingBookingCss,compactBoardingCss,extensionLayoutCss} from "./boarding_booking_styles.mjs";
 import {careParityCss,checkinTouchCss} from "./care_parity_styles.mjs";
 import {careGalleryCss} from "./care_gallery_styles.mjs";
@@ -73,6 +74,30 @@ const css = `
   .checkin-terms{flex-basis:100%;border:1px solid #c8ded4;border-radius:.6rem;padding:.6rem}
   .intake-details{flex-basis:100%;border:1px solid #c8ded4;border-radius:.65rem;padding:.6rem}
   .intake-details fieldset{margin:.7rem 0;border:1px solid #d9e4de;border-radius:.6rem;min-width:0}
+  .staff-app .lp-action-toast{
+    position:fixed;inset:calc(env(safe-area-inset-top,0px) + 16px) 0 auto;margin:0 auto;
+    display:flex;align-items:center;gap:10px;width:fit-content;max-width:min(420px,calc(100vw - 32px));
+    padding:12px 18px;border:1px solid #ffffff40;border-radius:20px;box-sizing:border-box;
+    background:#284f40;color:#fffdf6;box-shadow:0 6px 22px #27150430;
+    font-family:inherit;font-size:15px;line-height:1.5;font-weight:600;
+    z-index:2147483647;pointer-events:none;overflow-wrap:anywhere
+  }
+  .staff-app .lp-action-toast[data-state=error]{background:#883a2b}
+  .staff-app .lp-action-toast>span{display:grid;place-items:center;flex:0 0 24px;height:24px;background:#fff4db;color:#254238;border-radius:50%}
+  .lp-action-toast::backdrop{pointer-events:none;background:transparent}
+  @media(prefers-reduced-motion:no-preference){
+    .lp-action-toast{animation:lp-toast 3s ease both}
+    @keyframes lp-toast{0%,100%{opacity:0;transform:translateY(-8px)}8%,91%{opacity:1;transform:translateY(0)}}
+  }
+  .staff-app .care-family-box{padding:14px;border:1px solid var(--season-border,#dfc5a6);border-radius:20px;background:var(--season-card,#fff9ef);min-width:0}
+  .staff-app .care-family-box .lp-toggle-row>span{display:flex;align-items:center;gap:10px;min-width:0}
+  .staff-app .care-family-box .lp-toggle-row img{width:36px;height:36px;object-fit:cover;border-radius:12px}
+  .staff-app .care-family-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#efdfca;padding:4px;gap:4px;margin:10px 0;border-radius:16px}
+  .staff-app .care-family-tabs button{margin:0;white-space:normal;min-width:0;min-height:44px;padding:6px 3px;font-size:15px;border:0;box-shadow:none}
+  .staff-app .care-family-tabs button[aria-pressed=false]{background:transparent;color:#54321c}
+  .staff-app .care-family-link{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}
+  .staff-app .care-family-link a{padding:10px 0;color:inherit}
+  .stay-pickup-period{display:grid;gap:4px;margin:12px 0;line-height:1.6;font-size:15px;text-wrap:pretty}
   .intake-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem;align-items:start}
   .intake-choice{display:flex;flex-wrap:wrap;gap:.35rem}
   .intake-choice label{display:flex;align-items:center;padding:.32rem .45rem;border-radius:.5rem;border:1px solid #c8ded4;cursor:pointer}
@@ -140,18 +165,47 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   let cursor = null;
   let customerPage=1;
   let requestNumber = 0;
+  const showFinance=document.body.dataset.staffAdmin==="1";
   let selected = document.body.dataset.staffCareOnly==='1' ? "care" : "dashboard";
   const modes = document.querySelectorAll("[data-mode]");
   const baht = new Intl.NumberFormat("th-TH", {style:"currency", currency:"THB"});
   const money=cents=>baht.format(cents/100);
   const parts = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Bangkok",
     year:"numeric", month:"2-digit", day:"2-digit"});
+  let toastTimer, activeToast;
+  function toast(text, failed=false) {
+    clearTimeout(toastTimer);
+    activeToast?.remove();
+    const box=document.createElement("div");
+    activeToast=box;
+    box.className="lp-action-toast";
+    box.dataset.state=failed?"error":"success";
+    box.setAttribute("role",failed?"alert":"status");
+    box.setAttribute("aria-atomic","true");
+    const icon=document.createElement("span");
+    icon.setAttribute("aria-hidden","true");
+    icon.textContent=failed?"!":"✓";
+    const host=document.activeElement?.closest("dialog[open]") || document.querySelector("dialog[open]") || document.body;
+    (box.showPopover ? document.body : host).append(box);
+    if(box.showPopover){
+      box.setAttribute("popover","manual");
+      try { box.showPopover(); } catch { box.removeAttribute("popover"); host.append(box); }
+    }
+    box.append(icon,document.createTextNode(text));
+    toastTimer=setTimeout(()=>{box.remove();activeToast=null;},3000);
+  }
+
   const statuses = {booked:"จอง", checked_in:"เข้าพัก", completed:"กลับบ้านแล้ว", cancelled:"ยกเลิกแล้ว"};
   const errors = {reward_review_required:document.documentElement.lang==='en'?'This booking uses free-night rewards. Manage changes in Rewards.':'รายการนี้ใช้สิทธิ์พักฟรี กรุณาจัดการการเปลี่ยนแปลงผ่าน Rewards',invalid:"กรุณาตรวจยอดและวันที่", forbidden:"สิทธิ์บัญชีถูกยกเลิก",
     balance_exceeded:"ยอดเกินยอดค้างหรือรายการถูกยกเลิก", not_found:"ไม่พบรายการเข้าพัก"};
-  const node = (tag, text) => Object.assign(document.createElement(tag), {
-    textContent:text, className:tag === "article" ? "card" : "",
-  });
+  const node = (tag,text,icon) => {
+    const el=Object.assign(document.createElement(tag),{textContent:text,className:tag==='article'?'card':''});
+    if(tag==='button' && typeof icon==='string'){
+      const source=document.getElementById('tool-'+icon);
+      if(source?.content){el.prepend(source.content.cloneNode(true));el.dataset.tool=icon;}
+    }
+    return el;
+  };
   const key = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
     (byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -257,7 +311,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       }
       grid.append(cell);
     }
-    results.replaceChildren(bookingForecastView(data.forecast),grid);
+    results.replaceChildren(grid);
+    if(showFinance)results.prepend(bookingForecastView(data.forecast));
     if(data.requests_truncated)results.prepend(node('p','คำขอจองจำนวนมาก กรุณาเลือกช่วงวันที่สั้นลงเพื่อดูครบ'));
   }
 
@@ -317,7 +372,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         const response=await fetch('/api/booking-requests?after='+(cursor||0));if(!response.ok)throw Error();const data=await response.json();if(requestId!==requestNumber)return;
         cursor=data.nextAfter;more.hidden=!cursor;
         if(reset)results.append(node('p','การจองที่รอยืนยัน · '+data.count));
-        for(const request of data.items){const card=node('article');card.append(node('h3',request.customer),node('p',request.reference+' · '+(request.form.checkin||'')+' – '+(request.form.checkout||'')),node('p',request.quote.lines.map(d=>d.name).join(', ')),node('strong',money(request.quote.total_cents)));const open=Object.assign(node('button','ตรวจและยืนยันการจอง'),{type:'button'});open.onclick=()=>showCustomerRequest(request.id);card.append(open);results.append(card);}
+        for(const request of data.items){const card=node('article');card.append(node('h3',request.customer),node('p',request.reference+' · '+(displayDate(request.form.checkin)||'')+' – '+(displayDate(request.form.checkout)||'')),node('p',request.quote.lines.map(d=>d.name).join(', ')),node('strong',showFinance?money(request.quote.total_cents):'****'));const open=Object.assign(node('button','ตรวจและยืนยันการจอง'),{type:'button'});open.onclick=()=>showCustomerRequest(request.id);card.append(open);results.append(card);}
         if(!data.count)results.append(node('p','ยังไม่มีคำขอจองที่รอยืนยัน'));return;
       }
       if(selected==='backup'){more.hidden=true;backups.render();return;}
@@ -352,7 +407,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           const data = await response.json();
           if (requestId === requestNumber) {
             reports.render(data);
-            message.textContent="รายงานเกิน 5,000 รายการ กรุณาเลือกช่วงสั้นลงหรือเพิ่มตัวกรอง";
+            message.textContent=data.report.error==="report_range_too_long"
+              ?"รายงานนี้เลือกช่วงได้สูงสุด 731 วัน"
+              :"รายงานเกิน 5,000 รายการ กรุณาเลือกช่วงสั้นลงหรือเพิ่มตัวกรอง";
           }
           return;
         }
@@ -421,7 +478,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if (requestId !== requestNumber) return;
       if (directory) {
         cursor = data.nextAfter;
-        if(selected === "bookings" && !results.querySelector(".booking-forecast")) results.prepend(bookingForecastView(data.forecast));
+        if(showFinance && selected === "bookings" && !results.querySelector(".booking-forecast")) results.prepend(bookingForecastView(data.forecast));
         const render = selected === "bookings" ? bookingCard : customerCard;
         if(selected==='customers'){
           customerPage=data.page;document.dispatchEvent(new CustomEvent('customer-directory-results',{detail:{total:data.total,all:data.stats.customers}}));
@@ -523,11 +580,14 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           status.textContent = "บันทึกไม่ได้ กรุณาตรวจข้อมูล";
           return;
         }
+        toast("บันทึกข้อมูลลูกค้าแล้ว");
         if (!editing) pendingCustomer = null;
         if(onSaved && form.isConnected && customerDialog.open){customerDialog.close();await onSaved({...values,id:result.id});}
-        else if (form.isConnected && customerDialog.open) await showCustomer(result.id);
-        if (selected === "customers") await load(true);
-        message.textContent = "บันทึกข้อมูลลูกค้าแล้ว";
+        else {
+          await Promise.all([form.isConnected && customerDialog.open && showCustomer(result.id),
+            selected === "customers" && load(true,true)]);
+        }
+        message.textContent = "";
       } catch {
         status.textContent = "ยังยืนยันผลไม่ได้ กรุณาลองส่งข้อมูลเดิมอีกครั้ง";
       } finally {
@@ -541,10 +601,10 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     button.disabled = true;
     try {
       const response = await fetch("/api/customers/" + customer.id, {method:"DELETE"});
-      if (!response.ok) throw Error();
+      if (!response.ok) throw Error();toast("นำลูกค้าออกจากรายการแล้ว");
       if (button.isConnected && customerDialog.open) customerDialog.close();
       if (selected === "customers") await load(true);
-      message.textContent = "นำลูกค้าออกจากรายการแล้ว";
+      message.textContent = "";
     } catch {
       if (button.isConnected) document.getElementById("customer-status").textContent = "นำลูกค้าออกไม่ได้ กรุณาลองใหม่";
     } finally {
@@ -566,9 +626,23 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     }return gallery;
   }
 
+  function customerBookingButton(customer) {
+    const button=Object.assign(node('button','เพิ่มการจอง','plus'),{type:'button',className:'customer-add-booking'});
+    button.onclick=()=>{
+      const start=()=>{
+        if(mobileStaffScreen()&&!mobileBooking)openBookingPage(customer);
+        else bookingEditor(null,false,null,false,null,customer);
+      };
+      if(customerDialog.open){
+        customerDialog.addEventListener('close',start,{once:true});
+        customerDialog.close();
+      }else start();
+    };
+    return button;
+  }
   function customerCard(customer) {
     const article = Object.assign(node("article"),{className:"card customer-directory-card"});
-    const details = Object.assign(node("button", "ดูข้อมูลลูกค้า"), {type:"button"});
+    const details = Object.assign(node("button", "ดูข้อมูลลูกค้า",'user'), {type:"button"});
     details.addEventListener("click", () => showCustomer(customer.id));
     const initial=Object.assign(node("span",Array.from(customer.name || "?")[0]),{className:"customer-initial"});initial.setAttribute("aria-hidden","true");
     const copy=node("div");copy.append(node("h2",customer.name));
@@ -585,7 +659,10 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     facts.lastChild.textContent=t('ยอดใช้จ่ายสะสม','Total spending')+' · '+baht.format(customer.spend_cents/100);
     facts.append(node('span',t('เข้าพักล่าสุด','Last stay')+' · '+(customer.last_stay?new Intl.DateTimeFormat(en?'en-GB':'th-TH',{dateStyle:'medium',timeZone:'Asia/Bangkok'}).format(new Date(customer.last_stay+'T12:00:00+07:00')):t('ยังไม่เคยเข้าพัก','No stays yet'))));
     const badges=Object.assign(node('div'),{className:'customer-directory-badges'});if(customer.has_pass)badges.append(node('span',t('Stay Pass ใช้ได้','Stay Pass available')));if(customer.advance_cents>0)badges.append(node('span',t('เงินฝาก ','Deposit ')+baht.format(customer.advance_cents/100)));if(customer.due_cents>0)badges.append(node('span',t('ค้างชำระ ','Due ')+baht.format(customer.due_cents/100)));copy.append(badges);
-    article.append(initial,copy,cardDogPhotos(customer),facts,details);
+    const actions=Object.assign(node('div'),{className:'customer-booking-actions'});
+    details.className='secondary';
+    actions.append(details,customerBookingButton(customer));
+    article.append(initial,copy,cardDogPhotos(customer),facts,actions);
     return article;
   }
 
@@ -693,14 +770,12 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           status.textContent = "บันทึกไม่ได้ กรุณาตรวจชื่อ วันเกิด อายุ และน้ำหนัก";
           return;
         }
+        toast("บันทึกข้อมูลสุนัขแล้ว");
         if (!dog) dogAttempts.delete(customerId);
         if(page){if(page.pet.contains(form))page.petSaved();return;}
         if(fromBooking && form.isConnected && customerDialog.open){customerDialog.close();return;}
-        if (form.isConnected && customerDialog.open) {
-          await showCustomer(customerId);
-          document.getElementById("customer-status").textContent = "บันทึกข้อมูลสุนัขแล้ว";
-        }
-        if (selected === "customers") await load(true);
+        await Promise.all([form.isConnected && customerDialog.open && showCustomer(customerId),
+          selected === "customers" && load(true,true)]);
       } catch {
         status.textContent = "ยังยืนยันผลไม่ได้ กรุณาลองส่งข้อมูลเดิมอีกครั้ง";
       } finally {
@@ -714,12 +789,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     button.disabled = true;
     try {
       const response = await fetch("/api/customers/" + customerId + "/dogs/" + dog.id, {method:"DELETE"});
-      if (!response.ok) throw Error();
-      if (button.isConnected && customerDialog.open) {
-        await showCustomer(customerId);
-        document.getElementById("customer-status").textContent = "นำสุนัขออกจากรายชื่อแล้ว";
-      }
-      if (selected === "customers") await load(true);
+      if (!response.ok) throw Error();toast("นำสุนัขออกจากรายชื่อแล้ว");
+      await Promise.all([button.isConnected && customerDialog.open && showCustomer(customerId),
+        selected === "customers" && load(true,true)]);
     } catch {
       if (button.isConnected) document.getElementById("customer-status").textContent = "นำสุนัขออกไม่ได้ กรุณาลองใหม่";
     } finally {
@@ -834,7 +906,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       const response=await fetch('/api/booking-requests/'+id);if(!response.ok)throw Error();const request=await response.json();
       if(request.status==='confirmed'){await showBooking(request.booking_id);return;}
       const form=node('form'),status=node('p'),reason=Object.assign(node('textarea'),{maxLength:500});form.className='customer-request-review';
-      form.append(node('h3',t('ตรวจคำขอจอง','Review booking request')+' · '+request.reference),node('p',request.customer+' · '+request.owner_phone),node('p',request.form.checkin+' '+request.form.checkinTime+' – '+request.form.checkout+' '+request.form.checkoutTime),node('p',({overnight:t('ฝากค้างคืน','Overnight'),daycare:'Day Care',monthly:t('รายเดือน','Monthly')})[request.form.service]+' · '+request.form.quantity100/100),node('p',request.quote.lines.map(d=>d.name+' · '+({small:'S',medium:'M',large:'L',xl:'XL'})[d.size]+' · '+money(d.rate_cents)).join(' / ')),node('strong',money(request.quote.total_cents)),node('p',request.form.note||''));
+      form.append(node('h3',t('ตรวจคำขอจอง','Review booking request')+' · '+request.reference),node('p',request.customer+' · '+request.owner_phone),node('p',displayDate(request.form.checkin)+' '+request.form.checkinTime+' – '+displayDate(request.form.checkout)+' '+request.form.checkoutTime),node('p',({overnight:t('ฝากค้างคืน','Overnight'),daycare:'Day Care',monthly:t('รายเดือน','Monthly')})[request.form.service]+' · '+request.form.quantity100/100),node('p',request.quote.lines.map(d=>d.name+' · '+({small:'S',medium:'M',large:'L',xl:'XL'})[d.size]+' · '+money(d.rate_cents)).join(' / ')),node('strong',money(request.quote.total_cents)),node('p',request.form.note||''));
       let contactVerified=null;
       if(request.access_request)for(const item of [...form.children].slice(2))item.remove();
       if(request.registration){
@@ -912,14 +984,15 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if (controller.signal.aborted) return;
         if (!offset) {
           const customer = data.customer;
-          const edit = Object.assign(node("button", "แก้ไข"), {type:"button"});
+          const edit = Object.assign(node("button", "แก้ไข","edit"), {type:"button"});
           edit.addEventListener("click", () => customerEditor(customer));
-          const archive = Object.assign(node("button", "นำออกจากรายการ"), {type:"button",className:"delete-deposit"});
+          const archive = Object.assign(node("button", "นำออกจากรายการ","archive"), {type:"button",className:"delete-deposit"});
           archive.addEventListener("click", () => removeCustomer(customer, archive));
           const heading=Object.assign(node("div"),{className:"customer-profile-heading"});
-          const actions=Object.assign(node("div"),{className:"record-actions"});actions.append(edit,archive);const advance=Object.assign(node('button',document.documentElement.lang==='en'?'Customer deposits':'เงินรับล่วงหน้า'),{type:'button'});advance.dataset.customerAdvance=String(customer.id);actions.append(advance);
+          const actions=Object.assign(node("div"),{className:"record-actions"});actions.append(edit,archive);const advance=Object.assign(node('button',document.documentElement.lang==='en'?'Customer deposits':'เงินรับล่วงหน้า','pass'),{type:'button'});advance.dataset.customerAdvance=String(customer.id);actions.append(advance);
+          if(!bookingDialog.open&&!mobileBooking?.step&&!mobileCheckIn?.step)actions.prepend(customerBookingButton(customer));
           heading.append(node("h3",customer.name),actions);customerContent.replaceChildren(heading);
-          if(data.rewards?.profile?.enabled&&data.rewards.profile.phone_ready){const link=Object.assign(node('button','คัดลอกลิงก์ให้ลูกค้าจอง'),{type:'button'});link.onclick=async()=>{try{await navigator.clipboard.writeText(data.rewards.profile.url+'/booking');document.getElementById('customer-status').textContent='คัดลอกลิงก์จองแล้ว';}catch{document.getElementById('customer-status').textContent='คัดลอกไม่สำเร็จ กรุณาลองใหม่';}};actions.append(link);}
+          if(data.rewards?.profile?.enabled&&data.rewards.profile.phone_ready){const link=Object.assign(node('button',document.documentElement.lang==='en'?'Copy booking link':'คัดลอกลิงก์จอง','link'),{type:'button'});link.onclick=async()=>{try{await navigator.clipboard.writeText(data.rewards.profile.url+'/booking');document.getElementById('customer-status').textContent='คัดลอกลิงก์จองแล้ว';}catch{document.getElementById('customer-status').textContent='คัดลอกไม่สำเร็จ กรุณาลองใหม่';}};actions.append(link);}
           if(data.rewards){const r=data.rewards,en=document.documentElement.lang==='en',t=(th,eng)=>en?eng:th,box=node('section');box.className='lp-rewards-view';box.append(node('h3',t('สมาชิกและสิทธิ์ของครอบครัว','Family membership & rewards')));
            if(r.status==='ready'){
             if(familyLinkControls&&r.member_id)customerContent.append(customerFamilyLink(r.member_id,t,controller.signal,()=>showCustomer(id)));
@@ -942,7 +1015,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             if(value){const fact=node("div");fact.append(node("dt",label),node("dd",value));facts.append(fact);}
           }
           if(facts.childElementCount)customerContent.append(facts);
-          const addDog = Object.assign(node("button", "เพิ่มสุนัข"), {type:"button"});
+          const addDog = Object.assign(node("button", "เพิ่มสุนัข",'plus'), {type:"button"});
           addDog.addEventListener("click", () => dogEditor(customer.id));
           const dogHeading=Object.assign(node("div"),{className:"customer-section-heading"});dogHeading.append(node("h3","สุนัข"),addDog);
           const dogs=Object.assign(node("div"),{className:"customer-dog-grid"});
@@ -954,7 +1027,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           if(!data.stays.length)historyList.append(node("p","ยังไม่มีประวัติการเข้าพัก"));
           const rewards=customerContent.querySelector(':scope > .lp-rewards-view');
           const overview=[...customerContent.children].filter(el=>![heading,rewards,dogHeading,dogs,historyList].includes(el));
-          mountSectionTabs(customerContent,[{id:'family',label:translateLabel('ข้อมูลและน้องหมา'),nodes:[facts,...overview.filter(el=>el!==facts),dogHeading,dogs]},{id:'rewards',label:'Rewards',nodes:rewards?[rewards]:[]},{id:'history',label:translateLabel('ประวัติการเข้าพัก'),nodes:[historyList]}],{label:translateLabel('ข้อมูลลูกค้า')});
+          mountSectionTabs(customerContent,[{id:'family',icon:'user',label:document.documentElement.lang==='en'?'Family':'ครอบครัว',nodes:[facts,...overview.filter(el=>el!==facts),dogHeading,dogs]},{id:'rewards',icon:'rewards',label:'Rewards',nodes:rewards?[rewards]:[]},{id:'history',icon:'history',label:document.documentElement.lang==='en'?'History':'ประวัติ',nodes:[historyList]}],{label:translateLabel('ข้อมูลลูกค้า')});
         }
         nextButton?.remove();
         for (const stay of data.stays) {
@@ -1030,10 +1103,11 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload),
         });
         if (response.ok) {
+          toast("บันทึกรับมัดจำแล้ว");
           pendingDeposits.delete(booking.id);
-          if (submit.isConnected && bookingDialog.open) await showBooking(booking.id);
-          if (selected === "bookings" || selected === "calendar") await load(true);
-          message.textContent = "บันทึกรับมัดจำแล้ว";
+          await Promise.all([submit.isConnected && bookingDialog.open && showBooking(booking.id),
+            ["bookings","calendar"].includes(selected) && load(true)]);
+          message.textContent = "";
         } else {
           const result = await response.json();
           if (response.status < 500) pendingDeposits.delete(booking.id);
@@ -1065,11 +1139,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           body:JSON.stringify({key:payment.payment_key}),
         });
         if (!response.ok) throw Error();
-        if (button.isConnected && bookingDialog.open) {
-          await showBooking(bookingId);
-          status.textContent = "ลบรายการมัดจำแล้ว";
-        }
-        if (["bookings","calendar","dashboard"].includes(selected)) await load(true);
+        toast("ลบรายการมัดจำแล้ว");
+        await Promise.all([button.isConnected && bookingDialog.open && showBooking(bookingId),
+          ["bookings","calendar","dashboard"].includes(selected) && load(true)]);
       } catch {
         if (button.isConnected) status.textContent = "ยังยืนยันการลบไม่ได้ กรุณาตรวจรายการแล้วลองใหม่";
       } finally {
@@ -1116,10 +1188,10 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         }};
       back.onclick=page.back;return page;
   }
-  function openBookingPage(){
+  function openBookingPage(customer=null){
     if(!mobileBooking){
       const page=mobileBooking=staffFormPage(pagePrefix,()=>{mobileBooking=null;});
-      page.go('form');bookingEditor(null,false,null,false,page);
+      page.go('form');bookingEditor(null,false,null,false,page,customer);
     }else mobileBooking.go('form');
   }
   addBooking.addEventListener("click", () => mobileStaffScreen()?openBookingPage():bookingEditor());
@@ -1147,7 +1219,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   }
   let createBookingKey;
 
-  async function bookingEditor(booking, direct = false, draftState = null, stayEdit = false, page=null) {
+  async function bookingEditor(booking, direct = false, draftState = null, stayEdit = false, page=null, customerSeed=null) {
     const content=page?.form || bookingContent;
     bookingDialog.classList.remove("care-workspace","record-workspace");
     bookingDialog.classList.add("checkin-workspace");
@@ -1187,7 +1259,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     dogs.append(node("legend","สุนัขและราคา"));
     const choices = new Map();
     let rates;
-    let requestId = 0;
+    let searchId = 0, dogRequestId = 0;
     let pendingSave = false;
     let passPicker = null;
     let warningToken = null;
@@ -1208,16 +1280,21 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       ownerGroup.append(search,ownerOptions);
       search.addEventListener("input",()=>{
         owner.value="";submit.disabled=true;
+        ++searchId;++dogRequestId;
+        ownerFacts.textContent="";choices.clear();
+        dogs.replaceChildren(node("legend","สุนัขและราคา"));
+        ownerOptions.replaceChildren();ownerOptions.hidden=true;search.setAttribute("aria-expanded","false");
         clearTimeout(searchTimer);searchTimer=setTimeout(searchOwners,180);
       });
-      search.addEventListener("focus",()=>{if(!ownerOptions.childElementCount)searchOwners();else{ownerOptions.hidden=false;search.setAttribute("aria-expanded","true");}});
+      search.addEventListener("focus",()=>{if(owner.value)return;if(!ownerOptions.childElementCount)searchOwners();else{ownerOptions.hidden=false;search.setAttribute("aria-expanded","true");}});
       search.addEventListener("keydown",event=>{
         if(event.key==="ArrowDown"){event.preventDefault();ownerOptions.querySelector("button")?.focus();}
         if(event.key==="Escape"){ownerOptions.hidden=true;search.setAttribute("aria-expanded","false");}
       });
-      if (initial) {
-        owner.append(new Option(initial.customer,initial.customer_id));
-        owner.value = initial.customer_id;search.value=initial.customer;
+      if (initial || customerSeed) {
+        const id=initial?.customer_id??customerSeed.id,name=initial?.customer??customerSeed.name;
+        owner.append(new Option(name,id));
+        owner.value=id;search.value=name;
       }
     }
     const ownerSection=Object.assign(node("section"),{className:"checkin-owner-section"});
@@ -1229,9 +1306,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       });ownerSection.append(addOwner);
     }
     const ownerFacts=Object.assign(node("p"),{className:"checkin-owner-facts"});ownerSection.append(ownerFacts);
-    const editOwner=Object.assign(node("button","แก้ไขข้อมูลลูกค้า"),{type:"button",className:"secondary"});
+    const editOwner=Object.assign(node("button","แก้ไขข้อมูลลูกค้า",'edit'),{type:"button",className:"secondary"});
     editOwner.onclick=()=>{if(owner.value)showCustomer(Number(owner.value));};ownerSection.append(editOwner);
-    const addDog=Object.assign(node("button","เพิ่มสุนัข"),{type:"button",className:"secondary"});
+    const addDog=Object.assign(node("button","เพิ่มสุนัข",'plus'),{type:"button",className:"secondary"});
     function openBookingDog(dog){
       if(!owner.value)return;
       if(page){
@@ -1282,7 +1359,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     const timing=Object.assign(node("section"),{className:"checkin-timing-grid"});
     for(const input of [checkin,checkinTime,checkout,checkoutTime])timing.append(input.parentElement);form.append(timing);
     const quantity = field("จำนวนวัน / เดือน","number",initial?.charged_nights ?? 1);
-    const discount = field("ส่วนลด (บาท)","number",(initial?.discount_cents || 0)/100);
+    const discount = field("ส่วนลดทั้งบิล (บาท)","number",(initial?.discount_cents || 0)/100);
     if(booking?.stay_pass){discount.value=0;discount.readOnly=true;}
     const note = field("หมายเหตุ","text",initial?.note || "");
     let stayIntake=null,couponCode=null;
@@ -1302,15 +1379,30 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       back.onclick=()=>stayEdit ? showStay(booking.id) : showBooking(booking.id);formActions.append(back);}
     const liveBill=Object.assign(node("section"),{className:"checkin-live-bill checkin-wide"});
     liveBill.setAttribute("aria-live","polite");
+    function totalDiscount(){
+      let sum=Math.round(Number(discount.value)*100);
+      for(const {include,rate,off} of choices.values()){
+        if(!include.checked)continue;
+        const amount=Math.round(Number(off.value)*100);
+        const base=Math.round(Number(rate.value)*100);
+        const units=Math.round(Number(quantity.value)*100);
+        if(!off.validity.valid || (amount>0 && (!base || amount>Math.floor((base*units+50)/100))))return null;
+        sum+=amount;
+      }
+      return sum;
+    }
+    const discountError="กรุณาตรวจส่วนลดของน้อง ต้องไม่เกินค่าบริการของน้องแต่ละตัว";
     let calculatedNet=null;
     function refreshLiveBill(){
       calculatedNet=null;
       const chosen=[...choices.values()].filter(entry=>entry.include.checked);
       liveBill.replaceChildren(node("h4","สรุปค่าใช้จ่าย"));
       if(!chosen.length){liveBill.append(node("p","เลือกสุนัขเพื่อดูราคา"));return;}
+      const off=totalDiscount();
+      if(off===null){liveBill.append(node("p",discountError));return;}
       if(legacyPrice){liveBill.append(node("p","รายการเดิม: ใช้ยอดที่ตกลงไว้ ไม่คิดค่ารับกลับล่าช้าเพิ่ม"),recordAmounts([["ยอดสุทธิ",booking.total_cents]]));return;}
       if(chosen.some(entry=>entry.rate.value==="")){liveBill.append(node("p","กรุณาระบุราคาของสุนัขทุกตัว"));return;}
-      const q=Math.round(Number(quantity.value)*100),off=Math.round(Number(discount.value)*100);
+      const q=Math.round(Number(quantity.value)*100);
       if(!Number.isSafeInteger(q)||q<0||!Number.isSafeInteger(off)||off<0)return;
       let subtotal=0;
       for(const {dog,rate} of chosen){
@@ -1380,7 +1472,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
               try{
                 const result=await fetch('/api/stays/'+booking.id+'/pickup-estimate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
                 if(!result.ok)throw Error();
-                await load(true);await showStay(booking.id);
+                await Promise.all([showStay(booking.id),load(true)]);
               }catch{panel.replaceChildren(node('p',lang==='en'?'Reopen the stay and review the latest appointment.':'เปิดสรุปการเข้าพักอีกครั้งเพื่อตรวจนัดล่าสุด'));}
             };
           }
@@ -1395,13 +1487,14 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       refreshLiveBill();
     });
     async function searchOwners() {
-      const call = ++requestId;
+      clearTimeout(searchTimer);
+      const call = ++searchId;
       searchButton.disabled = true;
       try {
-        const response = await fetch("/api/customers?" + new URLSearchParams({q:search.value}), {signal:controller.signal});
+        const response = await fetch("/api/customers?" + new URLSearchParams({q:search.value,view:"booking"}), {signal:controller.signal});
         if (!response.ok) throw Error();
         const result = await response.json();
-        if (controller.signal.aborted || call !== requestId) return;
+        if (controller.signal.aborted || call !== searchId) return;
         const selectedOwner=owner.value;
         const selectedName=owner.selectedOptions[0]?.textContent || "";
         owner.replaceChildren(new Option("เลือกลูกค้า",""), ...result.customers.map((c) => new Option(c.name,c.id)));
@@ -1418,7 +1511,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         ownerOptions.hidden=false;search.setAttribute("aria-expanded","true");
         status.textContent = result.customers.length ? "" : "ไม่พบลูกค้า";
       } catch {
-        if (!controller.signal.aborted) status.textContent = "ค้นหาลูกค้าไม่ได้";
+        if (!controller.signal.aborted && call === searchId) status.textContent = "ค้นหาลูกค้าไม่ได้";
       } finally {
         searchButton.disabled = false;
       }
@@ -1428,26 +1521,33 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if (event.key === "Enter") { event.preventDefault(); searchOwners(); }
     });
     async function loadDogs() {
-      const call = ++requestId;
+      clearTimeout(searchTimer);
+      ++searchId;
+      const call = ++dogRequestId;
+      ownerFacts.textContent="";
       submit.disabled = true;
-      const retained = new Map([...choices].map(([id,value])=>[id,{checked:value.include.checked,rate:value.rate.value}]));
+      const retained = new Map([...choices].map(([id,value])=>[id,{checked:value.include.checked,rate:value.rate.value,off:value.off.value}]));
       dogs.replaceChildren(node("legend","สุนัขและราคา"));
       choices.clear();
       if (!owner.value) return;
+      const loading=node("p","กำลังโหลด…");
+      loading.setAttribute("role","status");dogs.append(loading);
       const existing = new Map((initial?.dogs || []).map((dog) => [dog.id,dog]));
       let available = [];
       try {
-        const response = await fetch("/api/customers/" + owner.value,{signal:controller.signal});
+        const response = await fetch("/api/customers/" + owner.value + "?view=booking",{signal:controller.signal});
         if (response.ok) {
-          const data=await response.json();available=data.dogs;
+          const data=await response.json();
+          if (controller.signal.aborted || call !== dogRequestId) return;
+          available=data.dogs;
           ownerFacts.textContent=[data.customer.owner_phone,data.customer.line_id,data.customer.emergency_address].filter(Boolean).join(" · ");
         }
         else if (!booking || response.status !== 404) throw Error();
       } catch {
-        if (!controller.signal.aborted && call === requestId) status.textContent = "โหลดรายชื่อสุนัขไม่ได้";
+        if (!controller.signal.aborted && call === dogRequestId) status.textContent = "โหลดรายชื่อสุนัขไม่ได้";
         return;
-      }
-      if (controller.signal.aborted || call !== requestId) return;
+      } finally { loading.remove(); }
+      if (controller.signal.aborted || call !== dogRequestId) return;
       const allDogs = new Map(available.map((dog) => [dog.id,dog]));
       if (booking) for (const dog of existing.values()) if (!allDogs.has(dog.id)) allDogs.set(dog.id,dog);
       for (const dog of allDogs.values()) {
@@ -1459,20 +1559,29 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         const row = Object.assign(node("div"),{className:"checkin-dog-choice"});
         const dogLabel = node("label", dog.name);
         dogLabel.prepend(include);
-        const priceLabel = node("label","ราคา (บาท)");
+        const priceLabel = node("label","ราคา (บาท) · แก้ไขได้");
+        rate.inputMode="decimal";
+        rate.onfocus=()=>rate.select();
+        const off=Object.assign(node("input"),{type:"number",inputMode:"decimal",min:"0",step:"0.01",placeholder:"0",disabled:!include.checked||!!booking?.stay_pass});
+        include.addEventListener("change",()=>{off.disabled=!include.checked||!!booking?.stay_pass;});
+        const offLabel=node("label","ส่วนลดของน้อง (บาทต่อการจอง)");
+        offLabel.append(off);
         priceLabel.append(rate);
         dogLabel.className="care-share-opt-in";
         const avatar=Object.assign(node("img"),{className:"customer-dog-photo",alt:dog.name,
           src:dog.has_photo ? "/api/customers/"+owner.value+"/dogs/"+dog.id+"/photo" : "/static/little-paws-icon.png"});
         const profile=readProfile(dog);
         const summary=node("p",[profile.breed,genders[profile.gender],neutered[profile.neutered],sizes[dog.size]].filter(Boolean).join(" · "));
-        const edit=Object.assign(node("button","แก้ไขข้อมูลสุนัข"),{type:"button",className:"secondary"});
+        const edit=Object.assign(node("button","แก้ไขข้อมูลสุนัข",'edit'),{type:"button",className:"secondary"});
         edit.onclick=()=>openBookingDog(dog);
-        row.append(avatar,dogLabel,summary,priceLabel,edit);
+        row.append(avatar,dogLabel,summary,priceLabel,offLabel,edit);
         dogs.append(row);
         if(retained.has(dog.id)){include.checked=retained.get(dog.id).checked;rate.value=retained.get(dog.id).rate;}
-        choices.set(dog.id,{dog,include,rate});
+        off.value=retained.get(dog.id)?.off ?? "";
+        off.disabled=!include.checked||!!booking?.stay_pass;
+        choices.set(dog.id,{dog,include,rate,off});
       }
+      if(choices.size&&!booking?.stay_pass)dogs.append(node("small","ส่วนลดของน้องจะบวกกับส่วนลดทั้งบิล เมื่อเปิดแก้ไข ยอดรวมจะแสดงในช่องส่วนลดทั้งบิล"));
       submit.disabled = choices.size === 0;refreshLiveBill();passPicker?.refresh();
     }
     owner.addEventListener("change", loadDogs);
@@ -1494,7 +1603,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(page)page.createKey??=key();
       else if (!booking && !direct) createBookingKey ??= key();
       const quantity100 = Math.round(Number(quantity.value)*100);
-      const discountCents = Math.round(Number(discount.value)*100);
+      const discountCents = totalDiscount();
+      if(discountCents===null){status.textContent=discountError;return;}
       const selectedPass=passPicker?.selected();
       if(selectedPass&&(discountCents>0||selectedDogs.some(d=>d.rate===null))){status.textContent=document.documentElement.lang==='en'?'Remove discounts and complete every regular dog rate before using Stay Pass.':'กรุณานำส่วนลดออกและระบุราคาปกติครบทุกตัวก่อนใช้ Stay Pass';return;}
       const samePrice = booking && quantity100 === Math.round(booking.charged_nights*100) &&
@@ -1532,7 +1642,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           const review=node('section'),title=node('h3','ตรวจสอบการจอง'),back=node('button','กลับไปแก้ไข'),confirmBooking=node('button','ยืนยันบันทึกการจอง');
           review.className='booking-draft-review';back.type=confirmBooking.type='button';back.className='secondary';
           review.append(title,node('p',selectedDogs.map(d=>choices.get(d.id).dog.name).join(', ')),
-            node('p',body.checkin+' · '+body.checkinTime+' — '+body.checkout+' · '+body.checkoutTime),
+            node('p',displayDate(body.checkin)+' · '+body.checkinTime+' — '+displayDate(body.checkout)+' · '+body.checkoutTime),
             recordAmounts([['ส่วนลด',body.discountCents],['ยอดสุทธิ',reviewNet],['มัดจำ',0],['ยอดคงเหลือ',reviewNet]]));
           if(selectedPass)review.append(node('p','ตรวจสิทธิ์ Stay Pass ในขั้นตอนเดิมหลังยืนยันจอง'));
           review.append(back,confirmBooking);
@@ -1578,26 +1688,25 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             ? "บันทึกไม่ได้ กรุณาตรวจยอดมัดจำหรือเปิดรายละเอียดล่าสุดอีกครั้ง" : "บันทึกไม่ได้ กรุณาตรวจวัน ราคา และสุนัข";
           return;
         }
-        if(stayEdit){
-          if(form.isConnected && bookingDialog.open)await showStay(booking.id);
-          await load(true);message.textContent="บันทึกการเข้าพักแล้ว";return;
+        if(stayEdit){toast("บันทึกการเข้าพักแล้ว");
+          await Promise.all([form.isConnected && bookingDialog.open && showStay(booking.id),load(true)]);message.textContent="บันทึกการเข้าพักแล้ว";return;
         }
         if (direct) {
           if (form.isConnected && (page?page.step==='form':bookingDialog.open)) bookingCheckIn({...result,dogs:selectedDogs.map(dog=>({...choices.get(dog.id).dog,nightly_rate_cents:dog.rate})),checkout:body.checkout,
             checkin:body.checkin,paid_cents:0,cloud_revision:null},body,page);
           return;
         }
+        toast("บันทึกการจองแล้ว");
         if (!booking && !page) createBookingKey = undefined;
         if(page){
           const visible=!page.root.hidden;page.finish();controller.abort();
           if(visible && selectedPass){bookingDialog.showModal();await passPicker.review({bookingId:result.id,passId:selectedPass,parent:bookingContent});return;}
-          if(visible)await showBooking(result.id);
-          await load(true);return;
+          await Promise.all([visible && showBooking(result.id),load(true)]);return;
         }
         if(selectedPass&&form.isConnected&&bookingDialog.open){await passPicker.review({bookingId:result.id,passId:selectedPass,parent:bookingContent});return;}
-        if (form.isConnected && bookingDialog.open) await showBooking(result.id);
-        if (selected === "bookings" || selected === "calendar") await load(true);
-        message.textContent = "บันทึกการจองแล้ว";
+        await Promise.all([form.isConnected && bookingDialog.open && showBooking(result.id),
+          ["bookings","calendar"].includes(selected) && load(true)]);
+        message.textContent = "";
       } catch {
         status.textContent = "ยังยืนยันผลไม่ได้ กรุณาตรวจรายการก่อนลองใหม่";
       } finally {
@@ -1609,8 +1718,13 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       const response = await fetch("/api/bookings/rates",{signal:controller.signal});
       if (!response.ok) throw Error();
       rates = await response.json();
-      if (initial) await loadDogs();
-      else await searchOwners();
+      if (!dogRequestId && !searchId) {
+        if (initial || customerSeed) await loadDogs();
+        else await searchOwners();
+      } else {
+        for (const {dog,rate} of choices.values()) if(rate.value==="") rate.value=rates?.[service.value]?.[dog.size] ?? "";
+        refreshLiveBill();
+      }
     } catch {
       if (!controller.signal.aborted) status.textContent = "โหลดการตั้งค่าราคาไม่ได้ กรุณาเปิดหน้าจอใหม่";
     }
@@ -1618,9 +1732,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
 
   function bookingActions(booking) {
     const actions = Object.assign(node("div"),{className:"record-actions"});
-    const edit = Object.assign(node("button","แก้ไขการจอง"),{type:"button"});
+    const edit = Object.assign(node("button","แก้ไขการจอง",'edit'),{type:"button"});
     edit.addEventListener("click", () => bookingEditor(booking));
-    const remove = Object.assign(node("button","ลบการจอง"),{type:"button",className:"delete-deposit"});
+    const remove = Object.assign(node("button","ลบการจอง",'trash'),{type:"button",className:"delete-deposit"});
     remove.addEventListener("click", async () => {
       if(booking.stay_pass&&pendingPassView&&passBookingWrites){
         await pendingPassView({root:bookingContent,node,en:document.documentElement.lang==='en',money:c=>baht.format(c/100),bookingId:booking.id,onBack:()=>showBooking(booking.id),onSaved:async()=>{bookingDialog.close();await load(true);message.textContent=document.documentElement.lang==='en'?'Booking removed and reserved Stay Pass credits released.':'ลบการจองและคืนโควตา Stay Pass ที่กันไว้แล้ว';}});return;
@@ -1634,14 +1748,15 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           status.textContent = response.status === 409 ? "กรุณาตรวจยอดมัดจำและสถานะเช็กอินก่อนลบ" : "ลบการจองไม่ได้";
           return;
         }
+        toast("ลบการจองแล้ว");
         if (remove.isConnected && bookingDialog.open) bookingDialog.close();
         if (selected === "bookings" || selected === "calendar") await load(true);
-        message.textContent = "ลบการจองแล้ว";
+        message.textContent = "";
       } catch {
         status.textContent = "ยังยืนยันการลบไม่ได้ กรุณาลองใหม่";
       } finally { remove.disabled = false; }
     });
-    const checkIn = Object.assign(node("button","เช็กอิน"),{type:"button"});
+    const checkIn = Object.assign(node("button","เช็กอิน",'enter'),{type:"button"});
     checkIn.disabled = booking.balance_cents === null;
     if (checkIn.disabled) checkIn.title = "กรุณาระบุราคาของสุนัขทุกตัวก่อนเช็กอิน";
     checkIn.addEventListener("click", () => beginBookedCheckIn(booking,true));
@@ -1666,6 +1781,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           const item = node("div");
           const box = Object.assign(node("input"),{type:"checkbox",checked:initial[field+"_packed"]=== "1"});
           const toggle = node("label",label);
+          toggle.className='lp-toggle-row';
+          box.setAttribute('role','switch');
           toggle.prepend(box);
           const detail = Object.assign(node("input"),{type:"text",maxLength:600,disabled:true});
           const detailLabel = node("label","รายละเอียด " + label);
@@ -1680,11 +1797,13 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           const item = node("div");
           const choices = node("div");
           choices.className = "intake-choice";
+          choices.setAttribute("role","radiogroup");
+          choices.setAttribute("aria-label",label);
           item.append(node("strong",label),choices);
           const options = [];
           for (const [value,caption] of [["","ไม่ระบุ"],["normal","ปกติ"],["abnormal","พบความผิดปกติ"]]) {
             const radio = Object.assign(node("input"),{type:"radio",name:field,value,checked:value===(initial[field] || "")});
-            const option = node("label",caption);
+            const option = node("label",value==="abnormal"?"ผิดปกติ":caption);
             option.prepend(radio);
             options.push(radio);
             choices.append(option);
@@ -1814,7 +1933,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     for(const input of [amount,paymentDay,paymentTime])payments.append(input.parentElement);
     const identity=Object.assign(node("section"),{className:"checkin-identity-summary"});
     const ownerInfo=node("p",booking.customer);
-    const editCustomer=Object.assign(node("button","แก้ไขข้อมูลลูกค้า"),{type:"button",className:"secondary"});
+    const editCustomer=Object.assign(node("button","แก้ไขข้อมูลลูกค้า",'edit'),{type:"button",className:"secondary"});
     editCustomer.onclick=()=>showCustomer(booking.customer_id || draft.customerId);
     identity.append(node("h4","ลูกค้า"),ownerInfo,editCustomer);
     const dogInfo=Object.assign(node("div"),{className:"checkin-dog-summary"});
@@ -2031,11 +2150,12 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           paintSignature(canvas,strokes);
         }
       }
-      if (event.pointerType === "touch" && (performance.now()-lastPenAt < 1000 || event.width > 40 || event.height > 40 || event.isPrimary === false)) return;
+      if (event.pointerType === "touch" && (performance.now()-lastPenAt < 1000 || event.isPrimary === false)) return;
       if (active !== null || event.button !== 0 || strokes.length >= 150 || points >= 4000) return;
       active = event.pointerId;
       activeType = event.pointerType;
-      canvas.setPointerCapture(active);
+      // A fingertip can report a large contact area. Rely on primary touch and pen priority.
+      try { canvas.setPointerCapture(active); } catch { /* Keep drawing with implicit touch capture. */ }
       strokes.push([point(event)]);
       points++;
     });
@@ -2138,14 +2258,17 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           status.textContent = (result.status==='pass_timing_review_required'?passText('เวลาเปลี่ยนจากการจอง กรุณาตรวจรายการใช้สิทธิ์ก่อน','Times differ from the confirmed pass booking. Review the allocation first.'):null) || couponErrors[result.status] || (result.status === "conflict" ? "ราคา คูปอง หรือยอดมัดจำเปลี่ยนแล้ว กรุณาตรวจรายละเอียดล่าสุด"
             : result.status === "consent_required" ? "กรุณาตรวจการยอมรับข้อตกลงและลายเซ็น"
             : "เช็กอินไม่ได้ กรุณาตรวจวัน เวลา และยอดรับชำระ");
+          toast(status.textContent,true);
           return;
         }
-        if(page){
-          const visible=page.root.isConnected&&!page.root.hidden;page.fromDetail=false;page.finish();
-          if(visible)await showStay(result.stayId);
-        }else if (form.isConnected && bookingDialog.open) await showStay(result.stayId);
-        if (["calendar","bookings","current","outstanding","dashboard"].includes(selected)) await load(true);
-        message.textContent = "เช็กอินแล้ว";
+        const visible=page ? page.root.isConnected&&!page.root.hidden : form.isConnected&&bookingDialog.open;
+        if(page){page.fromDetail=false;page.finish();}
+        toast("เช็กอินสำเร็จ");
+        message.textContent = "";
+        await Promise.all([
+          visible && showStay(result.stayId),
+          ["calendar","bookings","current","outstanding","dashboard"].includes(selected) && load(true)
+        ]);
       } catch {
         status.textContent = "ยังยืนยันผลไม่ได้ กรุณาตรวจรายการหรือส่งข้อมูลเดิมอีกครั้ง";
       } finally {
@@ -2225,7 +2348,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             const response=await fetch("/api/stays/"+stayId+"/dogs/"+dogId+"/timeline",{method:"POST",headers:{"Content-Type":"application/json"},
               body:JSON.stringify({action:"reply-comment",eventId:event.id,parentId:comment.id,...pending})});
             if(!response.ok)throw Error();
-            const data=await response.json();render(data.comments);status.textContent="ตอบกลับแล้ว 🩷";
+            const data=await response.json();render(data.comments);toast("ตอบกลับแล้ว 🩷");status.textContent="ตอบกลับแล้ว 🩷";
           }catch{status.textContent="ส่งคำตอบไม่สำเร็จ กรุณาลองใหม่";submit.disabled=false;input.disabled=false;}
         };
       }
@@ -2240,6 +2363,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     if(bookingDialog.open){suspendedCloses++;bookingDialog.close();}
   }
   const careDrafts=new Map();
+  document.addEventListener('care-roster:record',({detail:dog})=>showCareTimeline(dog.stay_id,{...dog,id:dog.dog_id},'record'));
   document.addEventListener('daily-care:record',event=>showCareTimeline(event.detail.stay_id,{...event.detail,id:event.detail.dog_id},'board-record'));
   document.addEventListener('daily-care:timeline',event=>showCareTimeline(event.detail.stay_id,{id:event.detail.dog_id,name:event.detail.name},event.detail.unread_event_id?{commentEventId:event.detail.unread_event_id,eventDay:event.detail.unread_day}:null));
   function showCareTimeline(stayId, dog, initialAction = null) {
@@ -2312,8 +2436,21 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     let next;
     let pending = false;
     let requestNumber = 0;
+    let familyPets=[],familyUrl=null;
+    function familyLink(){
+      const area=Object.assign(node('div'),{className:'care-family-link'});
+      const copy=Object.assign(node('button','คัดลอกลิงก์รวม','link'),{type:'button'});
+      copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(familyUrl);toast('คัดลอกลิงก์แล้ว');}
+        catch{const field=Object.assign(node('input'),{readOnly:true,value:familyUrl});area.append(field);field.select();}
+      };
+      const view=Object.assign(node('a','ดูไทม์ไลน์รวม'),{href:familyUrl,target:'_blank',rel:'noopener noreferrer'});
+      area.append(copy,view);
+      return area;
+    }
     function renderSharing(data) {
       sharing.replaceChildren(node("h4","แชร์ไทม์ไลน์ให้ลูกค้า"));
+      if(familyUrl)sharing.append(node('strong',familyPets.map(p=>p.dog_name).join(' & ')),familyLink());
       if (data.has_link) sharing.append(node("p","จำนวนครั้งที่เปิดไทม์ไลน์ " +
         data.view_count.toLocaleString("th-TH") + " ครั้ง"));
       sharing.append(node("p",linkExpiryDisplay(data.expiry_hours,document.documentElement.lang)));
@@ -2321,14 +2458,15 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       controls.className = "photo-actions";
       if (data.share_url) {
         const url = Object.assign(node("input"),{type:"url",value:data.share_url,readOnly:true});
-        const label = node("label","ลิงก์สำหรับลูกค้า");
+        const label = node("label",familyUrl?"ลิงก์เฉพาะตัว · "+dog.name:"ลิงก์สำหรับลูกค้า");
         label.append(url);
         sharing.append(label);
         const copy = Object.assign(node("button","คัดลอกลิงก์"),{type:"button"});
         copy.onclick = async () => {
           try {
             await navigator.clipboard.writeText(url.value);
-            status.textContent = "คัดลอกลิงก์แล้ว";
+            toast("คัดลอกลิงก์แล้ว");
+        status.textContent = "คัดลอกลิงก์แล้ว";
           } catch {
             url.select();
             status.textContent = "เลือกข้อความลิงก์แล้ว แตะค้างเพื่อคัดลอก";
@@ -2360,7 +2498,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         return button;
       }
       if (!data.has_link && data.can_share && data.can_configure_link) controls.append(action("สร้างลิงก์","create"));
-      if (data.has_link) controls.append(action("ยกเลิกลิงก์","revoke","ยกเลิกลิงก์นี้หรือไม่?"));
+      if (data.has_link) controls.append(action("ยกเลิกลิงก์","revoke",familyUrl?"ยกเลิกลิงก์รายตัวนี้และลิงก์รวมของการเข้าพักนี้หรือไม่?":"ยกเลิกลิงก์นี้หรือไม่?"));
       if (data.share_url && data.status === "checked_in" && day.value) {
         controls.append(action("แชร์กิจกรรมทั้งหมดของวันที่เลือก","publish-day",
           "แชร์ข้อความและรูปทั้งหมดของวันที่เลือกให้ลูกค้าเห็นหรือไม่?",{day:day.value}));
@@ -2415,23 +2553,84 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if(returnToBoard)document.dispatchEvent(new Event('daily-care:open'));
       };
       const form = Object.assign(node("form"),{className:"form care-activity-form"});
+      const selectedNames=node("p",dog.name);
       const recipientChecks=new Map();let recipients=[],recipientSelectionLocked=false;const copiedRecipients=new Set();
       const recipientsView=Object.assign(node('div'),{className:'care-recipients'});
-      let primary={dog_name:dog.name,dog_id:dog.id,...dog};
+      let primary=familyPets.find(p=>p.dog_id===dog.id)||{dog_name:dog.name,dog_id:dog.id,...dog};
       function recipientChip(item){
         const chip=node('span'),img=node('img');img.alt='';
-        img.src=item.has_photo?'/api/customers/'+item.customer_id+'/dogs/'+item.dog_id+'/photo':'/static/little-paws-icon.png';
+        if(!item.has_photo){
+          const paw=node('span','🐾');paw.setAttribute('aria-hidden','true');
+          chip.append(paw,node('strong',item.dog_name));return chip;
+        }
+        img.onerror=()=>img.replaceWith(node('span','🐾'));
+        img.src='/api/customers/'+item.customer_id+'/dogs/'+item.dog_id+'/photo';
         chip.append(img,node('strong',item.dog_name));return chip;
       }
       if(!event){
         const group=Object.assign(node('details'),{className:'intake-details care-bulk-recipients'}),summary=node('summary','โพสต์ให้น้องหลายตัว');
         const hint=node('p','เลือกน้องที่อยู่ในกิจกรรมเดียวกัน ระบบจะใช้ข้อความ เวลา รูปภาพ และวิดีโอชุดเดียวกัน'),list=node('div'),count=node('p');count.setAttribute('aria-live','polite');
-        const own=node('label'),ownCheck=Object.assign(node('input'),{type:'checkbox',checked:true,disabled:true});own.style.cssText='display:flex;flex-direction:row;gap:10px;align-items:center;min-height:44px';ownCheck.style.cssText='width:22px;min-height:22px;flex:0 0 22px;margin:0';own.append(ownCheck,node('span',dog.name));list.append(own);
+        const own=node('label'),ownCheck=Object.assign(node('input'),{type:'checkbox',checked:true,disabled:true});own.className='lp-toggle-row';ownCheck.setAttribute('role','switch');own.append(ownCheck,node('span',dog.name));list.append(own);
         const controls=Object.assign(node('div'),{className:'actions'}),all=Object.assign(node('button','เลือกทั้งหมด'),{type:'button',className:'secondary'}),clear=Object.assign(node('button','เลือกเฉพาะน้องตัวนี้'),{type:'button',className:'secondary'}),loading=node('p'),retry=Object.assign(node('button','ลองอีกครั้ง'),{type:'button',className:'secondary',hidden:true});loading.setAttribute('role','status');
-        function updateCount(){const total=1+[...recipientChecks.keys()].filter(c=>c.checked).length;recipientsView.replaceChildren(...[primary,...[...recipientChecks].filter(([c])=>c.checked).map(([,item])=>item)].map(recipientChip));count.textContent='น้องที่เลือก '+total+' / 20';summary.textContent='โพสต์ให้น้องหลายตัว · '+total;}
+        let stayingCount=null;
+        function updateCount(){
+          const chosen=[primary,...[...recipientChecks].filter(([check])=>check.checked).map(([,item])=>item)];
+          recipientsView.replaceChildren(...chosen.map(recipientChip));
+          if(familyPets.length)selectedNames.textContent=chosen.length>3
+            ? chosen.slice(0,2).map(p=>p.dog_name).join(' · ')+' +'+(chosen.length-2)
+            : chosen.map(p=>p.dog_name).join(' · ');
+          count.textContent='น้องที่เลือก '+chosen.length+(stayingCount===null?'':' / '+stayingCount);
+          if(familyPets.length){
+            const tabs=form.querySelector('.care-family-tabs');
+            tabs.firstChild.setAttribute('aria-pressed',String(chosen.length===1));
+            tabs.lastChild.setAttribute('aria-pressed',String(chosen.length===familyPets.length&&chosen.every(p=>p.stay_id===stayId)));
+            summary.textContent='เพิ่มน้องต่างรายการ · '+chosen.filter(p=>p.stay_id!==stayId).length;
+          }else summary.textContent='โพสต์ให้น้องหลายตัว · '+chosen.length;
+        }
         all.onclick=()=>{if(recipientSelectionLocked)return;if(recipientChecks.size>19){loading.textContent='เลือกได้สูงสุด 20 ตัวต่อครั้ง';return;}for(const c of recipientChecks.keys())c.checked=true;updateCount();};clear.onclick=()=>{if(recipientSelectionLocked)return;for(const c of recipientChecks.keys())c.checked=false;updateCount();};
         let pending=false,loaded=false;
-        async function loadRecipients(){if(pending||loaded)return;pending=true;retry.hidden=true;loading.textContent='กำลังโหลดน้องที่กำลังเข้าพัก…';try{const r=await fetch('/api/care/batch-targets',{signal:controller.signal});if(!r.ok)throw Error();const result=await r.json();if(recipientSelectionLocked)return;for(const item of result.targets){if(item.stay_id===stayId&&item.dog_id===dog.id){primary=item;continue;}const label=node('label'),check=Object.assign(node('input'),{type:'checkbox'});label.style.cssText='display:flex;flex-direction:row;align-items:center;gap:10px;min-height:48px;padding:8px;border-bottom:1px solid var(--line)';check.style.cssText='width:22px;min-height:22px;flex:0 0 22px;margin:0';const identity=node('span');identity.append(node('strong',item.dog_name),node('small',item.family_name));identity.lastChild.style.cssText='display:block;opacity:.75';label.append(check,identity);list.append(label);recipientChecks.set(check,item);check.onchange=()=>{if([...recipientChecks.keys()].filter(c=>c.checked).length>19){check.checked=false;loading.textContent='เลือกได้สูงสุด 20 ตัวต่อครั้ง';}else loading.textContent='';updateCount();};}loaded=true;updateCount();loading.textContent=result.truncated?'รายชื่อมีจำนวนมาก กรุณาเปิดจากไทม์ไลน์ของน้องที่ต้องการ':recipientChecks.size?'':'ไม่มีน้องตัวอื่นที่กำลังเข้าพัก';}catch{loading.textContent='โหลดรายชื่อน้องไม่สำเร็จ กรุณาลองอีกครั้ง';retry.hidden=false;}finally{pending=false;}}
+        function addRecipient(item,parent){
+          // A new draft includes this stay only. Expanding the roster must not select other stays.
+          const sameStay=parent!==list && item.stay_id===stayId;
+          const label=node('label'),check=Object.assign(node('input'),{type:'checkbox',checked:sameStay});
+          label.className='lp-toggle-row';check.setAttribute('role','switch');
+          const identity=node('span');
+          identity.append(node('strong',item.dog_name),node('small',item.family_name||''));
+          identity.lastChild.style.cssText='display:block;opacity:.75';
+          label.append(check,sameStay?recipientChip(item):identity);
+          parent.append(label);
+          recipientChecks.set(check,item);
+          check.onchange=()=>{
+            const checked=[...recipientChecks].filter(([c])=>c.checked);
+            if(check.checked && checked.length>19 && checked.some(([,pet])=>pet.stay_id!==stayId)){
+              check.checked=false;
+              loading.textContent='เลือกได้สูงสุด 20 ตัวต่อครั้ง';
+            }else loading.textContent='';
+            updateCount();
+          };
+        }
+        if(familyPets.length){
+          const panel=Object.assign(node('section'),{className:'care-family-box'});
+          const familyAll=Object.assign(node('button','ทั้งครอบครัว'),{type:'button'});
+          const only=Object.assign(node('button','เฉพาะตัวนี้'),{type:'button'});
+          const selectFamily=include=>{
+            if(recipientSelectionLocked)return;
+            for(const [check,item] of recipientChecks)check.checked=include && item.stay_id===stayId;
+            updateCount();
+          };
+          familyAll.onclick=()=>selectFamily(true);only.onclick=()=>selectFamily(false);
+          const tabs=Object.assign(node('div'),{className:'care-family-tabs'});
+          tabs.append(only,familyAll);
+          own.lastChild.replaceWith(recipientChip(primary));
+          panel.append(node('strong','น้องที่เข้าพักด้วยกัน'),tabs,own);
+          for(const pet of familyPets)if(pet.dog_id!==dog.id)addRecipient(pet,panel);
+          if(familyUrl)panel.append(familyLink());
+          else panel.append(node('p','ยังไม่มีลิงก์รวม กรุณาตรวจสอบลิงก์รายตัวของน้องทุกตัวก่อน'));
+          panel.append(node('small','เลือกเฉพาะน้องที่ร่วมกิจกรรม ลิงก์รวมจะแสดงกิจกรรมที่เปิดให้ลูกค้าเห็นของทุกตัวในการเข้าพักนี้'));
+          form.append(panel);
+          all.textContent='เลือกทุกครอบครัว';
+        }
+        async function loadRecipients(){if(pending||loaded)return;pending=true;retry.hidden=true;loading.textContent='กำลังโหลดน้องที่กำลังเข้าพัก…';try{const r=await fetch('/api/care/batch-targets',{signal:controller.signal});if(!r.ok)throw Error();const result=await r.json();if(recipientSelectionLocked)return;for(const item of result.targets){if(item.stay_id===stayId&&item.dog_id===dog.id){primary=item;continue;}if(familyPets.length&&item.stay_id===stayId)continue;addRecipient(item,list);}stayingCount=result.total??result.targets.length;loaded=true;updateCount();loading.textContent=result.truncated?'รายชื่อมีจำนวนมาก กรุณาเปิดจากไทม์ไลน์ของน้องที่ต้องการ':recipientChecks.size?'':'ไม่มีน้องตัวอื่นที่กำลังเข้าพัก';}catch{loading.textContent='โหลดรายชื่อน้องไม่สำเร็จ กรุณาลองอีกครั้ง';retry.hidden=false;}finally{pending=false;}}
         group.ontoggle=()=>{if(group.open)loadRecipients();};retry.onclick=loadRecipients;controls.append(all,clear);group.append(summary,hint,controls,list,count,loading,retry);form.append(group);updateCount();
       }
       const activity = node("select");
@@ -2564,7 +2763,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       }
       form.append(attachments);
       const videoAttachments=node("fieldset");videoAttachments.className="intake-details";
-      videoAttachments.append(node("legend","วิดีโอกิจกรรม · สูงสุด 2 คลิป"),node("p","MP4 / MOV · ไม่เกิน 1 นาทีต่อคลิป · ไฟล์เกิน 50 MB จะบีบอัดอัตโนมัติก่อนอัปโหลด"));
+      videoAttachments.append(node("legend","วิดีโอกิจกรรม · สูงสุด 2 คลิป"),node("p","MP4 / MOV · ไม่เกิน 30 วินาทีต่อคลิป · ปรับขนาดอัตโนมัติก่อนอัปโหลด"));
       const videoRemovals=new Map();
       for(const video of event?.videos || []){
         const item=node("div"),player=Object.assign(node("video"),{controls:true,preload:"none"});player.setAttribute("playsinline","");
@@ -2580,7 +2779,12 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           selected.replaceChildren();const files=[...input.files];
           files.forEach((file,index)=>{const remove=node('button','นำออก');remove.type='button';remove.className='secondary';remove.setAttribute('aria-label',remove.textContent+' · '+file.name);
             remove.onclick=()=>{const next=new DataTransfer();files.forEach((f,i)=>{if(i!==index)next.items.add(f);});input.files=next.files;input.onchange();};
-            selected.append(node('span',file.name+' · '+(file.size/1000000).toFixed(1)+' MB'),remove);
+            const info=node('span',file.name+' · '+(file.size/1000000).toFixed(1)+' MB');
+            selected.append(info,remove);
+            if(files.length<=2)prepareActivityVideo(file,null,undefined,true).catch(error=>{
+              info.append(' · '+error.message);
+              info.style.color='var(--danger, #a32d24)';
+            });
           });};videoAttachments.append(input,choose,selected);
       }
       const media=Object.assign(node('section'),{className:'care-record-media'});form.append(media);media.append(attachments,videoAttachments);
@@ -2605,7 +2809,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(!event)form.append(recipientsView);
       form.append(outcome,actions);
       editor.setAttribute("aria-label",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม");
-      const editorHeading=Object.assign(node('header'),{className:'care-editor-heading'}),editorIdentity=node('div'),closeEditor=Object.assign(node('button','กลับ'),{type:'button',className:'secondary'});closeEditor.onclick=()=>leave(true);editorIdentity.append(node("h2",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม"),node("p",dog.name));editorHeading.append(editorIdentity,closeEditor);editor.replaceChildren(editorHeading,form);
+      const editorHeading=Object.assign(node('header'),{className:'care-editor-heading'}),editorIdentity=node('div'),closeEditor=Object.assign(node('button','กลับ'),{type:'button',className:'secondary'});closeEditor.onclick=()=>leave(true);editorIdentity.append(node("h2",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม"),selectedNames);editorHeading.append(editorIdentity,closeEditor);editor.replaceChildren(editorHeading,form);
       editor.oncancel=e=>{e.preventDefault();if(!submit.disabled)leave(true);};resume();
       editor.querySelector('h2').tabIndex=-1;editor.querySelector('h2').focus({preventScroll:true});
       const fit=()=>{if(window.visualViewport){editor.style.setProperty('--care-height',window.visualViewport.height+'px');editor.style.setProperty('--care-top',window.visualViewport.offsetTop+'px');}};
@@ -2678,9 +2882,10 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             if(!complete){submit.textContent='ลองส่งรายการที่ค้าง';return;}
           }
           if (form.isConnected && !controller.signal.aborted) {
+            toast("บันทึกกิจกรรมสำเร็จ");
             leave(false);
             editor.replaceChildren();
-            if(directEntry){if(!returnToBoard)await load(true);return;}
+            if(directEntry){if(!returnToBoard && selected!=='care')await load(true);return;}
             if (day.value !== "" && day.value !== date.value) {
               if (![...day.options].some((entry) => entry.value === date.value)) {
                 day.append(new Option(bookingDate.format(new Date(date.value)),date.value));
@@ -2691,7 +2896,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             status.textContent = recipients.length?'บันทึกกิจกรรมแล้ว · '+(1+recipients.length)+' ตัว':"บันทึกกิจกรรมแล้ว";
           }
         } catch (error) {
-          const videoErrors={invalid_size:"วิดีโอต้องไม่เกิน 50 MB",too_long:"วิดีโอต้องไม่เกิน 60 วินาที",invalid_video:"รูปแบบวิดีโอไม่รองรับ กรุณาลองใช้ MP4 (H.264)"};
+          const videoErrors={invalid_size:"วิดีโอต้องไม่เกิน 50 MB",too_long:"วิดีโอต้องไม่เกิน 30 วินาที",invalid_video:"รูปแบบวิดีโอไม่รองรับ กรุณาลองใช้ MP4 (H.264)"};
           outcome.textContent = (savedEvent ? "บันทึกกิจกรรมแล้ว แต่ไฟล์บางรายการยังไม่สำเร็จ กรุณาลองส่งไฟล์อีกครั้ง" : error.message)+(videoErrors[error.status] ? " · "+videoErrors[error.status] : "");
           if (savedEvent) submit.textContent = "ลองส่งไฟล์อีกครั้ง";
         } finally { submit.disabled = false;cancel.disabled=false;closeEditor.disabled=false; }
@@ -2704,6 +2909,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if (selectedDay) query.set("day",selectedDay);
       if(focusedEvent)query.set("event_id",focusedEvent);
       if (showingPublic) query.set("preview","1");
+      else if (directEntry && initialAction) query.set("view","editor");
       if (!reset && next) {
         query.set("before_at",next.recordedAt);
         query.set("before_id",next.id);
@@ -2716,6 +2922,14 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if (!response.ok) throw Error();
         const data = await response.json();
         if (loading !== requestNumber || controller.signal.aborted) return;
+        familyPets=data.family_pets||[];
+        familyUrl=data.family_url||null;
+        if (data.editor && directEntry && initialAction) {
+          frequent=data.frequent;
+          initialAction=null;
+          openEditor(data.options,null,data.templates,data.templates_en);
+          return;
+        }
         renderSharing(data);
         record.hidden = showingPublic || data.status !== "checked_in";
         frequent=data.frequent||[];
@@ -2922,10 +3136,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           status.textContent = errors[result.status] || "ยังยืนยันผลการบันทึกไม่ได้ กรุณาตรวจรายการ";
           return response.status < 500 ? "rejected" : "uncertain";
         }
-        if (["current","outstanding","history"].includes(selected)) await load(true);
-        if (controller.signal.aborted) return "closed";
-        await showStay(stay.id);
-        document.getElementById("booking-status").textContent = success;
+        toast(success);
+        await Promise.all([showStay(stay.id),["current","outstanding","history"].includes(selected) && load(true)]);
         return "saved";
       } catch {
         if (!controller.signal.aborted) status.textContent = "ยังยืนยันผลไม่ได้ กรุณาลองบันทึกรายการเดิมอีกครั้ง";
@@ -3090,10 +3302,10 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       const item=node("div");item.append(node("dt",label),node("dd",value));facts.append(item);
     }return facts;
   }
-  function recordAmounts(entries) {
+  function recordAmounts(entries,masked=false) {
     const totals=Object.assign(node("div"),{className:"record-amounts"});
     for(const [label,value] of entries){const item=node("div");
-      item.append(node("small",label),node("strong",value === null || value === undefined ? "—" : baht.format(value/100)));totals.append(item);
+      item.append(node("small",label),node("strong",masked?"****":value === null || value === undefined ? "—" : baht.format(value/100)));totals.append(item);
     }return totals;
   }
   function recordDogs(record,unit,timeline) {
@@ -3101,8 +3313,13 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     for(const dog of record.dogs){
       const item=node("li");const photo=Object.assign(node("img"),{alt:dog.name,loading:"lazy",src:"/api/customers/"+record.customer_id+"/dogs/"+dog.id+"/photo"});
       photo.onerror=()=>{photo.onerror=null;photo.src="/static/little-paws-icon.png";};
-      const copy=node("div");copy.append(node("strong",dog.name),node("small",dog.nightly_rate_cents === null ? "รอระบุราคา" : ((record.stay_pass||record.pricing?.stay_pass)?(document.documentElement.lang==="en"?"Regular reference: ":"ราคาอ้างอิง: "): "")+baht.format(dog.nightly_rate_cents/100)+" / "+unit));
       const profile=readProfile(dog),en=document.documentElement.lang==='en';
+      const breed=profile.breed?.trim?.() || '—';
+      const size=(en?{small:'Small',medium:'Medium',large:'Large',xl:'Extra large (XL)'}:sizes)[dog.size] || '—';
+      const traits=node('small',(en?'Breed: ':'สายพันธุ์ ')+breed+' · '+(en?'Size: ':'ขนาด')+size);
+      traits.className='record-dog-traits';
+      const copy=node("div");
+      copy.append(node("strong",dog.name),traits,node("small",dog.nightly_rate_cents === null ? "รอระบุราคา" : ((record.stay_pass||record.pricing?.stay_pass)?(document.documentElement.lang==="en"?"Regular reference: ":"ราคาอ้างอิง: "): "")+baht.format(dog.nightly_rate_cents/100)+" / "+unit));
       const gender=en?{male:'Male',female:'Female'}[profile.gender]:genders[profile.gender],neuter=en?{yes:'Neutered',no:'Not neutered'}[profile.neutered]:neutered[profile.neutered];
       const facts=[gender||translateLabel('ไม่ระบุเพศ'),neuter||translateLabel('ไม่ระบุสถานะทำหมัน'),profile.birth_date?dogAge(new Date(profile.birth_date)):translateLabel('ไม่ระบุอายุ'),profile.weight?profile.weight+' '+translateLabel('กก.'):translateLabel('ไม่ระบุน้ำหนัก')];copy.append(node('small',facts.join(' · ')));
       item.append(photo,copy);
@@ -3163,7 +3380,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       try{const response=await fetch('/api/stays/'+stay.id+'/extension',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(attempt)}),result=await response.json();
         if(result.status!=='saved'){status.textContent=messages[result.status]||tx('บันทึกไม่สำเร็จ กรุณาตรวจข้อมูลล่าสุด','Unable to save. Review the latest record.');
           if(response.status<500){attempt=null;back.disabled=false;for(const field of fields.querySelectorAll('input,textarea'))field.disabled=false;await calculate();}return;}
-        await showStay(stay.id);await load(true);document.getElementById('booking-status').textContent=tx('บันทึกต่อวันเข้าพักและยอดรับชำระแล้ว','Stay extension and payment saved.');
+        await Promise.all([showStay(stay.id),load(true)]);document.getElementById('booking-status').textContent=tx('บันทึกต่อวันเข้าพักและยอดรับชำระแล้ว','Stay extension and payment saved.');
       }catch{status.textContent=tx('ยังยืนยันผลไม่ได้ กดยืนยันซ้ำเพื่อตรวจรายการเดิม','Result not confirmed. Retry to check the same request.');}
       finally{if(form.isConnected)save.disabled=attempt?false:!quote||quote.warnings.some(w=>w!=='holiday')||(quote.warnings.includes('holiday')&&!warningReviewed.checked);}};
     calculate();
@@ -3210,19 +3427,19 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           bookingContent.append(review);
           checkoutView({root:review,node,money,en:document.documentElement.lang==='en',stayId:stay.id,writes:passCheckoutWrites,
             api:async(path,input)=>{const response=await fetch('/api/stay-pass'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});const data=await response.json();if(!response.ok)throw Object.assign(Error(data.error||data.status||'Unable to load checkout'),{code:data.error||data.status,httpStatus:response.status});return data;},
-            onChanged:async()=>{await load(true);await showStay(stay.id);document.getElementById('booking-status').textContent=translateLabel('เช็กเอาต์แล้ว');}});
+            onChanged:async()=>{toast("เช็กเอาต์สำเร็จ");await Promise.all([load(true),showStay(stay.id)]);document.getElementById('booking-status').textContent=translateLabel('เช็กเอาต์แล้ว');}});
           if(focusCheckout){review.scrollIntoView({block:'start',behavior:'smooth'});review.querySelector('input')?.focus({preventScroll:true});}
         }else bookingContent.append(node('p',document.documentElement.lang==='en'?'Stay Pass checkout is available to an administrator in the test environment.':'ตรวจยอดเช็กเอาต์ Stay Pass ได้โดยแอดมินในระบบทดสอบครับ'));
       }
       if(stay.pricing?.extensions?.length){const history=Object.assign(node('details'),{className:'extension-history'});history.append(node('summary',document.documentElement.lang==='en'?'Stay extension history':'ประวัติการต่อวันพัก'));
-        for(const entry of stay.pricing.extensions)history.append(node('p',entry.before.checkout+' '+entry.before.time+' → '+entry.after.checkout+' '+entry.after.time+' · '+baht.format(entry.added_cents/100)));
+        for(const entry of stay.pricing.extensions)history.append(node('p',displayDate(entry.before.checkout)+' '+entry.before.time+' → '+displayDate(entry.after.checkout)+' '+entry.after.time+' · '+baht.format(entry.added_cents/100)));
         bookingContent.append(history);}
 
-      if(stay.pricing?.adjustments?.length){const history=Object.assign(node('details'),{className:'extension-history'});history.append(node('summary',document.documentElement.lang==='en'?'Earlier pickup adjustment history':'ประวัติปรับรับกลับก่อนกำหนด'));for(const entry of stay.pricing.adjustments){history.append(node('p',entry.before.checkout+' '+entry.before.time+' → '+entry.after.checkout+' '+entry.after.time),node('p',(document.documentElement.lang==='en'?'Credits returned: ':'คืนโควตา: ')+(entry.restored_units/4)+' '+translateLabel('วัน')),node('p',entry.reason));if(entry.refund_review_cents)history.append(node('p',(document.documentElement.lang==='en'?'Overpayment for separate refund review: ':'เงินรับเกินที่ต้องตรวจคืนแยก: ')+money(entry.refund_review_cents)));}bookingContent.append(history);}
+      if(stay.pricing?.adjustments?.length){const history=Object.assign(node('details'),{className:'extension-history'});history.append(node('summary',document.documentElement.lang==='en'?'Earlier pickup adjustment history':'ประวัติปรับรับกลับก่อนกำหนด'));for(const entry of stay.pricing.adjustments){history.append(node('p',displayDate(entry.before.checkout)+' '+entry.before.time+' → '+displayDate(entry.after.checkout)+' '+entry.after.time),node('p',(document.documentElement.lang==='en'?'Credits returned: ':'คืนโควตา: ')+(entry.restored_units/4)+' '+translateLabel('วัน')),node('p',entry.reason));if(entry.refund_review_cents)history.append(node('p',(document.documentElement.lang==='en'?'Overpayment for separate refund review: ':'เงินรับเกินที่ต้องตรวจคืนแยก: ')+money(entry.refund_review_cents)));}bookingContent.append(history);}
       if(stay.intake?.scheduled_pickup){
         const lang=document.documentElement.lang;
         bookingContent.append(recordAmounts([[lang==='en'?'Current appointment total':'ยอดตามนัดล่าสุด',stay.current_total_cents]]));
-        bookingContent.append(node('strong',(lang==='en'?'Current pickup appointment':'นัดรับกลับล่าสุด')+' · '+stay.intake.scheduled_pickup.day+' '+stay.intake.scheduled_pickup.time));
+        bookingContent.append(node('strong',(lang==='en'?'Current pickup appointment':'นัดรับกลับล่าสุด')+' · '+displayDate(stay.intake.scheduled_pickup.day)+' '+stay.intake.scheduled_pickup.time));
       }
       if (stay.coupon_code) bookingContent.append(node("p","คูปอง " + stay.coupon_code +
         " · ส่วนลด " + money(stay.coupon_discount_cents)));
@@ -3239,13 +3456,24 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       const intake = showIntake(stay.intake);
       if (intake) bookingContent.append(intake);
       bookingContent.append(stayPaymentDetails(stay,money,controller));
+      if(stay.pricing?.extension_credits?.length){
+        const lang=document.documentElement.lang;
+        for(const entry of stay.pricing.extension_credits)bookingContent.append(node('p',
+          (lang==='en'?'Extension covered by pass · ':'ใช้พาสแทนค่าพักส่วนต่อ · ')+entry.extra_credit_units/4+(lang==='en'?' days · ':' วัน · ')+money(entry.covered_cents)));
+      }
+      if(stay.status==='checked_in'&&!stay.cancelled_at&&stay.pricing?.stay_pass&&stay.due_cents>0&&
+         stay.pricing.extensions?.some(entry=>entry.added_cents>0)&&passExtensionWrites&&extensionView){
+        const lang=document.documentElement.lang;
+        const apply=Object.assign(node('button',lang==='en'?'Apply pass to balance':'ใช้พาสกับยอดค้าง'),{type:'button'});
+        apply.onclick=()=>openPassExtension(true);
+        bookingContent.append(apply);
+      }
       if (canReceiveStayPayment(stay)) {
         const payment = stayPaymentForm(stay,async () => {
-          if (["current","outstanding","history"].includes(selected)) await load(true);
-          if (payment.isConnected && bookingDialog.open) {
-            await showStay(stay.id);
-            document.getElementById("booking-status").textContent = "บันทึกรับชำระแล้ว";
-          }
+          await Promise.all([
+            ["current","outstanding","history"].includes(selected) && load(true),
+            payment.isConnected && bookingDialog.open && showStay(stay.id)
+          ]);
         });
         bookingContent.append(payment);
       }
@@ -3271,13 +3499,20 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if(!stay.pricing?.stay_pass){stayExtensionEditor(stay);return;}
         openPassExtension();
       };
-      function openPassExtension(){if(!extensionView||!passExtensionWrites)return;
-        extensionView({root:bookingContent,node,stay,money,en:document.documentElement.lang==='en',writes:passExtensionWrites,onBack:()=>showStay(stay.id),
+      function openPassExtension(applyToBalance=false){if(!extensionView||!passExtensionWrites)return;
+        extensionView({root:bookingContent,node,stay,applyToBalance,money,en:document.documentElement.lang==='en',writes:passExtensionWrites,onBack:()=>showStay(stay.id),
           api:async(path,input)=>{const response=await fetch('/api/stay-pass'+path,{method:input?'POST':'GET',headers:{'Content-Type':'application/json'},...(input?{body:JSON.stringify(input)}:{})});const data=await response.json();if(!response.ok)throw Object.assign(Error(data.error||data.status||'Unable to extend stay'),{code:data.error||data.status,httpStatus:response.status});return data;},
-          onSaved:async()=>{await load(true);await showStay(stay.id);document.getElementById('booking-status').textContent=document.documentElement.lang==='en'?'Stay extension and payment saved.':'บันทึกต่อวันเข้าพักและยอดรับชำระแล้ว';}});
+          onSaved:async saved=>{
+            const lang=document.documentElement.lang;
+            const message=(applyToBalance?(lang==='en'?'Pass applied':'ใช้พาสกับยอดค้างแล้ว'):(lang==='en'?'Stay extended':'เลื่อนวันรับกลับแล้ว'))+
+              (saved.due_cents>0?(lang==='en'?' · Outstanding ':' · ค้างชำระ ')+money(saved.due_cents):'');
+            toast(message);
+            await Promise.all([showStay(stay.id),load(true)]);
+            document.getElementById('booking-status').textContent=message;
+          }});
       };
-      const changes=Object.assign(node('div'),{className:'record-actions'});changes.append(extend,edit);if(!stay.pricing?.stay_pass&&stay.service_type==='overnight'&&passExtensionWrites){const passExtend=Object.assign(node('button',document.documentElement.lang==='en'?'Extend with Stay Pass':'ต่อวันพัก · ใช้ Stay Pass'),{type:'button',disabled:stay.status!=='checked_in'||!!stay.cancelled_at});passExtend.onclick=openPassExtension;changes.append(passExtend);}
-      if(stay.pricing?.stay_pass&&stay.service_type==='overnight'&&shorteningView){const earlier=Object.assign(node('button',document.documentElement.lang==='en'?'Earlier pickup · return credits':'รับกลับก่อนกำหนด · คืนโควตา'),{type:'button',disabled:!passExtensionWrites||stay.status!=='checked_in'||!!stay.cancelled_at});earlier.onclick=()=>shorteningView({root:bookingContent,node,stay,money,en:document.documentElement.lang==='en',writes:passExtensionWrites,onBack:()=>showStay(stay.id),api:async(path,input)=>{const response=await fetch('/api/stay-pass'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error||result.status||'Unable to adjust pickup'),{code:result.error||result.status,httpStatus:response.status});return result;},onSaved:async()=>{await load(true);await showStay(stay.id);document.getElementById('booking-status').textContent=document.documentElement.lang==='en'?'Pickup adjusted; credits returned. Stay remains checked in.':'ปรับวันรับกลับและคืนโควตาแล้ว น้องยังเข้าพักอยู่';}});changes.append(earlier);}
+      const changes=Object.assign(node('div'),{className:'record-actions'});changes.append(extend,edit);if(!stay.pricing?.stay_pass&&stay.service_type==='overnight'&&passExtensionWrites){const passExtend=Object.assign(node('button',document.documentElement.lang==='en'?'Extend with Stay Pass':'ต่อวันพัก · ใช้ Stay Pass'),{type:'button',disabled:stay.status!=='checked_in'||!!stay.cancelled_at});passExtend.onclick=()=>openPassExtension();changes.append(passExtend);}
+      if(stay.pricing?.stay_pass&&stay.service_type==='overnight'&&shorteningView){const earlier=Object.assign(node('button',document.documentElement.lang==='en'?'Earlier pickup · return credits':'รับกลับก่อนกำหนด · คืนโควตา'),{type:'button',disabled:!passExtensionWrites||stay.status!=='checked_in'||!!stay.cancelled_at});earlier.onclick=()=>shorteningView({root:bookingContent,node,stay,money,en:document.documentElement.lang==='en',writes:passExtensionWrites,onBack:()=>showStay(stay.id),api:async(path,input)=>{const response=await fetch('/api/stay-pass'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error||result.status||'Unable to adjust pickup'),{code:result.error||result.status,httpStatus:response.status});return result;},onSaved:async()=>{await Promise.all([showStay(stay.id),load(true)]);document.getElementById('booking-status').textContent=document.documentElement.lang==='en'?'Pickup adjusted; credits returned. Stay remains checked in.':'ปรับวันรับกลับและคืนโควตาแล้ว น้องยังเข้าพักอยู่';}});changes.append(earlier);}
       bookingContent.insertBefore(changes,bookingContent.children[3]||null);
       const reopen=Object.assign(node('button','เช็กอินอีกครั้ง'),{type:'button'});
       reopen.disabled=stay.status!=='completed' || !!stay.cancelled_at;
@@ -3298,7 +3533,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             password.value='';
             if(!response.ok){status.textContent=response.status===429?'ลองหลายครั้ง กรุณารอ 1 นาที':
               response.status===401?'ชื่อผู้ใช้หรือรหัสผ่านแอดมินไม่ถูกต้อง':'ข้อมูลเปลี่ยนแล้ว กรุณาเปิดสรุปล่าสุด';return;}
-            await showStay(stay.id);await load(true);
+            await Promise.all([showStay(stay.id),load(true)]);
           }catch{status.textContent='ยังยืนยันผลไม่ได้ กรุณาเปิดสรุปการเข้าพักล่าสุด';}finally{save.disabled=false;}};
         bookingContent.replaceChildren(form);username.focus();
       };
@@ -3382,7 +3617,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(data.pricing||data.stay_pass)bookingContent.append(pricingBreakdown(data));
       if (!data.stay_id && data.status === "pending") bookingContent.append(bookingActions(data));
       if (data.stay_id) {
-        const stay = Object.assign(node("button","ดูสรุปการเข้าพัก"),{type:"button"});
+        const stay = Object.assign(node("button","ดูสรุปการเข้าพัก",'list'),{type:"button"});
         stay.addEventListener("click",() => showStay(data.stay_id));
         bookingContent.append(stay);
         if(data.pickup_tracked){
@@ -3409,14 +3644,14 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         bookingContent.append(row);
         if (payment.payment_type === "deposit") bookingContent.append(documentActions("deposit",data.id,controller,payment.id));
       }
-      if(data.refunds?.length){bookingContent.append(node('h4',document.documentElement.lang==='en'?'Refunds before check-in':'เงินคืนก่อนเช็กอิน'));for(const refund of data.refunds)bookingContent.append(node('p',refund.date+' · '+refund.received_time+' · '+money(Math.round(refund.amount*100))));}
+      if(data.refunds?.length){bookingContent.append(node('h4',document.documentElement.lang==='en'?'Refunds before check-in':'เงินคืนก่อนเช็กอิน'));for(const refund of data.refunds)bookingContent.append(node('p',displayDate(refund.date)+' · '+refund.received_time+' · '+money(Math.round(refund.amount*100))));}
       if (pendingDeposits.has(data.id) || (!data.stay_id && data.status === "pending" && data.balance_cents !== 0)) {
         bookingContent.append(depositForm(data));
       }
       bookingContent.append(documentActions("booking",data.id,controller));
       const nodes=[...bookingContent.children],dogs=bookingContent.querySelector('.record-dogs'),dogHeading=dogs?.previousElementSibling;
       if(dogs){const start=nodes.indexOf(dogs),head=nodes.indexOf(dogHeading),paymentNodes=nodes.slice(start+1),summaryNodes=nodes.slice(1,head);
-        mountSectionTabs(bookingContent,[{id:'summary',label:translateLabel('สรุปการจอง'),nodes:summaryNodes},{id:'dogs',label:translateLabel('ข้อมูลสุนัข'),nodes:[dogHeading,dogs]},{id:'payment',label:translateLabel('การชำระเงินและเอกสาร'),nodes:paymentNodes}],{label:translateLabel('รายละเอียดการจอง'),selected:selectedTab});}
+        mountSectionTabs(bookingContent,[{id:'summary',icon:'list',label:document.documentElement.lang==='en'?'Summary':'สรุป',nodes:summaryNodes},{id:'dogs',icon:'current',label:document.documentElement.lang==='en'?'Dogs':'สุนัข',nodes:[dogHeading,dogs]},{id:'payment',icon:'pass',label:document.documentElement.lang==='en'?'Payment & docs':'เงินและเอกสาร',nodes:paymentNodes}],{label:translateLabel('รายละเอียดการจอง'),selected:selectedTab});}
 
     } catch {
       if (!controller.signal.aborted) bookingContent.replaceChildren(node("p", "โหลดข้อมูลการจองไม่ได้ กรุณาลองใหม่"));
@@ -3449,8 +3684,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     const days=booking.days_until;article.append(Object.assign(node('p',document.documentElement.lang==='en'?(days>0?'Check-in in '+days+' days':days===0?'Check-in today':'Check-in overdue by '+(-days)+' days'):(days>0?'อีก '+days+' วันจะเข้าพัก':days===0?'เข้าพักวันนี้':'เลยวันเข้าพัก '+(-days)+' วัน')),{className:'boarding-duration'}));
     if(booking.stay_pass_badge)article.append(Object.assign(node("p","★ Stay Pass · "+booking.stay_pass_badge),{className:"reservation-reference"}));
     article.append(recordAmounts([["ยอดรวม",booking.quote_pending ? null : booking.total_cents],
-      ["รับมัดจำ",booking.deposit_cents],["ยอดคงเหลือ",booking.quote_pending ? null : Math.max(0,booking.total_cents-booking.deposit_cents)]]));
-    const details=Object.assign(node("button","ดูการจอง"),{type:"button"});
+      ["รับมัดจำ",booking.deposit_cents],["ยอดคงเหลือ",booking.quote_pending ? null : Math.max(0,booking.total_cents-booking.deposit_cents)]],!showFinance));
+    const details=Object.assign(node("button","ดูการจอง",'calendar'),{type:"button"});
     details.onclick=()=>showBooking(booking.id);
     const actions=Object.assign(node("div"),{className:"record-actions"});actions.append(details);article.append(actions);
     return article;
@@ -3461,35 +3696,46 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     await checkoutAction({id,button,en,openReview:()=>showStay(id,true),
       api:async(path,options)=>{const response=await fetch(path,options);if(!response.ok)throw Error('checkout_failed');return response.json();},
       confirm:()=>confirm(translateLabel('ยืนยันเช็กเอาต์สุนัขทุกตัวในรายการนี้หรือไม่?')),
-      onSaved:async()=>{await load(true);message.textContent=translateLabel('เช็กเอาต์แล้ว');},
-      onError:()=>{message.textContent=translateLabel('เช็กเอาต์ไม่สำเร็จ กรุณาตรวจสถานะแล้วลองใหม่');}});
+      onSaved:async()=>{toast("เช็กเอาต์สำเร็จ");message.textContent='';await load(true);},
+      onError:()=>{message.textContent=translateLabel('เช็กเอาต์ไม่สำเร็จ กรุณาตรวจสถานะแล้วลองใหม่');toast(message.textContent,true);}});
   }
 
   function card(stay) {
     const article = Object.assign(node("article"),{className:"card reservation-card"});
     article.append(compactCardHeader(stay,stay.status,statuses[stay.status] || stay.status,stay.stay_number));
-    if (stay.checkin && stay.checkout) {
+    if (selected === "current" && stay.checkin && stay.checkout) {
+      const en = document.documentElement.lang === "en";
+      const fmt = new Intl.DateTimeFormat(en?"en-GB":"th-TH",{weekday:"long",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+      const period = Object.assign(node("div"),{className:"stay-pickup-period"});
+      const time = value => value ? String(value).slice(0,5) : (en?"Time not set":"ยังไม่ระบุเวลา");
+      period.append(node("div",(en?"Check-in":"เข้าพัก")+" · "+fmt.format(new Date((stay.arrival_day || stay.checkin)+"T00:00:00Z"))+" · "+time(stay.arrival_time)),
+        node("strong",(en?"Pick-up":"กลับบ้าน")+" · "+fmt.format(new Date(stay.checkout+"T00:00:00Z"))+" · "+time(stay.pickup_time)));
+      article.append(period);
+    } else if (stay.checkin && stay.checkout) {
       const date = (value) => bookingDate.format(new Date(value+"T00:00:00Z"));
       article.append(Object.assign(node("p",date(stay.checkin) + " – " + date(stay.checkout)),{className:"reservation-period"}));
     }
     if (stay.due_cents > 0) article.append(Object.assign(node("strong","ค้างชำระ " + baht.format(stay.due_cents/100)),
       {className:"stay-due"}));
-    const summary = Object.assign(node("button","ดูสรุปการเข้าพัก"),{type:"button"});
+    const summary = Object.assign(node("button","ดูสรุปการเข้าพัก",'list'),{type:"button"});
     summary.addEventListener("click",() => showStay(stay.id));
     const actions=Object.assign(node("div"),{className:"record-actions"});
     actions.append(summary);article.append(actions);
     if (stay.status === "checked_in") {
       let pets=[];try{pets=typeof stay.dog_photos==='string'?JSON.parse(stay.dog_photos):stay.dog_photos||[];}catch{}
-      for(const dog of pets){const record=Object.assign(node('button','บันทึกกิจกรรม · '+dog.name),{type:'button'});record.onclick=()=>showCareTimeline(stay.id,dog,'record');actions.append(record);}
-      const checkout = node("button", "เช็กเอาต์");
+      for(const dog of pets){const record=Object.assign(node('button','บันทึกกิจกรรม · '+dog.name,'edit'),{type:'button'});record.onclick=()=>showCareTimeline(stay.id,dog,'record');actions.append(record);}
+      const checkout = node("button", "เช็กเอาต์",'logout');
       checkout.type = "button";
       checkout.addEventListener("click",()=>checkoutStay(stay.id,checkout));
       checkout.className="secondary";
       actions.append(checkout);
     }
-    if (canReceiveStayPayment(stay)) article.append(stayPaymentForm(stay,async () => {
-      await load(true);
-      message.textContent = "บันทึกรับชำระแล้ว";
+    if (canReceiveStayPayment(stay)) article.append(stayPaymentForm(stay,async result => {
+      if (Number.isSafeInteger(result.due_cents) && (selected === "current" || (selected === "outstanding" && result.due_cents > 0))) {
+        article.replaceWith(card({...stay,due_cents:result.due_cents}));
+      } else {
+        await load(true);
+      }
     }));
     return article;
   }
@@ -3521,6 +3767,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     form.append(button,status);
     form.addEventListener("submit",async (event) => {
       event.preventDefault();
+      if (button.disabled) return;
       const submitted = {amountCents:Math.round(Number(amount.value)*100),paymentDate:date.value,receivedTime:time.value};
       const stored = pendingStayPayments.get(stay.id);
       if (stored && Object.keys(submitted).some((field) => submitted[field] !== stored[field])) {
@@ -3530,22 +3777,30 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       const attempt = stored || {...submitted,key:key()};
       pendingStayPayments.set(stay.id,attempt);
       button.disabled = true;
+      button.textContent = "กำลังบันทึก…";
+      let confirmed = false;
       try {
         const response = await fetch("/api/stays/" + stay.id + "/payments",{
           method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(attempt),
         });
         const data = await response.json();
         if (response.ok) {
+          confirmed = true;
+          button.textContent = "บันทึกรับชำระแล้ว";
+          toast("บันทึกรับชำระแล้ว");
           pendingStayPayments.delete(stay.id);
-          if (form.isConnected) await onSaved();
+          if (form.isConnected) await onSaved(data);
         } else {
           if (response.status < 500) pendingStayPayments.delete(stay.id);
           status.textContent = errors[data.status] || "บันทึกไม่ได้ กรุณาตรวจสอบและลองใหม่";
         }
       } catch {
-        status.textContent = "ยังยืนยันผลไม่ได้ กรุณาลองส่งรายการเดิมอีกครั้ง";
+        status.textContent = confirmed ? "รับชำระแล้ว กรุณาโหลดหน้าใหม่เพื่อดูยอดล่าสุด" : "ยังยืนยันผลไม่ได้ กรุณาลองส่งรายการเดิมอีกครั้ง";
       } finally {
-        button.disabled = false;
+        if (!confirmed) {
+          button.disabled = false;
+          button.textContent = "บันทึกรับชำระ";
+        }
       }
     });
     return form;
@@ -3566,7 +3821,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     reload:() => load(true),isActive:() => selected === "reports",canExport,back:() => setMode("settings"),
     openRecord:({type,id}) => ({stay:showStay,booking:showBooking,customer:showCustomer,transaction:ledger.open})[type](id)});
   const dashboard = dashboardScreen({mountSectionTabs,translateLabel,node,results,baht,today:() => parts.format(new Date()),
-    dateLabel:(day) => bookingDate.format(new Date(day+"T00:00:00Z")),
+    dateLabel:(day,weekday) => displayDate(day,weekday),
     monthLabel:(month) => calendarMonth.format(new Date(month+"-01T00:00:00Z")),
     openStay:showStay,openCustomer:showCustomer,openTimeline:showCareTimeline,discussionView:careDiscussion,markDiscussionRead,viewBooking:showBooking,setMode,activityIcon:careIcon,onCareChange:()=>load(true),onRendered:()=>document.dispatchEvent(new Event('daily-care:dashboard')),
     checkInBooking:async (id) => {
@@ -3592,13 +3847,14 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     reports:["รายงาน","สรุปข้อมูลร้านและส่งออกรายงาน"],backup:['สำรองข้อมูล','ดาวน์โหลดข้อมูลและรูปสำหรับกู้คืน'],
     outstanding:["ยอดค้างชำระ","การเข้าพักที่รอรับชำระเพิ่มเติม"],finance:["ภาพรวมการเงิน","รายรับคงเหลือและรายจ่ายรายเดือน"]};
   function setMode(mode) {
+    if(!showFinance && ["finance","settings"].includes(mode))return;
     if(document.body.dataset.staffCareOnly==='1')return;
     if (selected === mode) return;
     selected = mode;
     if (location.hash !== "#"+mode) history.pushState(null,"","#"+mode);
     couponAdmin.visible(selected === "coupons");
     ledger.visible(selected === "ledger");
-    financeToolbar.hidden = !["finance","dashboard"].includes(selected);
+    financeToolbar.hidden = !showFinance || !["finance","dashboard"].includes(selected);
     historyToolbar.hidden = selected !== "history";
     addBooking.hidden = selected !== "bookings" && selected !== "calendar";
     document.getElementById('copy-public-booking').hidden=!['calendar','bookings','requests'].includes(selected);
@@ -3649,7 +3905,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     load(true);
   });
   more.addEventListener("click", () => load());
-  document.getElementById('copy-public-booking').onclick=async()=>{try{const r=await fetch('/api/booking-requests'),d=await r.json();if(!r.ok||!d.public_booking_url)throw Error();await navigator.clipboard.writeText(d.public_booking_url);message.textContent=translateLabel("\u0e04\u0e31\u0e14\u0e25\u0e2d\u0e01\u0e25\u0e34\u0e07\u0e01\u0e4c\u0e08\u0e2d\u0e07\u0e01\u0e25\u0e32\u0e07\u0e41\u0e25\u0e49\u0e27");}catch{message.textContent=translateLabel("\u0e04\u0e31\u0e14\u0e25\u0e2d\u0e01\u0e44\u0e21\u0e48\u0e2a\u0e33\u0e40\u0e23\u0e47\u0e08 \u0e01\u0e23\u0e38\u0e13\u0e32\u0e25\u0e2d\u0e07\u0e43\u0e2b\u0e21\u0e48");}};
+  document.getElementById('copy-public-booking').onclick=async()=>{try{const r=await fetch('/api/booking-requests'),d=await r.json();if(!r.ok||!d.public_booking_url)throw Error();await navigator.clipboard.writeText(d.public_booking_url);toast("คัดลอกลิงก์แล้ว");message.textContent=translateLabel("\u0e04\u0e31\u0e14\u0e25\u0e2d\u0e01\u0e25\u0e34\u0e07\u0e01\u0e4c\u0e08\u0e2d\u0e07\u0e01\u0e25\u0e32\u0e07\u0e41\u0e25\u0e49\u0e27");}catch{message.textContent=translateLabel("\u0e04\u0e31\u0e14\u0e25\u0e2d\u0e01\u0e44\u0e21\u0e48\u0e2a\u0e33\u0e40\u0e23\u0e47\u0e08 \u0e01\u0e23\u0e38\u0e13\u0e32\u0e25\u0e2d\u0e07\u0e43\u0e2b\u0e21\u0e48");}};
   const careBell=document.getElementById("care-notification-bell");
   const careBadge=document.getElementById("care-notification-count");
   const notifications=Object.assign(node("dialog"),{className:"care-notifications"});notifications.setAttribute("aria-label","การแจ้งเตือน");
@@ -3658,29 +3914,69 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   const notificationList=Object.assign(node("div"),{className:"care-notification-list"});
   const notificationStatus=node("p");notificationStatus.setAttribute("role","status");
   notifications.append(notificationHeader,notificationList,notificationStatus);document.body.append(notifications);
-  let notificationLoading=false,notificationRefreshQueued=false;
+  const removeAll=Object.assign(node('button','ลบทั้งหมด','trash'),{type:'button',className:'secondary bell-clear',hidden:true});
+  notificationHeader.insertBefore(removeAll,closeNotifications);
+  let notificationLoading=false,notificationRefreshQueued=false,removing=false,noticeTotal=0;
+  function updateBadge(total){
+    noticeTotal=total;
+    careBadge.hidden=!total;careBadge.textContent=total>99?"99+":String(total);
+    careBell.setAttribute("aria-label","การแจ้งเตือน · "+total);
+    removeAll.hidden=!total;
+  }
+  async function dismissNotice(key){
+    if(removing)return;
+    if(!key&&!confirm('ลบการแจ้งเตือนทั้งหมด'+' '+noticeTotal+' '+'รายการออกจากบัญชีนี้? ข้อความและงานที่รอดำเนินการจะยังอยู่'))return;
+    removing=true;
+    const buttons=notifications.querySelectorAll('.bell-delete,.bell-clear');
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      const response=await fetch('/api/care/notifications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(key?{action:'one',key}:{action:'all'})});
+      if(!response.ok||(await response.json()).status!=='saved')throw Error();
+      updateBadge(key?Math.max(0,noticeTotal-1):0);
+      if(key)notificationList.querySelectorAll('[data-notice]').forEach(row=>{if(row.dataset.notice===key)row.remove();});
+      else notificationList.replaceChildren();
+      removing=false;
+      await refreshCareNotifications();
+    }catch{notificationStatus.textContent='ลบไม่ได้ กรุณาลองอีกครั้ง';}
+    finally{removing=false;buttons.forEach(b=>b.disabled=false);}
+  }
+  removeAll.onclick=()=>dismissNotice(null);
   async function refreshCareNotifications(){
     if(notificationLoading){notificationRefreshQueued=true;return;}
-    if(document.visibilityState==="hidden")return;
+    if(removing||document.visibilityState==="hidden")return;
     notificationLoading=true;
     try{
-      const response=await fetch("/api/care/notifications");if(!response.ok)throw Error();const data=await response.json();
-      const familyQueue=await fetch('/api/family-experience?summary=1').then(r=>r.ok?r.json():null).catch(()=>null);
-      const requests=await fetch('/api/booking-requests').then(r=>r.ok?r.json():null).catch(()=>null),total=data.unread_count+(requests?.count||0)+(familyQueue?.pending||0);
-      careBadge.hidden=!total;careBadge.textContent=total>99?"99+":String(total);
-      careBell.setAttribute("aria-label","การแจ้งเตือน · "+total);
+      const details=notifications.open;
+      const response=await fetch(details?"/api/care/notifications":"/api/care/notifications?summary=1");
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(removing)return;
+      updateBadge(data.total);
+      if(!details)return;
       notificationList.replaceChildren();
-      if(familyQueue?.pending){const open=Object.assign(node('button','บริการครอบครัว · '+familyQueue.pending),{type:'button',className:'care-notification-item'});open.onclick=()=>{notifications.close();document.dispatchEvent(new Event('open-family-experience'));};notificationList.append(open);}
-      for(const request of requests?.items||[]){const open=Object.assign(node('button','รอยืนยัน · '+request.customer+' · '+(request.form.checkin||'')),{type:'button',className:'care-notification-item'});open.onclick=()=>{notifications.close();showCustomerRequest(request.id);};notificationList.append(open);}
+      const labels={care:'สมุดดูแล',pickup:'แจ้งรับกลับ',special:'คำขอพิเศษ',feedback:'ความคิดเห็นหลังเข้าพัก'};
       for(const item of data.items){
+        const row=Object.assign(node('div'),{className:'bell-row'});
+        row.dataset.notice=item.k;
         const open=Object.assign(node("button"),{type:"button",className:"care-notification-item"});
-        open.append(node("strong",item.dog_name+" · "+item.customer),node("p",item.body),
-          node("small",bookingDate.format(new Date(parts.format(new Date(item.created_at))))+" · "+bangkokTime.format(new Date(item.created_at))));
-        open.onclick=()=>{notifications.close();showCareTimeline(item.stay_id,{id:item.dog_id,name:item.dog_name},{commentEventId:item.event_id,eventDay:item.recorded_at.slice(0,10)});};
-        notificationList.append(open);
+        if(item.kind==='comment'){
+          open.append(node("strong",item.dog_name+" · "+item.customer),node("p",item.body),
+            node("small",bookingDate.format(new Date(parts.format(new Date(item.created_at))))+" · "+bangkokTime.format(new Date(item.created_at))));
+          open.onclick=()=>{notifications.close();showCareTimeline(item.stay_id,{id:item.dog_id,name:item.dog_name},{commentEventId:item.event_id,eventDay:item.recorded_at.slice(0,10)});};
+        }else if(item.kind==='booking'||item.kind==='intake'){
+          open.textContent=['รอยืนยัน',item.customer,item.checkin&&displayDate(item.checkin)].filter(Boolean).join(' · ');
+          open.onclick=()=>{notifications.close();showCustomerRequest(item.kind==='intake'?'new-'+item.ref:item.ref);};
+        }else{
+          open.textContent=[labels[item.kind],item.customer].filter(Boolean).join(' · ');
+          open.onclick=()=>{notifications.close();document.dispatchEvent(new Event('open-family-experience'));};
+        }
+        const del=Object.assign(node('button','ลบ'),{type:'button',className:'secondary bell-delete'});
+        del.setAttribute('aria-label','ลบการแจ้งเตือน'+' '+(item.dog_name||item.customer||labels[item.kind]||''));
+        del.onclick=()=>dismissNotice(item.k);
+        row.append(open,del);notificationList.append(row);
       }
-      if(!data.items.length&&!requests?.count&&!familyQueue?.pending)notificationList.append(node("p","ยังไม่มีความคิดเห็นใหม่"));
-      notificationStatus.textContent="";
+      if(!data.total)notificationList.append(node('p','ไม่มีการแจ้งเตือน'));
+      notificationStatus.textContent=data.total>data.items.length?'แสดง'+' '+data.items.length+' / '+data.total:'';
     }catch{if(notifications.open)notificationStatus.textContent="โหลดการแจ้งเตือนไม่ได้ กรุณาลองใหม่";}
     finally{notificationLoading=false;if(notificationRefreshQueued){notificationRefreshQueued=false;refreshCareNotifications();}}
   }
@@ -3692,8 +3988,13 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   }
   careBell.onclick=()=>{notifications.showModal();refreshCareNotifications();};
   setInterval(refreshCareNotifications,30000);
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshCareNotifications();});
-  addEventListener("focus",refreshCareNotifications);refreshCareNotifications();
+  let resumeTimer;
+  function refreshOnResume(){
+    clearTimeout(resumeTimer);
+    if(document.visibilityState==="visible")resumeTimer=setTimeout(refreshCareNotifications,150);
+  }
+  document.addEventListener("visibilitychange",refreshOnResume);
+  addEventListener("focus",refreshOnResume);refreshCareNotifications();
 
   function restoreNavigation() {
     if(location.hash.startsWith('#check-in/')){
@@ -3747,36 +4048,44 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
 
 export function outstandingPage(isAdmin = false,canExport = false,theme = "classic",displayName = "",language="th",stayPassPreview=false,passCheckoutWrites=false,passExtensionWrites=false,rewardsPreview=false,rewardsServiceWrites=false,passBookingWrites=false,careOnly=false) {
   const nonce = crypto.randomUUID().replaceAll("-", "");
+  const tool=(icon,th,en,iconOnly=false)=>{
+    const label=language==='en'?en:th;
+    return shellIcon(icon)+(iconOnly?'<span class="tool-name">'+label+'</span>':'<span>'+label+'</span>');
+  };
   return new Response(uiMarkup(`<!doctype html><html lang="${language}" data-theme="${themeName(theme)}"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>ภาพรวมธุรกิจ · Little Paws Homestay Phuket</title>
     <link rel="icon" href="/static/little-paws-icon.png">
-    <style nonce="${nonce}">${css}${familyViewCss}${careParityCss}${boardingBookingCss}${workspaceCss}${staffCheckoutCss}</style>
+    <style nonce="${nonce}">${css}${familyViewCss}${careParityCss}${boardingBookingCss}${workspaceCss}${staffCheckoutCss}${businessReportsCss}</style>
     <link rel="stylesheet" href="/static/style.css?v=readable-surfaces-20261212">
     <style nonce="${nonce}">${staffGoogleAdminCss}${customerDirectoryCss}${customerAdvancesCss}${dailyPlanCss}${dailyCareCss}${staffFamilyExperienceCss}${macStyleBridge}${sectionTabsCss}\n${careGalleryCss}\n${videoCss}\n${compactBoardingCss}${extensionLayoutCss}\n${interactionCss}\n${notificationCss}\n${checkinTouchCss}</style>
-    <body data-staff-care-only="${careOnly?'1':'0'}" class="staff-app" data-theme="${themeName(theme)}"${rewardsServiceWrites?' data-rewards-enabled="true"':''}>
+    <body data-staff-admin="${isAdmin?'1':'0'}" data-staff-care-only="${careOnly?'1':'0'}" class="staff-app" data-theme="${themeName(theme)}"${rewardsServiceWrites?' data-rewards-enabled="true"':''}>
+    ${['close','current','plus','calendar','edit','trash','enter','logout','history','user','filter','list','download','search','link','rewards','pass','customers','ticket','archive'].map(icon=>'<template id="tool-'+icon+'">'+shellIcon(icon)+'</template>').join('')}
     ${staffHeader(theme,isAdmin,displayName,language,rewardsPreview,stayPassPreview)}
     <main>
-    ${careOnly?'<section class="staff-care-home"><h1>'+ (language==='en'?'Welcome to your care desk':'พื้นที่ดูแลน้องของทีม Little Paws')+'</h1><p>'+ (language==='en'?'Check daily tasks, record activities and reply to families.':'เช็กงานประจำวัน บันทึกกิจกรรม และตอบกลับผู้ปกครอง')+'</p><button type="button" id="staff-open-care">'+(language==='en'?'Open today’s care':'เปิดงานดูแลวันนี้')+'</button></section>':''}
+    ${careOnly?`<section class="staff-care-home">
+      <h1>${language==='en'?'Dogs staying now':'น้องที่กำลังเข้าพัก'} <span id="care-count"></span></h1>
+      <button type="button" id="staff-open-care" class="secondary">${language==='en'?'Open today’s care':'เปิดงานดูแลวันนี้'}</button>
+      <div id="care-roster" aria-live="polite"></div></section>`:''}
     <div id="stay-actions" class="staff-subnav" hidden>
-      <button type="button" data-mode="current" aria-pressed="false">กำลังเข้าพัก</button>
-      <button type="button" data-mode="outstanding" aria-pressed="false">ยอดค้างชำระ</button>
+      <button type="button" data-mode="current" aria-pressed="false" data-tool="current">${tool('current','กำลังพัก','Staying')}</button>
+      <button type="button" data-mode="outstanding" aria-pressed="false" data-tool="pass">${tool('pass','ค้างชำระ','Unpaid')}</button>
     </div>
     <div id="booking-tabs" class="staff-subnav" role="group" aria-label="มุมมองการจอง" hidden>
-      <button type="button" data-mode="requests" aria-pressed="false">การจองที่รอยืนยัน</button>
-      <button type="button" data-mode="calendar" aria-pressed="false">ปฏิทิน</button>
-      <button type="button" data-mode="bookings" aria-pressed="false">รายการจองทั้งหมดที่รอเช็กอิน</button>
+      <button type="button" data-mode="requests" aria-pressed="false" data-tool="pending">${tool('pending','รอยืนยัน','Pending')}</button>
+      <button type="button" data-mode="calendar" aria-pressed="false" data-tool="calendar">${tool('calendar','ปฏิทิน','Calendar')}</button>
+      <button type="button" data-mode="bookings" aria-pressed="false" data-tool="list">${tool('list','รอเช็กอิน','Arrivals')}</button>
     </div>
     <form id="booking-search" hidden>
       <label><span id="directory-search-label">เลขจอง ชื่อลูกค้า หรือชื่อสุนัข</span><input type="search" maxlength="100" id="booking-query"></label>
-      <button type="submit">ค้นหา</button>
+      <button type="submit" data-tool="search" data-icon-only>${tool('search','ค้นหา','Search',true)}</button>
     </form>
     <section id="customer-filters" hidden aria-label="Customer filters"></section>
-    <p id="page-actions"><button id="copy-public-booking" type="button" hidden>คัดลอกลิงก์จองกลาง</button><button id="direct-checkin" type="button" hidden>บันทึกการเข้าพัก</button><button id="add-booking" type="button" hidden>สร้างการจอง</button><button id="add-customer" type="button" hidden>เพิ่มลูกค้า</button></p>
+    <p id="page-actions"><button id="copy-public-booking" type="button" hidden data-tool="link">${tool('link','คัดลอกลิงก์จอง','Copy link')}</button><button id="direct-checkin" type="button" hidden data-tool="enter">${tool('enter','เช็กอินใหม่','New check-in')}</button><button id="add-booking" type="button" hidden data-tool="plus">${tool('plus','สร้างการจอง','New booking')}</button><button id="add-customer" type="button" hidden data-tool="plus">${tool('plus','เพิ่มลูกค้า','Add customer')}</button></p>
     <div id="calendar-toolbar" class="calendar-toolbar" hidden>
-      <button type="button" id="calendar-prev" aria-label="ก่อนหน้า">‹</button>
-      <button type="button" id="calendar-today">วันนี้</button>
-      <button type="button" id="calendar-next" aria-label="ถัดไป">›</button>
+      <button type="button" id="calendar-prev" aria-label="ก่อนหน้า" data-tool="prev" data-icon-only>${tool('prev','ก่อนหน้า','Previous',true)}</button>
+      <button type="button" id="calendar-today" data-tool="calendar">${tool('calendar','วันนี้','Today')}</button>
+      <button type="button" id="calendar-next" aria-label="ถัดไป" data-tool="next" data-icon-only>${tool('next','ถัดไป','Next',true)}</button>
       <label>เลือกวันที่<input id="calendar-date" type="date"></label>
       <label>มุมมอง<select id="calendar-view"><option value="month">รายเดือน</option>
         <option value="week">รายสัปดาห์</option><option value="day">รายวัน</option></select></label>
@@ -3785,66 +4094,66 @@ export function outstandingPage(isAdmin = false,canExport = false,theme = "class
     <div id="finance-home"><form id="finance-toolbar" hidden>
       <label>ตั้งแต่เดือน<input id="finance-from" type="month" required></label>
       <label>ถึงเดือน<input id="finance-to" type="month" required></label>
-      <button>แสดงผล</button>
+      <button data-tool="filter">${tool('filter','แสดงผล','Apply')}</button>
       ${isAdmin ? "" : '<button type="button" id="open-staff-ledger">รายรับ–รายจ่าย</button>'}
     </form></div>
     <section id="ledger-toolbar" hidden>
       <h2>รายรับ–รายจ่าย</h2>
       <div class="workspace-menu">
-        <button type="button" id="ledger-back" ${isAdmin ? "" : "hidden"}>กลับไปหน้าตั้งค่า</button>
-        <button type="button" id="ledger-add">เพิ่มรายการ</button>
-        <button type="button" id="ledger-export">Export CSV ทั้งหมด</button>
+        <button type="button" id="ledger-back" ${isAdmin ? "" : "hidden"} data-tool="prev">${tool('prev','ตั้งค่า','Settings')}</button>
+        <button type="button" id="ledger-add" data-tool="plus">${tool('plus','เพิ่มรายการ','Add entry')}</button>
+        <button type="button" id="ledger-export" data-tool="download">${tool('download','ส่งออก CSV','Export CSV')}</button>
       </div>
       <form id="ledger-filters">
         <label>ประเภท<select id="ledger-kind"><option value="all">ทั้งหมด</option><option value="income">รายรับ</option>
           <option value="expense">รายจ่าย</option><option value="refund">คืนเงิน</option></select></label>
         <label>ตั้งแต่<input id="ledger-start" type="date" required></label>
         <label>ถึง<input id="ledger-end" type="date" required></label>
-        <button>แสดงรายการ</button>
-        <button type="button" id="ledger-reset">เดือนปัจจุบัน</button>
+        <button data-tool="filter">${tool('filter','แสดงผล','Apply')}</button>
+        <button type="button" id="ledger-reset" data-tool="calendar">${tool('calendar','เดือนนี้','This month')}</button>
       </form>
     </section>
     <form id="history-toolbar" hidden>
       <div class="history-status workspace-menu" role="group" aria-label="สถานะการเข้าพัก">
-        <button type="button" data-status="all" aria-pressed="true">ทั้งหมด</button>
-        <button type="button" data-status="checked_in" aria-pressed="false">กำลังเข้าพัก</button>
-        <button type="button" data-status="completed" aria-pressed="false">กลับบ้านแล้ว</button>
+        <button type="button" data-status="all" aria-pressed="true" data-tool="list">${tool('list','ทั้งหมด','All')}</button>
+        <button type="button" data-status="checked_in" aria-pressed="false" data-tool="current">${tool('current','กำลังพัก','Staying')}</button>
+        <button type="button" data-status="completed" aria-pressed="false" data-tool="home">${tool('home','กลับบ้าน','Home')}</button>
       </div>
       <label>ตั้งแต่<input type="date" id="history-start" required></label>
       <label>ถึง<input type="date" id="history-end" required></label>
       <label>เลขเข้าพัก ชื่อลูกค้า หรือชื่อสุนัข<input type="search" id="history-search" maxlength="120"></label>
-      <button>ค้นหา</button>
+      <button data-tool="search" data-icon-only>${tool('search','ค้นหา','Search',true)}</button>
     </form>
     <div id="coupon-toolbar" class="calendar-toolbar" hidden>
       <label>สถานะคูปอง<select id="coupon-group"><option value="active">ใช้งานอยู่</option>
         <option value="used">ใช้แล้ว</option><option value="expired">หมดอายุ</option></select></label>
-      <button id="coupon-add" type="button" disabled>สร้างคูปอง</button>
+      <button id="coupon-add" type="button" disabled data-tool="plus">${tool('plus','สร้างคูปอง','New coupon')}</button>
     </div>
     <p id="message" role="status"></p><div id="stays"></div>
     <button id="more" type="button" hidden>โหลดเพิ่มเติม</button></main>
     <dialog id="booking-detail" aria-labelledby="booking-title">
-      <h2 id="booking-title">การจองและการเข้าพัก</h2><button type="button" id="close-booking" autofocus>ปิด</button>
+      <h2 id="booking-title">การจองและการเข้าพัก</h2><button type="button" id="close-booking" autofocus data-tool="close" data-icon-only>${tool('close','ปิด','Close',true)}</button>
       <p id="booking-status" role="status"></p>
       <div id="booking-content" aria-live="polite"></div>
     </dialog>
     <dialog id="customer-detail" aria-labelledby="customer-title">
-      <h2 id="customer-title">ข้อมูลลูกค้า</h2><button type="button" id="close-customer" autofocus>ปิด</button>
+      <h2 id="customer-title">ข้อมูลลูกค้า</h2><button type="button" id="close-customer" autofocus data-tool="close" data-icon-only>${tool('close','ปิด','Close',true)}</button>
       <p id="customer-status" role="status"></p>
       <div id="customer-content" aria-live="polite"></div>
     </dialog>
     <dialog id="coupon-dialog" aria-labelledby="coupon-title">
-      <h2 id="coupon-title">จัดการคูปอง</h2><button type="button" id="coupon-close" autofocus>ปิด</button>
+      <h2 id="coupon-title">จัดการคูปอง</h2><button type="button" id="coupon-close" autofocus data-tool="close" data-icon-only>${tool('close','ปิด','Close',true)}</button>
       <p id="coupon-status" role="status"></p><div id="coupon-content"></div>
     </dialog>
     <dialog id="ledger-editor" aria-labelledby="ledger-title">
-      <h2 id="ledger-title">รายรับ–รายจ่าย</h2><button type="button" id="ledger-close" autofocus>ปิด</button>
+      <h2 id="ledger-title">รายรับ–รายจ่าย</h2><button type="button" id="ledger-close" autofocus data-tool="close" data-icon-only>${tool('close','ปิด','Close',true)}</button>
       <div id="ledger-content" aria-live="polite"></div>
     </dialog>
     ${staffFooter(language)}
     <style nonce="${nonce}">${bookingExtraCss}${settingsRecordsCss}.extension-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.extension-fields>label{min-width:0;max-width:100%}.extension-fields input,.extension-fields textarea{box-sizing:border-box;max-width:100%;min-width:0;width:100%}.extension-fields input[type=checkbox]{width:24px;height:24px;margin-right:10px}.extension-wide{grid-column:1/-1}.stay-extension-form{min-width:0;overflow-wrap:anywhere}.sp-pass-metrics{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;background:var(--card,#FFF8EF);border:1px solid var(--border,#E6C6A0);border-radius:16px}.sp-pass-metrics dt{font-size:.875rem;color:var(--text,#4A2915);min-width:0}.sp-pass-metrics dd{margin:0;text-align:right;font-weight:650;min-width:0;overflow-wrap:anywhere}.sp-pass-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin:16px 0}.sp-pass-choices>h4,.sp-pass-choices>p,.sp-pass-choices>button{grid-column:1/-1}.sp-pass-choices article.card{margin:0;padding:16px;border:1px solid var(--border,#E6C6A0);border-radius:18px;background:var(--card,#FFF8EF);box-shadow:0 4px 12px #4a29150b}.sp-pass-choice,.sp-pass-choices article>label:first-child{display:flex;align-items:center;gap:10px;font-weight:650}.sp-pass-choices input[type=checkbox]{width:22px!important;height:22px;flex:0 0 22px;accent-color:#80502D}.sp-pass-choices article>label+label{display:grid;gap:6px;margin-top:12px;font-size:.875rem}.sp-pass-choices input[type=number]{width:100%;box-sizing:border-box;min-height:44px}</style>
-    <script nonce="${nonce}">(${installStaffNavigation.toString()})();(${installCustomerDirectory.toString()})();(${uiFunction("main",main,language)})(${JSON.stringify(uiValues(intakeGroups,language))},${uiFunction("couponScreen",couponScreen,language)},${uiFunction("settingsScreen",settingsScreen,language)},${uiFunction("ledgerScreen",ledgerScreen,language)},${uiFunction("dashboardScreen",dashboardScreen,language)},${uiFunction("reportScreen",reportScreen,language)},${applyStaffTheme.toString()},${JSON.stringify(uiValues(themes,language))},${JSON.stringify(uiValues(ledgerKinds,language))},${JSON.stringify(ledgerCategories)},${canExport},${installCarePhotoViewer.toString()},${uiFunction("accountScreen",accountScreen,language)},${uiFunction("backupScreen",backupScreen,language)},${storedArchive.toString()},${JSON.stringify(language==="en" ? fixedUiLabels : {})},${overnightPricing.toString()},${prepareActivityVideo.toString()},${uploadActivityFile.toString()},${staffCheckoutAction.toString()},
+    <script nonce="${nonce}">const displayDate=(${createDisplayDate.toString()})(document.documentElement.lang);(${installStaffNavigation.toString()})();(${installCustomerDirectory.toString()})();(${uiFunction("main",main,language)})(${JSON.stringify(uiValues(intakeGroups,language))},${uiFunction("couponScreen",couponScreen,language)},${uiFunction("settingsScreen",settingsScreen,language)},${uiFunction("ledgerScreen",ledgerScreen,language)},${uiFunction("dashboardScreen",dashboardScreen,language)},${uiFunction("reportScreen",reportScreen,language)},${applyStaffTheme.toString()},${JSON.stringify(uiValues(themes,language))},${JSON.stringify(uiValues(ledgerKinds,language))},${JSON.stringify(ledgerCategories)},${canExport},${installCarePhotoViewer.toString()},${uiFunction("accountScreen",accountScreen,language)},${uiFunction("backupScreen",backupScreen,language)},${storedArchive.toString()},${JSON.stringify(language==="en" ? fixedUiLabels : {})},${overnightPricing.toString()},${prepareActivityVideo.toString()},${uploadActivityFile.toString()},${staffCheckoutAction.toString()},
     ${stayPassPreview && isAdmin ? passCheckoutUi.toString() : "null"},${stayPassPreview && isAdmin && passCheckoutWrites},
-    ${stayPassPreview && isAdmin ? passExtensionUi.toString() : "null"},${stayPassPreview && isAdmin && passExtensionWrites},${renderFamilySummary.toString()},${mountSectionTabs.toString()},${bookingExtraPanel.toString()},${linkExpiryDisplay.toString()},${stayPassPreview && isAdmin ? bookingPassControls.toString() : "null"},${stayPassPreview && isAdmin && passBookingWrites},${stayPassPreview && isAdmin ? passShorteningUi.toString() : "null"},${stayPassPreview && isAdmin ? pendingPassChangeUi.toString() : "null"},${isAdmin ? familyLinkControls.toString() : "null"},${deliverCareBatch.toString()})</script><script nonce="${nonce}">(${installStaffGoogleAdmin.toString()})();(${installCustomerAdvances.toString()})();(${staffFamilyExperienceUi.toString()})();(${installDailyCare.toString()})(${mountDailyPlanEditor.toString()},${mountDailyCareBoard.toString()});(${installCareCopyAssistant.toString()})();</script>${requiredFieldsMarkup(nonce)}<script nonce="${nonce}">if(document.body.dataset.staffCareOnly==='1'){document.title=(document.documentElement.lang==='en'?'Care desk':'งานดูแลน้อง')+' · Little Paws';document.getElementById('screen-title').textContent=document.documentElement.lang==='en'?'Care desk':'งานดูแลน้อง';const button=document.getElementById('staff-open-care');if(button)button.onclick=()=>document.dispatchEvent(new CustomEvent('daily-care:open'));document.dispatchEvent(new CustomEvent('daily-care:open'));}</script></body></html>`,language), {
+    ${stayPassPreview && isAdmin ? passExtensionUi.toString() : "null"},${stayPassPreview && isAdmin && passExtensionWrites},${renderFamilySummary.toString()},${mountSectionTabs.toString()},${bookingExtraPanel.toString()},${linkExpiryDisplay.toString()},${stayPassPreview && isAdmin ? bookingPassControls.toString() : "null"},${stayPassPreview && isAdmin && passBookingWrites},${stayPassPreview && isAdmin ? passShorteningUi.toString() : "null"},${stayPassPreview && isAdmin ? pendingPassChangeUi.toString() : "null"},${isAdmin ? familyLinkControls.toString() : "null"},${deliverCareBatch.toString()})</script><script nonce="${nonce}">(${installStaffGoogleAdmin.toString()})();(${installCustomerAdvances.toString()})();(${staffFamilyExperienceUi.toString()})();(${installDailyCare.toString()})(${mountDailyPlanEditor.toString()},${mountDailyCareBoard.toString()});(${installCareCopyAssistant.toString()})();</script>${requiredFieldsMarkup(nonce)}</body></html>`,language), {
     headers: {
       "Content-Type":"text/html; charset=utf-8", "Cache-Control":"private, no-store",
       "X-Content-Type-Options":"nosniff",

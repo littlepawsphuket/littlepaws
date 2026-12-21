@@ -13,8 +13,11 @@ const authArgs=s=>s.booking_only?bookingCustomerArgs(s):[s.session_hash,s.access
 const requestKey=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 export async function customerBookingData(env,session){
  const customer=await env.DB.prepare('SELECT name,owner_phone FROM customers WHERE id=? AND archived=0').bind(session.customer_id).first();if(!customer)fail('not_found');
- const dogs=(await env.DB.prepare('SELECT d.id,d.name,d.size,d.profile,p.dog_id IS NOT NULL AS has_photo FROM dogs d LEFT JOIN dog_photos p ON p.dog_id=d.id WHERE d.customer_id=? AND d.archived=0 ORDER BY d.name,d.id').bind(session.customer_id).all()).results;
- return {customer,pets:await Promise.all(dogs.map(async d=>({key:await profileResourceKey(env,session,'booking-pet',d.id),name:d.name,size:d.size,has_photo:!!d.has_photo,breed:JSON.parse(d.profile||'{}').breed||null}))),breeds:await breedDirectory(env.DB)};
+ const [{results:dogs},breeds]=await Promise.all([
+  env.DB.prepare('SELECT d.id,d.name,d.size,d.profile,p.dog_id IS NOT NULL AS has_photo FROM dogs d LEFT JOIN dog_photos p ON p.dog_id=d.id WHERE d.customer_id=? AND d.archived=0 ORDER BY d.name,d.id').bind(session.customer_id).all(),
+  breedDirectory(env.DB)
+ ]);
+ return {customer,pets:await Promise.all(dogs.map(async d=>({key:await profileResourceKey(env,session,'booking-pet',d.id),name:d.name,size:d.size,has_photo:!!d.has_photo,breed:JSON.parse(d.profile||'{}').breed||null}))),breeds};
 }
 export async function addCustomerBookingPet(env,session,input){
  const declared=guardianPetValues(input);
@@ -57,14 +60,27 @@ export async function submitCustomerBooking(env,session,input){
  await env.DB.prepare(`INSERT INTO customer_booking_requests(reference,customer_id,access_id,request_key,request_hash,form,quote,created_at) SELECT ?,?,?,?,?,?,?,? WHERE ${guardFor(session)} AND (SELECT COUNT(*) FROM customer_booking_requests WHERE customer_id=? AND julianday(created_at)>=julianday('now','-1 day'))<20 ON CONFLICT(customer_id,request_key) DO NOTHING`).bind(reference,session.customer_id,session.access_id,input.key,hash,JSON.stringify(priced.form),JSON.stringify({...priced.quote,hash:priced.quote_hash}),at,...authArgs(session),session.customer_id).run();
  const row=await env.DB.prepare('SELECT reference,request_hash,status FROM customer_booking_requests WHERE customer_id=? AND request_key=?').bind(session.customer_id,input.key).first();if(!row)fail('request_limit_or_session_changed');if(row.request_hash!==hash)fail('idempotency_conflict');return {status:row.status,reference:row.reference};
 }
-export async function pendingCustomerRequests(db,{start=null,end=null,after=0,limit=50}={}){
+function pendingCountStatement(db){
+ return db.prepare("SELECT (SELECT COUNT(*) FROM customer_booking_requests WHERE status='awaiting_confirmation')+(SELECT COUNT(*) FROM public_booking_intakes WHERE status='awaiting_confirmation' AND converted_request_id IS NULL) AS n").bind();
+}
+export async function pendingRequestCount(db){
+ return (await pendingCountStatement(db).first()).n;
+}
+export async function pendingCustomerRequests(db,{start=null,end=null,after=0,limit=50,showFinance=true}={}){
  if(!Number.isSafeInteger(after)||after<0||!Number.isSafeInteger(limit)||limit<1||limit>1000)fail('invalid');
- const rows=(await db.prepare(`SELECT * FROM (
+ const [{results:rows},totals]=await db.batch([
+  db.prepare(`SELECT * FROM (
  SELECT r.id*2 AS cursor,r.id AS id,r.reference,r.customer_id,c.name AS customer,c.owner_phone,r.form,r.quote,r.created_at FROM customer_booking_requests r JOIN customers c ON c.id=r.customer_id WHERE r.status='awaiting_confirmation'
  UNION ALL SELECT r.id*2+1 AS cursor,'new-'||r.id AS id,r.reference,r.customer_id,json_extract(r.payload,'$.customer.name') AS customer,json_extract(r.payload,'$.customer.phone') AS owner_phone,COALESCE(json_extract(r.payload,'$.form'),'{}') AS form,r.quote,r.created_at FROM public_booking_intakes r WHERE r.status='awaiting_confirmation' AND r.converted_request_id IS NULL
- ) WHERE cursor>? AND (? IS NULL OR json_extract(form,'$.checkout')>=?) AND (? IS NULL OR json_extract(form,'$.checkin')<=?) ORDER BY cursor LIMIT ${limit+1}`).bind(after,start,start,end,end).all()).results;
- const count=(await db.prepare("SELECT (SELECT COUNT(*) FROM customer_booking_requests WHERE status='awaiting_confirmation')+(SELECT COUNT(*) FROM public_booking_intakes WHERE status='awaiting_confirmation' AND converted_request_id IS NULL) AS n").first()).n;
- return {count,items:rows.slice(0,limit).map(r=>({...r,form:JSON.parse(r.form),quote:JSON.parse(r.quote)})),nextAfter:rows.length>limit?rows[limit-1].cursor:null};
+ ) WHERE cursor>? AND (? IS NULL OR json_extract(form,'$.checkout')>=?) AND (? IS NULL OR json_extract(form,'$.checkin')<=?) ORDER BY cursor LIMIT ${limit+1}`).bind(after,start,start,end,end),
+  pendingCountStatement(db)
+ ]);
+ const count=totals.results[0].n;
+ return {count,items:rows.slice(0,limit).map(r=>{
+  const form=JSON.parse(r.form),quote=JSON.parse(r.quote);
+  if(showFinance)return {...r,form,quote};
+  return {...r,form:{checkin:form.checkin,checkout:form.checkout},quote:{lines:(quote?.lines||[]).map(({name})=>({name}))}};
+ }),nextAfter:rows.length>limit?rows[limit-1].cursor:null};
 }
 export async function customerRequestDetail(db,id){
  if(!Number.isSafeInteger(id)||id<1)return null;

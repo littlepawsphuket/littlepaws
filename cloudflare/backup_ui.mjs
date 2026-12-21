@@ -31,6 +31,72 @@ export function backupScreen({node,results,message,storedArchive,back}) {
         status.textContent='เตรียมไฟล์สำรองแล้ว · '+manifest.length+' ไฟล์ กรุณาตรวจไฟล์ในโฟลเดอร์ดาวน์โหลด';
       }catch(error){status.textContent=error.message || 'สำรองไม่สำเร็จ กรุณาลองใหม่';}finally{save.disabled=false;}
     };
+    const optimize=node('button','ปรับวิดีโอเก่าเป็น 720p'),summary=node('p','เก็บต้นฉบับไว้ เปิดหน้านี้ค้างไว้จนเสร็จ ใช้ Wi-Fi และคอมพิวเตอร์เพื่อประหยัดข้อมูล');
+    optimize.type='button';summary.setAttribute('role','status');panel.append(node('hr'),optimize,summary);
+    optimize.onclick=async()=>{
+      optimize.disabled=true;
+      const path='/api/backup/optimize-video';
+      let done=0,failed=0;
+      try{
+        if(!window.compressActivityVideo)await new Promise((ok,fail)=>{
+          const script=document.createElement('script');script.nonce=document.querySelector('script[nonce]').nonce;
+          script.src='/static/activity-compress-v2.js';script.onload=ok;script.onerror=fail;document.head.append(script);
+        });
+        const {ids}=await (await fetch(path)).json();
+        const pending=ids.map((id,i)=>({id,i,tries:0})),active=new Map(),errors=[];
+        const renderStatus=()=>summary.textContent=done+' / '+ids.length+' ✓ · '+failed+' × · '+[...active.values()].join(' · ')+(errors.length?' · '+errors.slice(-2).join(' '):'');
+        async function work(){
+          while(panel.isConnected&&pending.length){
+            const item=pending.shift(),url=path+'?id='+item.id;
+            let stage='GET',timer;
+            const report=text=>{active.set(item.i,'#'+(item.i+1)+' '+text);renderStatus();};
+            try{
+              report('↓');
+              const pieces=[];
+              let size=Infinity,offset=0,type,skip=false;
+              while(offset<size){
+                let part;
+                for(let retry=0;retry<4;retry++){
+                  try{
+                    const end=Math.min(size-1,offset+2097151);
+                    const source=await fetch(url,{headers:{Range:'bytes='+offset+'-'+end},signal:AbortSignal.timeout(25000)});
+                    if(source.status===204){skip=true;break;}
+                    if(source.status!==206||source.redirected)throw Error(String(source.status));
+                    const range=source.headers.get('Content-Range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+                    if(!range||+range[1]!==offset||+range[3]>50000000||+range[3]<=offset||+range[2]!==Math.min(end,+range[3]-1))throw Error('range');
+                    size=+range[3];type=source.headers.get('Content-Type');
+                    const blob=await source.blob();
+                    if(blob.size!==+range[2]-offset+1)throw Error('incomplete');
+                    part=blob;break;
+                  }catch(err){if(retry===3)throw err;}
+                }
+                if(skip)break;
+                pieces.push(part);offset+=part.size;report('↓ '+Math.floor(100*offset/size)+'%');
+              }
+              if(!skip){
+                const file=new File(pieces,'clip.mp4',{type});
+                stage='MP4';
+                report('0%');
+                const result=await Promise.race([window.compressActivityVideo(file,n=>{if(timer)report(n+'%');}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),120000);})]);
+                if(result.size<file.size){
+                  report('↑');stage='POST';
+                  const saved=await fetch(url,{method:'POST',body:result,signal:AbortSignal.timeout(90000)});
+                  if(!saved.ok||!(await saved.json()).saved)throw Error(String(saved.status));
+                }
+              }
+              done++;
+            }catch(error){
+              const detail=(error.name+' '+error.message).slice(0,90);
+              errors.push('#'+(item.i+1)+' '+stage+' '+detail);
+              if(item.tries++<1)pending.push(item);else failed++;
+            }finally{clearTimeout(timer);timer=null;active.delete(item.i);renderStatus();}
+          }
+        }
+        await Promise.all(Array.from({length:matchMedia('(max-width: 700px)').matches?1:3},work));
+        summary.textContent='พร้อมใช้งาน '+done+' / '+ids.length+' · '+'ไม่สำเร็จ '+failed+(failed?' · '+errors.slice(-3).join(' '):'');
+      }catch{summary.textContent='เปิดเครื่องมือไม่สำเร็จ กรุณาเข้าสู่ระบบใหม่';}
+      finally{optimize.disabled=false;}
+    };
     results.replaceChildren(panel);
   }
   return {render};

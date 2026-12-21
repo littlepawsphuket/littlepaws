@@ -7,7 +7,7 @@ const run=async(stay,{fail=false,accept=true}={})=>{
  assert.equal(button.disabled,false);return {calls,reviewed,confirmed,saved,errors};
 };
 for(const stay of [{status:'checked_in',pricing:{stay_pass:{pass_number:'TEST'}}},{status:'checked_in',stay_pass:{}}]){
- const r=await run(stay);assert.equal(r.reviewed,1);assert.equal(r.confirmed,0);assert.equal(r.calls.length,1);assert.equal(r.saved,0);
+ const r=await run(stay);assert.equal(r.calls[0][0],'/api/stays/7?view=checkout-state');assert.equal(r.reviewed,1);assert.equal(r.confirmed,0);assert.equal(r.calls.length,1);assert.equal(r.saved,0);
 }
 let r=await run({status:'checked_in'});assert.equal(r.confirmed,1);assert.equal(r.saved,1);assert.equal(r.calls[1][0],'/api/stays/7/check-out');
 r=await run({status:'checked_in'},{accept:false});assert.equal(r.calls.length,1);assert.equal(r.saved,0);

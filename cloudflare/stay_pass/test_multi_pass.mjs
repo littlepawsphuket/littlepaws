@@ -62,3 +62,106 @@ assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);console.lo
 // Portable recovery must retain the new operation participants and service ordering.
 const {cloudSnapshot}=await import('../cloud_backup.mjs'),{storedArchive}=await import('../portable_archive.mjs'),{mkdtemp,writeFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{execFileSync}=await import('node:child_process'),recovery=await mkdtemp(join(tmpdir(),'multi-pass-recovery-'));
 try{const snapshot=await cloudSnapshot(db);assert(snapshot.rows.stay_pass_operation_members.length>0);assert(snapshot.rows.stay_pass_service_segments.length>0);assert(snapshot.rows.stay_pass_regular_baselines.length>0);const archive=join(recovery,'fixture.zip');await writeFile(archive,new Uint8Array(await storedArchive({'snapshot.json':JSON.stringify(snapshot),'objects.json':'[]'}).arrayBuffer()));execFileSync('python3',['-m','cloudflare.restore_backup',archive,join(recovery,'restored')],{cwd:new URL('../../',import.meta.url),stdio:'pipe'});execFileSync('python3',['-c',"import sqlite3,sys;d=sqlite3.connect(sys.argv[1]);assert not d.execute('pragma foreign_key_check').fetchall();assert d.execute('select count(*) from stay_pass_service_segments').fetchone()[0]>0;assert d.execute('select count(*) from stay_pass_regular_baselines').fetchone()[0]>0;assert d.execute(\"select count(*) from sqlite_master where name='stay_pass_member_guard'\").fetchone()[0]==1",join(recovery,'restored','cloud-recovery.sqlite3')],{stdio:'pipe'});console.log('Multi Pass recovery passed: original cash, individual credit provenance, segment ordering, protective triggers and foreign keys survive portable backup.');}finally{await rm(recovery,{recursive:true,force:true});}
+
+// An empty selection explicitly reserves no new credits. A missing selection would
+// instead automatically consume credits on the linked cards.
+const {recordStayPayment,stayBalance}=await import('../stay_payments.mjs');
+sqlite.exec("ALTER TABLE transactions ADD COLUMN auto_stay INTEGER DEFAULT 0; CREATE TABLE IF NOT EXISTS stay_payment_deletions(stay_id,payment_key)");
+for(const quantity of [15,14]){
+ const {stayId,passId}=await extensionFixture({quantity});
+ const before=await balances(db,passId);
+ const counts=()=>sqlite.prepare('SELECT (SELECT COUNT(*) FROM transactions WHERE stay_id=?) receipts,(SELECT COUNT(*) FROM stay_pass_credit_transactions WHERE pass_id=?) entries').get(stayId,passId);
+ const originalCounts=counts();
+ const request={stayId,checkout:'2027-08-18',checkoutTime:'14:00',passSelections:[]};
+ const quote=await quotePassExtension(db,request,actor,clock);
+ const due=(17-quantity)*40000;
+ assert.equal(quote.review.settlement.extra_covered_units,0);
+ assert.equal(quote.added_cents,due);
+ assert.equal(quote.due_cents,due);
+ const form={...request,key:key(),quoteHash:quote.quote_hash,reason:'Pay the extra days on pickup',payment:null};
+ const saved=await confirmPassExtension(db,form,actor,clock);
+ assert.equal(saved.status,'saved');
+ assert.equal(saved.due_cents,due);
+ assert.equal((await confirmPassExtension(db,form,actor,clock)).replayed,true);
+ assert.deepEqual(counts(),originalCounts);
+ assert.equal((await balances(db,passId)).remaining_units,before.remaining_units);
+ const stay=sqlite.prepare("SELECT s.checkout,s.status,json_extract(s.intake,'$.pickup_time') pickup,"+stayBalance+" due FROM stays s WHERE s.id=?").get(stayId);
+ assert.deepEqual({...stay},{checkout:request.checkout,status:'checked_in',pickup:'14:00',due});
+ const pickup=new Date('2027-08-18T07:00:00Z'),out={stayId,actualCheckoutAt:'2027-08-18T14:00:00+07:00'};
+ assert.equal((await quotePassCheckout(db,out,actor,pickup)).settlement.balance_cents,due);
+ const receipt=await recordStayPayment(db,stayId,{key:key(),amountCents:due,paymentDate:'2027-08-18',receivedTime:'14:00'},actor,pickup);
+ assert.deepEqual(receipt,{status:'saved',due_cents:0});
+ assert.equal((await quotePassCheckout(db,out,actor,pickup)).settlement.balance_cents,0);
+}
+console.log('Deferred daily extensions: exhausted or unselected pass, unchanged credits, existing balance and later receipt reconciled.');
+
+const creditMigration=await readFile(new URL('./migrations/028_extension_credit.sql',import.meta.url),'utf8');
+sqlite.exec(creditMigration);sqlite.exec(creditMigration);
+for(const paid of [0,25000]){
+ const {stayId,passId}=await extensionFixture({quantity:15});
+ const dogId=sqlite.prepare('SELECT dog_id FROM stay_dogs WHERE stay_id=?').get(stayId).dog_id;
+ const base={stayId,checkout:'2027-08-18',checkoutTime:'14:00'};
+ const extend={...base,passSelections:[]},q=await quotePassExtension(db,extend,actor,clock);
+ const deferred=await confirmPassExtension(db,{...extend,key:key(),quoteHash:q.quote_hash,reason:'Pay later',payment:null},actor,clock);
+ assert.equal(deferred.due_cents,80000);
+ const newPass=await buy(dogId);
+ const apply={...base,applyToBalance:true,passSelections:[{passId:newPass}]};
+ const preview=await quotePassExtension(db,apply,actor,clock);
+ assert.equal(preview.covered_cents,80000);
+ assert.equal(preview.due_cents,0);
+ const form={...apply,key:key(),quoteHash:preview.quote_hash,reason:'Use new card on outstanding days',payment:null};
+ await assert.rejects(()=>quotePassExtension(db,{...apply,checkout:'2027-08-19'},actor,clock),/invalid_extension/);
+ await assert.rejects(()=>quotePassExtension(db,{...apply,passSelections:[{passId:a}]},actor,clock),/ineligible_pet/);
+ await assert.rejects(()=>confirmPassExtension(db,{...form,payment:{amountCents:100}},actor,clock),/invalid_extension_payment/);
+ if(paid){
+  assert.equal((await recordStayPayment(db,stayId,{key:key(),amountCents:paid,paymentDate:'2027-08-01',receivedTime:'14:00'},actor,clock)).status,'saved');
+  await assert.rejects(()=>confirmPassExtension(db,form,actor,clock),/extension_confirmation_required/);
+  form.quoteHash=(await quotePassExtension(db,apply,actor,clock)).quote_hash;
+ }
+ const receipts=()=>sqlite.prepare('SELECT count(*) n FROM transactions WHERE stay_id=?').get(stayId).n;
+ const before=receipts();
+ sqlite.exec("CREATE TRIGGER credit_fail BEFORE INSERT ON stay_pass_audit_logs WHEN NEW.action='extension_credit' BEGIN SELECT RAISE(ABORT,'credit_rollback');END");
+ await assert.rejects(()=>confirmPassExtension(db,form,actor,clock),/credit_rollback/);
+ assert.equal((await balances(db,newPass)).remaining_units,60);
+ sqlite.exec('DROP TRIGGER credit_fail');
+ const result=await confirmPassExtension(db,form,actor,clock);
+ assert.equal(result.status,'saved');
+ assert.equal(result.due_cents,paid?5000:0);
+ assert.equal((await confirmPassExtension(db,form,actor,clock)).replayed,true);
+ assert.equal(receipts(),before);
+ assert.equal((await balances(db,newPass)).remaining_units,paid?55:52);
+ assert.equal((await balances(db,passId)).remaining_units,0);
+ const row=sqlite.prepare("SELECT s.status,s.checkout,json_extract(s.intake,'$.pickup_time') pickup,"+stayBalance+" due FROM stays s WHERE s.id=?").get(stayId);
+ assert.deepEqual({...row},{status:'checked_in',checkout:base.checkout,pickup:'14:00',due:result.due_cents});
+ await assert.rejects(()=>quotePassExtension(db,apply,actor,clock),/no_extension_balance/);
+ const follow=await quotePassExtension(db,{...extend,checkout:'2027-08-19'},actor,clock);
+ assert.equal(follow.added_cents,40000);
+ const out={stayId,actualCheckoutAt:'2027-08-18T14:00:00+07:00'};
+ assert.equal((await quotePassCheckout(db,out,actor,new Date('2027-08-18T07:00:00Z'))).settlement.balance_cents,result.due_cents);
+ const early={stayId,actualCheckoutAt:'2027-08-16T14:00:00+07:00'};
+ const earlyQuote=await quotePassCheckout(db,early,actor,new Date('2027-08-16T07:00:00Z'));
+ assert.equal(earlyQuote.settlement.restored_units,paid?5:8);
+}
+{
+ const {stayId,passId}=await extensionFixture({quantity:15});
+ const dogId=sqlite.prepare('SELECT dog_id FROM stay_dogs WHERE stay_id=?').get(stayId).dog_id;
+ const base={stayId,checkout:'2027-08-18',checkoutTime:'14:00'};
+ async function save(request){
+  const preview=await quotePassExtension(db,request,actor,clock);
+  return confirmPassExtension(db,{...request,key:key(),quoteHash:preview.quote_hash,reason:'Split extension',payment:null},actor,clock);
+ }
+ assert.equal((await save({...base,passSelections:[]})).due_cents,80000);
+ const first=await buy(dogId),second=await buy(dogId);
+ assert.equal((await save({...base,applyToBalance:true,passSelections:[{passId:first,units:4}]})).due_cents,40000);
+ assert.equal((await save({...base,applyToBalance:true,passSelections:[{passId:second}]})).due_cents,0);
+ const remaining=()=>Promise.all([passId,first,second].map(async id=>(await balances(db,id)).remaining_units));
+ assert.deepEqual(await remaining(),[0,56,56]);
+ const early={stayId,actualCheckoutAt:'2027-08-17T14:00:00+07:00'},now=new Date('2027-08-17T07:00:00Z');
+ const preview=await quotePassCheckout(db,early,actor,now);
+ assert.equal(preview.settlement.restored_units,4);
+ const result=await confirmPassCheckout(db,{...early,key:key(),quoteHash:preview.quote_hash,confirmed:true,reason:'Picked up one day early',amountCents:0,paymentDate:'2027-08-17',receivedTime:'14:00'},actor,now);
+ assert.equal(result.status,'completed');
+ assert.deepEqual(await remaining(),[0,56,60]);
+ assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+}
+console.log('Extension credit: new pass against unpaid days, no duplicate cash, partial receipts preserved, no date changes, rollback, replay, checkout and early restoration passed.');

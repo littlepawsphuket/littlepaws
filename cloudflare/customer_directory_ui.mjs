@@ -10,6 +10,11 @@ export function installCustomerDirectory(){
  field(toolbar,'sort',t('เรียงตาม','Sort by'),[['latest',t('เข้าพักล่าสุด','Most recent stay')],['spend_desc',t('ยอดใช้จ่าย มาก → น้อย','Spending: high to low')],['spend_asc',t('ยอดใช้จ่าย น้อย → มาก','Spending: low to high')],['visits_desc',t('จำนวนครั้งเข้าพักมากที่สุด','Most completed stays')],['days_desc',t('วันเข้าพักสะสมมากที่สุด','Most nights stayed')],['oldest_visit',t('ไม่ได้กลับมานานที่สุด','Longest since last stay')],['newest',t('เพิ่มลูกค้าใหม่ล่าสุด','Newest customers')],['name',t('ชื่อลูกค้า ก–ฮ / A–Z','Customer name A–Z')]]);
  const advancedButton=Object.assign(node('button',t('ตัวกรองเพิ่มเติม','More filters')),{type:'button'});advancedButton.setAttribute('aria-expanded','false');advancedButton.setAttribute('aria-controls','customer-filter-advanced');toolbar.append(advancedButton);
  const clear=Object.assign(node('button',t('ล้างตัวกรอง','Clear filters')),{type:'button',className:'customer-clear-filters'});toolbar.append(clear);
+ const filterLabel=document.createElement('span');advancedButton.replaceChildren(filterLabel);
+ for(const [control,icon] of [[advancedButton,'filter'],[clear,'close']]){
+  const template=document.getElementById('tool-'+icon);
+  if(template){control.prepend(template.content.cloneNode(true));control.dataset.tool=icon;}
+ }
  const panel=node('div');panel.id='customer-filter-advanced';panel.hidden=true;panel.className='customer-filter-advanced';form.append(panel);
  field(panel,'membership',t('ระดับสมาชิก','Membership'),[['all',t('ทุกระดับ','All tiers')],['member','Paws Member'],['vip','Paws VIP'],['vip_expiring',t('VIP หมดอายุใน 30 วัน','VIP expires within 30 days')]]);
  field(panel,'recency',t('การกลับมาเข้าพัก','Stay history'),[['all',t('ทั้งหมด','All')],['visited',t('เคยเข้าพักแล้ว','Has stayed')],['never',t('ยังไม่เคยเข้าพัก','Has not stayed')],...['30','60','90'].map(n=>[n,t('ไม่ได้กลับมาเกิน '+n+' วัน','No visit in '+n+' days')])]);
@@ -19,7 +24,7 @@ export function installCustomerDirectory(){
  const apply=Object.assign(node('button',t('ใช้ตัวกรอง','Apply filters')),{type:'submit'});panel.append(apply);
  const hint=node('p',t('ยอดใช้จ่าย = รับชำระสุทธิหักเงินฝากที่ยังไม่ได้ใช้ · รวมการซื้อ Stay Pass · ไม่บวกซ้ำเมื่อนำเงินฝากไปชำระ','Spending = net receipts less unused deposits · includes Stay Pass purchases · applying deposits is not counted twice'));hint.className='customer-spend-note';form.append(hint);
  const count=node('p');count.id='customer-filter-count';count.setAttribute('role','status');count.setAttribute('aria-live','polite');root.append(count);
- function sync(){quickButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.segment===segment.value)));const values=new FormData(form),number=[...values].filter(([k,v])=>k!=='sort'&&v!==''&&v!=='all').length;advancedButton.textContent=t('ตัวกรองเพิ่มเติม','More filters')+(number?' · '+number:'');clear.hidden=!number&&form.elements.sort.value==='latest'&&!document.getElementById('booking-query').value;}
+ function sync(){quickButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.segment===segment.value)));const values=new FormData(form),number=[...values].filter(([k,v])=>k!=='sort'&&v!==''&&v!=='all').length;filterLabel.textContent=t('ตัวกรองเพิ่มเติม','More filters')+(number?' · '+number:'');clear.hidden=!number&&form.elements.sort.value==='latest'&&!document.getElementById('booking-query').value;}
  function notify(){sync();document.dispatchEvent(new CustomEvent('customer-directory-change'));}
  advancedButton.onclick=()=>{panel.hidden=!panel.hidden;advancedButton.setAttribute('aria-expanded',String(!panel.hidden));};
  form.onsubmit=e=>{e.preventDefault();const low=form.elements.min,high=form.elements.max;high.setCustomValidity(low.value!==''&&high.value!==''&&Number(low.value)>Number(high.value)?t('ยอดสูงสุดต้องไม่น้อยกว่ายอดเริ่มต้น','Maximum must be at least the minimum'):'');if(form.reportValidity())notify();};

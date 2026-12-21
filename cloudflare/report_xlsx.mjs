@@ -95,7 +95,7 @@ export function reportWorkbook(report) {
         }).format(new Date(value + "T00:00:00Z"))
       : "—";
   const value = (value, type) =>
-    type === "date" ? date(value) : type === "money" ? value / 100 : value;
+    value == null ? "" : type === "date" ? date(value) : type === "money" ? value / 100 : value;
   const summary = [
     [report.title],
     [date(report.start) + " – " + date(report.end)],
@@ -125,7 +125,7 @@ export function reportWorkbook(report) {
     sheets.push({
       name: "Monthly",
       rows: [
-        ["Month", ...report.chart.series],
+        [report.chart.label || "Month", ...report.chart.series],
         ...report.chart.months.map((item) => [
           item.month,
           ...item.values.map((amount) => value(amount, report.chart.type)),

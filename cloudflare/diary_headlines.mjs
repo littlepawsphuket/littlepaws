@@ -30,11 +30,15 @@ export function nextDiaryHeadline(previous,count,random=Math.random){
 // Serialized into the existing private gallery script. Stores only copy IDs.
 export function installDiaryHeadline(headlines,choose){
  const heading=document.querySelector('[data-diary-heading]');if(!heading||!headlines.length)return;
- const key='little-paws:diary-headlines:v1';
+ const englishOnly=document.documentElement.lang==='en';
+ const key='little-paws:diary-headlines:v1:'+(englishOnly?'en':'mixed');
+ const count=englishOnly?headlines.length:headlines.length*2;
  const random=()=>{try{return crypto.getRandomValues(new Uint32Array(1))[0]/4294967296;}catch{return Math.random();}};
  function rotate(){let previous;try{previous=JSON.parse(localStorage.getItem(key)||'null');}catch{}
-  const result=choose(previous,headlines.length,random);try{localStorage.setItem(key,JSON.stringify(result.state));}catch{}
-  const lines=headlines[result.index]?.[document.documentElement.lang==='en'?'en':'th'];if(!lines)return;
+  const result=choose(previous,count,random);try{localStorage.setItem(key,JSON.stringify(result.state));}catch{}
+  const lang=englishOnly||result.index>=headlines.length?'en':'th';
+  const lines=headlines[result.index%headlines.length]?.[lang];if(!lines)return;
+  heading.lang=lang;
   const first=document.createElement('span'),br=document.createElement('br'),second=document.createElement('em');first.textContent=lines[0];second.textContent=lines[1];heading.replaceChildren(first,br,second);heading.dataset.diaryIndex=String(result.index);
  }
  // Prevent duplicate picks when the same browser opens several tabs together.

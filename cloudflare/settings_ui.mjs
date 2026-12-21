@@ -16,7 +16,7 @@ export function settingsScreen({node,results,message,themeLabels,thaiDate,reload
   const money=value=>new Intl.NumberFormat(en?'en-GB':'th-TH',{style:'currency',currency:'THB'}).format(value/100);
 
 
-  const button = (text) => Object.assign(node("button",text),{type:"button"});
+  const button = (text,icon) => Object.assign(node("button",text,icon),{type:"button"});
   const field = (label, input) => {
     const element = node("label",label);
     element.append(input);
@@ -179,17 +179,17 @@ export function settingsScreen({node,results,message,themeLabels,thaiDate,reload
       menu.append(tab);
     }
     const tools=grid("settings-tools");
-    const ledger = button("รายรับ–รายจ่าย");
+    const ledger = button('รายรับ–รายจ่าย','pass');
     ledger.onclick = openLedger;
     tools.append(ledger);
-    const coupons = button("คูปอง");
+    const coupons = button('คูปอง','ticket');
     coupons.onclick = openCoupons;
-    const reports = button("รายงาน");
+    const reports = button('รายงาน','list');
     reports.onclick = openReports;
     tools.append(reports);
     tools.append(coupons);
-    const users=button('ผู้ใช้งาน');users.onclick=openUsers;tools.append(users);
-    const backup=button('สำรองข้อมูล');backup.onclick=openBackup;tools.append(backup);
+    const users=button('ผู้ใช้งาน','customers');users.onclick=openUsers;tools.append(users);
+    const backup=button('สำรองข้อมูล','download');backup.onclick=openBackup;tools.append(backup);
     const guide=Object.assign(node('a','คู่มือการใช้งาน'),{href:'/api/manual/usage.html',target:'_blank',rel:'noopener'});tools.append(guide);
     const refresh = button("โหลดการตั้งค่าล่าสุด");
     refresh.onclick = () => { message.textContent = ""; reload(); };

@@ -14,7 +14,7 @@ const sqlite=new DatabaseSync(':memory:');sqlite.exec(`PRAGMA foreign_keys=ON;
  CREATE TABLE dog_photos(dog_id,object_key);
  CREATE TABLE stay_dogs(stay_id,dog_id);INSERT INTO stay_dogs VALUES(1,1),(2,2),(3,3);
  CREATE TABLE care_events(id INTEGER PRIMARY KEY,stay_id,dog_id,customer_visible,cloud_revision,kind,activity_label,recorded_at,note,cloud_create_key TEXT UNIQUE);
- CREATE TABLE care_photos(id INTEGER PRIMARY KEY,event_id REFERENCES care_events(id) ON DELETE CASCADE,object_key TEXT UNIQUE,cloud_upload_key TEXT UNIQUE);
+ CREATE TABLE care_photos(id INTEGER PRIMARY KEY,event_id REFERENCES care_events(id) ON DELETE CASCADE,object_key TEXT,cloud_upload_key TEXT UNIQUE);
  CREATE TABLE system_settings(key PRIMARY KEY,value);CREATE TABLE care_share_links(stay_id,dog_id,token,view_count DEFAULT 0);
 `);
 sqlite.exec(await readFile(new URL('./care_activity_counts.sql',import.meta.url),'utf8'));
@@ -24,25 +24,33 @@ const actor={id:1,email:'staff@example.test'},revision=crypto.randomUUID(),sourc
 sqlite.prepare('INSERT INTO care_events VALUES(1,1,1,1,?,\'custom\',\'เดินเล่น\',\'2026-12-01T12:00:00+07:00\',\'เดินเล่นสนุกมากครับ\',NULL)').run(revision);
 const photoKey='care/1.jpg',videoKey='care/videos/'+crypto.randomUUID()+'.mp4',posterKey='care/videos/'+crypto.randomUUID()+'.jpg';
 sqlite.prepare('INSERT INTO care_photos VALUES(1,1,?,NULL)').run(photoKey);sqlite.prepare('INSERT INTO care_videos VALUES(1,1,?,?,100,10000,\'video/mp4\',\'avc1\',\'original-video\')').run(videoKey,posterKey);
-const objects=new Map([[photoKey,Buffer.from('photo')],[videoKey,Buffer.from('validated video')],[posterKey,Buffer.from('poster')]]);let puts=0,onPut=null;
-const media={async get(key){const value=objects.get(key);return value?{body:new Response(value).body}:null;},async put(key,body){assert.ok(body instanceof ReadableStream,'copy streams bytes without buffering Worker memory');objects.set(key,Buffer.from(await new Response(body).arrayBuffer()));puts++;if(onPut)await onPut();},async delete(key){objects.delete(key);}};
+sqlite.exec(await readFile(new URL('./care_video_hearts.sql',import.meta.url),'utf8'));
+sqlite.exec("CREATE UNIQUE INDEX old_video_key ON care_videos(object_key)");
+sqlite.exec("INSERT INTO care_video_hearts VALUES(1,'today')");
+sqlite.exec(await readFile(new URL('./care_shared.sql',import.meta.url),'utf8'));
+assert.equal(sqlite.prepare('SELECT video_id FROM care_video_hearts').get().video_id,1);
+assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+const objects=new Map([[photoKey,Buffer.from('photo')],[videoKey,Buffer.from('validated video')],[posterKey,Buffer.from('poster')]]);let puts=0,onHead=null;
+const media={async head(key){if(onHead)onHead();return objects.has(key)?{}:null;},async get(key){const value=objects.get(key);return value?{body:new Response(value).body}:null;},async put(key,body){assert.ok(body instanceof ReadableStream,'copy streams bytes without buffering Worker memory');objects.set(key,Buffer.from(await new Response(body).arrayBuffer()));puts++;if(onHead)await onHead();},async delete(key){objects.delete(key);}};
+assert.equal((await careBatchTargets(db,actor)).total,2);
 assert.deepEqual((await careBatchTargets(db,actor)).targets.map(t=>t.dog_id),[1,2]);assert.equal((await careBatchTargets(db,{id:2,email:'inactive@example.test'})).targets.length,0);
 assert.equal((await copyCareEvent(db,media,3,3,form,actor)).status,'conflict');assert.equal((await copyCareEvent(db,media,2,1,form,actor)).status,'conflict');assert.equal((await copyCareEvent(db,media,2,2,form,{id:2,email:'inactive@example.test'})).status,'conflict');assert.equal(puts,0);
 assert.equal((await copyCareEvent(db,media,2,2,{...form,source:{...source,revision:crypto.randomUUID()}},actor)).status,'conflict');
-const copied=await copyCareEvent(db,media,2,2,form,actor);assert.equal(copied.status,'saved');assert.equal(puts,3);
+const copied=await copyCareEvent(db,media,2,2,form,actor);assert.equal(copied.status,'saved');assert.equal(puts,0);
 const event=sqlite.prepare('SELECT * FROM care_events WHERE id=?').get(copied.eventId);for(const key of ['note','kind','activity_label','recorded_at','customer_visible'])assert.equal(event[key],sqlite.prepare('SELECT * FROM care_events WHERE id=1').get()[key]);
-const p=sqlite.prepare('SELECT * FROM care_photos WHERE event_id=?').get(copied.eventId),v=sqlite.prepare('SELECT * FROM care_videos WHERE event_id=?').get(copied.eventId);assert.notEqual(p.object_key,photoKey);assert.notEqual(v.object_key,videoKey);assert.notEqual(v.poster_key,posterKey);assert.deepEqual(objects.get(p.object_key),objects.get(photoKey));assert.equal(v.duration_ms,10000);
-assert.equal((await copyCareEvent(db,media,2,2,form,actor)).eventId,copied.eventId);assert.equal(puts,3,'retry does not copy or upload again');
-// Cancelling a target while the stream is in flight must publish no partial post.
-onPut=()=>sqlite.exec("UPDATE stays SET cancelled_at='2026-12-08' WHERE id=2");const before=objects.size;assert.equal((await copyCareEvent(db,media,2,2,{...form,key:'b'.repeat(32)},actor)).status,'conflict');assert.equal(objects.size,before);onPut=null;sqlite.exec('UPDATE stays SET cancelled_at=NULL WHERE id=2');
+const p=sqlite.prepare('SELECT * FROM care_photos WHERE event_id=?').get(copied.eventId),v=sqlite.prepare('SELECT * FROM care_videos WHERE event_id=?').get(copied.eventId);assert.equal(p.object_key,photoKey);assert.equal(v.object_key,videoKey);assert.equal(v.poster_key,posterKey);assert.deepEqual(objects.get(p.object_key),objects.get(photoKey));assert.equal(v.duration_ms,10000);
+assert.equal((await copyCareEvent(db,media,2,2,form,actor)).eventId,copied.eventId);assert.equal(puts,0,'retry does not copy or upload again');
+// Cancelling a target while the metadata check is in flight must publish no partial post.
+onHead=()=>sqlite.exec("UPDATE stays SET cancelled_at='2026-12-08' WHERE id=2");const before=objects.size;assert.equal((await copyCareEvent(db,media,2,2,{...form,key:'b'.repeat(32)},actor)).status,'conflict');assert.equal(objects.size,before);onHead=null;sqlite.exec('UPDATE stays SET cancelled_at=NULL WHERE id=2');
 // Source edits/removals during upload also prevent publishing a mixed snapshot.
-onPut=()=>sqlite.exec('DELETE FROM care_photos WHERE id=1');assert.equal((await copyCareEvent(db,media,2,2,{...form,key:'c'.repeat(32)},actor)).status,'conflict');assert.equal(objects.size,before);onPut=null;sqlite.prepare('INSERT INTO care_photos VALUES(1,1,?,NULL)').run(photoKey);
-// Failed storage cleans staged files and does not create an empty target post.
-const missingMedia={...media,get:async()=>null};await assert.rejects(()=>copyCareEvent(db,missingMedia,2,2,{...form,key:'d'.repeat(32)},actor),/media_unavailable/);assert.equal(sqlite.prepare('SELECT count(*) n FROM care_events').get().n,2);
+onHead=()=>sqlite.exec('DELETE FROM care_photos WHERE id=1');assert.equal((await copyCareEvent(db,media,2,2,{...form,key:'c'.repeat(32)},actor)).status,'conflict');assert.equal(objects.size,before);onHead=null;sqlite.prepare('INSERT INTO care_photos VALUES(1,1,?,NULL)').run(photoKey);
+// Missing storage and does not create an empty target post.
+const missingMedia={...media,head:async()=>null};await assert.rejects(()=>copyCareEvent(db,missingMedia,2,2,{...form,key:'d'.repeat(32)},actor),/media_unavailable/);assert.equal(sqlite.prepare('SELECT count(*) n FROM care_events').get().n,2);
 // Private source stays private. Separate copies can be edited/deleted independently.
 sqlite.exec('UPDATE care_events SET customer_visible=0 WHERE id=1');const privateCopy=await copyCareEvent(db,media,2,2,{...form,key:'e'.repeat(32)},actor);assert.equal(sqlite.prepare('SELECT customer_visible FROM care_events WHERE id=?').get(privateCopy.eventId).customer_visible,0);
-assert.equal(await removeCarePhoto(db,media,{stayId:2,dogId:2,eventId:copied.eventId,photoId:p.id},actor,{key:p.object_key,revision:copied.revision}),'saved');assert.ok(objects.has(photoKey));assert.ok(!objects.has(p.object_key));
-assert.equal(await writeCareEvent(db,media,1,1,{action:'remove-event',eventId:1,revision},actor),'saved');assert.ok(objects.has(v.object_key));assert.ok(objects.has(v.poster_key));assert.ok(!objects.has(videoKey));
+assert.equal(await removeCarePhoto(db,media,{stayId:2,dogId:2,eventId:copied.eventId,photoId:p.id},actor,{key:p.object_key,revision:copied.revision}),'saved');assert.ok(objects.has(photoKey));
+assert.equal(await writeCareEvent(db,media,1,1,{action:'remove-event',eventId:1,revision},actor),'saved');assert.ok(objects.has(v.object_key));assert.ok(objects.has(v.poster_key));assert.ok(objects.has(photoKey));
+assert.ok(await staffCarePhoto(db,media,2,2,sqlite.prepare('SELECT id FROM care_photos WHERE event_id=?').get(privateCopy.eventId).id));
 // Exercise the real Worker dispatch, trusted staff context and CSRF boundary.
 sqlite.exec("ALTER TABLE app_users ADD COLUMN display_name TEXT;ALTER TABLE app_users ADD COLUMN session_version INTEGER DEFAULT 0;ALTER TABLE app_users ADD COLUMN needs_password INTEGER DEFAULT 0;");
 const staffEnv={DB:db,MEDIA:media,ACCESS_AUDIENCE:'synthetic-bulk'},ctx={access:{aud:'synthetic-bulk',getIdentity:async()=>({email:actor.email})}};
@@ -60,7 +68,7 @@ assert.equal((await probe()).status,'pending');
 assert.equal(puts,beforeProbe);
 const routeResult=await route('/api/stays/1/dogs/1/timeline',requestOptions);assert.equal(routeResult.status,200);const saved=await routeResult.json();assert.equal(saved.status,'saved');assert.equal((await probe()).eventId,saved.eventId);
 assert.equal((await (await route('/api/stays/1/dogs/1/timeline',requestOptions)).json()).eventId,saved.eventId);
-console.log('Bulk care passed: active dogs and authorized staff only; identical text/time/visibility and streamed independent photos/videos/posters; no duplicate retry; cancellation/source-mutation races; storage failure cleanup; private inheritance and independent deletion. In-memory synthetic records only.');
+console.log('Bulk care passed: active dogs and authorized staff only; identical text/time/visibility and shared photos/videos/posters; no duplicate retry; cancellation/source-mutation races; missing media; private inheritance and independent deletion. In-memory synthetic records only.');
 
 const create={action:'add-event',activity:'walk',day:'2026-12-01',time:'12:01',note:'Synthetic',visible:false,key:'9'.repeat(32)};
 const added=await writeCareEvent(db,media,1,1,create,actor);
@@ -71,6 +79,11 @@ assert.deepEqual(sqlite.prepare('SELECT staff_id,activity,uses FROM care_activit
 sqlite.exec("INSERT INTO care_activity_counts VALUES(1,date('now','+7 hours','-30 days'),'play',20),(2,date('now','+7 hours'),'medicine',30),(1,date('now','+7 hours','-29 days'),'rest',2)");
 const ranking=await (await route('/api/stays/1/dogs/1/timeline')).json();
 assert.deepEqual(ranking.frequent,['rest','walk']);
+const editor=await (await route('/api/stays/1/dogs/1/timeline?view=editor')).json();
+assert.deepEqual(editor,{editor:true,options:ranking.options,frequent:ranking.frequent,templates:ranking.templates,templates_en:ranking.templates_en});
+assert.equal((await route('/api/stays/1/dogs/2/timeline?view=editor')).status,404);
+assert.equal((await (await route('/api/stays/3/dogs/3/timeline?view=editor')).json()).status,'completed');
+assert.deepEqual((await (await route('/api/stays/1/dogs/1/timeline?view=editor&preview=1')).json()).frequent,[]);
 assert.deepEqual((await (await route('/api/stays/1/dogs/1/timeline?preview=1')).json()).frequent,[]);
 console.log('Passed creation counts, 30-day boundary, retry, edit, staff isolation and preview visibility.');
 export const bulkFixture={db,sqlite,media,objects,actor};

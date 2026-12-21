@@ -60,6 +60,6 @@ export async function consumedSegments(db,bookingId,fallback){
 }
 export async function serviceUsage(db,bookingId,passes,{extra=[],restore=[],held=false}={}){
  const rows=(await db.prepare('SELECT pass_id,SUM(consumed_units) used,SUM(reserved_units) held FROM stay_pass_booking_allocations WHERE booking_id=? GROUP BY pass_id').bind(bookingId).all()).results;
- const lots=(await db.prepare('SELECT id,pass_id FROM stay_pass_credit_lots WHERE pass_id IN(SELECT value FROM json_each(?))').bind(JSON.stringify(passes.map(p=>p.id))).all()).results;
+ const lots=extra.length||restore.length ? (await db.prepare('SELECT id,pass_id FROM stay_pass_credit_lots WHERE pass_id IN(SELECT value FROM json_each(?))').bind(JSON.stringify(passes.map(p=>p.id))).all()).results : [];
  return passes.map(p=>({pass_id:p.id,pass_number:p.pass_number,units:(rows.find(r=>r.pass_id===p.id)?.[held?'held':'used']||0)+extra.filter(l=>lots.some(v=>v.id===(l.lotId??l.lot_id)&&v.pass_id===p.id)).reduce((n,l)=>n+l.units,0)-restore.filter(l=>lots.some(v=>v.id===l.lot_id&&v.pass_id===p.id)).reduce((n,l)=>n+l.units,0)})).filter(p=>p.units>0);
 }

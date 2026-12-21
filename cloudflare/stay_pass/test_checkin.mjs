@@ -4,7 +4,7 @@ import {quoteSale,recordPaidSale} from './sales.mjs';
 import assert from 'node:assert/strict';
 import {sqlite,db,actor,staff,key,bookingPass,matchDog} from './test_foundation.mjs';
 import {quotePassBooking,convertPassBooking} from './booking.mjs';
-import {quotePassCheckin,checkInPassBooking} from './checkin.mjs';
+import {bookingPassPreview,quotePassCheckin,checkInPassBooking} from './checkin.mjs';
 import {checkInTerms} from '../check_in.mjs';
 import {balances} from './credits.mjs';
 const clock=new Date('2027-03-01T07:00:00Z');
@@ -24,6 +24,8 @@ const converted=await convertPassBooking(db,request,actor,clock);assert.equal(co
 assert.equal(sqlite.prepare('SELECT agreed_total FROM appointments WHERE id=7').get().agreed_total,625);assert.equal(sqlite.prepare('SELECT original_total_cents FROM stay_pass_booking_links WHERE booking_id=7').get().original_total_cents,900000);assert.equal(sqlite.prepare('SELECT count(*) n FROM transactions').get().n,cashBefore);
 assert.throws(()=>sqlite.exec('UPDATE appointments SET agreed_total=100 WHERE id=7'),/stay_pass_booking_locked/);assert.throws(()=>sqlite.exec('UPDATE appointment_dogs SET nightly_rate_cents=1 WHERE appointment_id=7'),/stay_pass_booking_locked/);
 const ready=await quotePassCheckin(db,7,actor,clock);assert.equal(ready.balance_cents,52500);assert.equal(ready.credit_units,60);
+assert.deepEqual(await bookingPassPreview(db,7,actor,clock),ready);
+await assert.rejects(()=>bookingPassPreview(db,7,staff,clock),/forbidden/);
 const form={accepted:true,language:'th',version:checkInTerms('th').version,signature:[[[10,10],[70,70]]],revision:ready.booking_revision,
  arrivalDay:'2027-03-01',arrivalTime:'13:00',pickupDay:'2027-03-17',pickupTime:'16:00',quantity100:1600,pricingVersion:1,
  expectedBalance:52500,amountCents:20000,paymentDate:'2027-03-01',receivedTime:'14:01',key:key(),intake:{},passQuoteHash:ready.quote_hash};

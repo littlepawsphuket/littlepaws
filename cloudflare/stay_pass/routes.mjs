@@ -1,3 +1,4 @@
+import {recordDesk} from '../business_tracking.mjs';
 import {capturePassHtml,captureImageHeaders} from './touch_image.mjs';
 import {localPassDocument} from './local_document.mjs';
 import {quotePendingPassChange,confirmPendingPassChange,quotePendingPassDelete,confirmPendingPassDelete} from './pending_changes.mjs';
@@ -56,7 +57,7 @@ async function body(request){
  const reader=request.body?.getReader();if(!reader)return null;let total=0;const chunks=[];
  try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>98304){await reader.cancel();return null;}chunks.push(value);}const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:null;}catch{return null;}finally{reader.releaseLock();}
 }
-export async function stayPassRoute(request,env,actor,{theme='classic',lang='th'}={}){
+export async function stayPassRoute(request,env,actor,{ctx,theme='classic',lang='th'}={}){
  if(!stayPassEnabled(env))return json({error:'not_found'},404);
  if(!actor?.is_admin)return json({error:'admin_required'},403);
  const url=new URL(request.url),path=url.pathname;
@@ -169,9 +170,20 @@ export async function stayPassRoute(request,env,actor,{theme='classic',lang='th'
    result={status:'ready',...pricePreview(input.config,prices)};
   }else if(path.endsWith('/policies'))result=await savePolicyDraft(env.DB,input,actor);
   else result=path.endsWith('/plans')?await savePlan(env.DB,input,actor):await savePrice(env.DB,input,actor);
-  if(result.status==='saved'&&path==='/api/stay-pass/checkout-confirm')await queueServiceRewards(env,{stayId:input.stayId},actor);
+  if(result.status==='completed'&&path==='/api/stay-pass/checkout-confirm'){
+    if(!result.replayed){
+      const stats=recordDesk(env.DB,'out',input.stayId,actor);
+      if(ctx?.waitUntil)ctx.waitUntil(stats);else await stats;
+    }
+    await queueServiceRewards(env,{stayId:input.stayId},actor,ctx);
+  }
   if(result.status==='saved'&&path==='/api/stay-pass/refunds/action')await reconcileFinancialRefunds(env,actor);
-  if(result.status==='saved'&&result.passId&&['/api/stay-pass/sales/record','/api/stay-pass/drafts/record','/api/stay-pass/renewals/record'].includes(path))await paidPassRewards(env,result.passId,actor);
+  if(result.status==='saved'&&result.passId&&['/api/stay-pass/sales/record','/api/stay-pass/drafts/record','/api/stay-pass/renewals/record'].includes(path)){
+    const rewards=paidPassRewards(env,result.passId,actor);
+    // Only defer when scheduled reconciliation can recover unfinished sales.
+    if(ctx?.waitUntil && env.REWARDS_AUTO_PROCESS==='1')ctx.waitUntil(rewards);
+    else await rewards;
+  }
   return json(result,result.status==='conflict'?409:200);
  }catch(error){
   if(/no such table.*stay_pass/i.test(String(error)))return json({status:'migration_required'},503);

@@ -11,10 +11,33 @@ export async function balances(db,passId){
   db.prepare(`SELECT id,source_kind,issued_units,remaining_units,reserved_units,refund_held_units,origin_value_cents,expires_at FROM stay_pass_credit_lots WHERE pass_id=? ORDER BY expires_at,id`).bind(passId),
   db.prepare(`SELECT lot_id,SUM(delta_units) AS remaining_units,SUM(delta_reserved) AS reserved_units,SUM(delta_refund_held) AS refund_held_units FROM stay_pass_credit_transactions WHERE pass_id=? GROUP BY lot_id`).bind(passId)
  ]);
+ return reconcileLots(lots.results,ledger.results);
+}
+
+// List views must perform the same ledger check as an individual pass.
+export async function balancesForPasses(db,ids){
+ if(!ids.length)return new Map();
+ const keys=JSON.stringify(ids);
+ const [lots,ledger]=await db.batch([
+  db.prepare(`SELECT pass_id,id,source_kind,issued_units,remaining_units,reserved_units,refund_held_units,origin_value_cents,expires_at
+    FROM stay_pass_credit_lots WHERE pass_id IN (SELECT value FROM json_each(?)) ORDER BY expires_at,id`).bind(keys),
+  db.prepare(`SELECT pass_id,lot_id,SUM(delta_units) AS remaining_units,SUM(delta_reserved) AS reserved_units,SUM(delta_refund_held) AS refund_held_units
+    FROM stay_pass_credit_transactions WHERE pass_id IN (SELECT value FROM json_each(?)) GROUP BY pass_id,lot_id`).bind(keys)
+ ]);
+ const grouped=new Map(ids.map(id=>[id,{lots:[],ledger:[]}]));
+ for(const {pass_id,...lot} of lots.results)grouped.get(pass_id).lots.push(lot);
+ for(const row of ledger.results)grouped.get(row.pass_id).ledger.push(row);
+ return new Map(ids.map(id=>{
+  const rows=grouped.get(id);
+  return [id,reconcileLots(rows.lots,rows.ledger)];
+ }));
+}
+
+function reconcileLots(lots,ledger){
  const totals={remaining_units:0,reserved_units:0,refund_held_units:0,available_units:0};
- for(const l of lots.results){const t=ledger.results.find(r=>r.lot_id===l.id)||{remaining_units:0,reserved_units:0,refund_held_units:0};
+ for(const l of lots){const t=ledger.find(r=>r.lot_id===l.id)||{remaining_units:0,reserved_units:0,refund_held_units:0};
   for(const key of ['remaining_units','reserved_units','refund_held_units']){if(l[key]!==t[key])fail('ledger_mismatch');totals[key]+=l[key];}}
- totals.available_units=totals.remaining_units-totals.reserved_units-totals.refund_held_units;return {...totals,lots:lots.results};
+ totals.available_units=totals.remaining_units-totals.reserved_units-totals.refund_held_units;return {...totals,lots:lots};
 }
 export async function applyCreditOperation(db,input,actor,now=new Date()){
  if(!Number.isSafeInteger(actor?.id)||typeof actor.email!=='string')fail('forbidden');

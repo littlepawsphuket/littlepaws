@@ -41,10 +41,14 @@ export function normalizePayment(payment, now = new Date()) {
   return {amountCents, paymentDate, key, paidAt};
 }
 
-export async function receiveStayPayment(db, stayId, payment, actor, now = new Date()) {
-  if (!Number.isSafeInteger(actor?.id) || typeof actor?.email !== "string" || !actor.email) return "forbidden";
+export async function receiveStayPayment(...args) {
+  return (await recordStayPayment(...args)).status;
+}
+
+export async function recordStayPayment(db, stayId, payment, actor, now = new Date()) {
+  if (!Number.isSafeInteger(actor?.id) || typeof actor?.email !== "string" || !actor.email) return {status:"forbidden"};
   const normalized = normalizePayment(payment, now);
-  if (!Number.isSafeInteger(stayId) || stayId < 1 || !normalized) return "invalid";
+  if (!Number.isSafeInteger(stayId) || stayId < 1 || !normalized) return {status:"invalid"};
   const {amountCents, paymentDate, key, paidAt} = normalized;
 
   // Run the balance test and insert in one statement. The second statement
@@ -58,13 +62,13 @@ export async function receiveStayPayment(db, stayId, payment, actor, now = new D
       WHERE s.id=? AND ${authorizedStaff} AND s.payment_tracking=1 AND s.status!='cancelled' AND s.cancelled_at IS NULL
         AND NOT (${recorded})
         AND ? <= ${stayBalance}`).bind(paymentDate, amountCents, key, paidAt, stayId, ...actorParams, key, key, amountCents),
-    db.prepare(`SELECT (${recorded}) AS recorded, (${authorizedStaff}) AS authorized FROM stays s WHERE s.id=?`).bind(key, key, ...actorParams, stayId),
+    db.prepare(`SELECT (${recorded}) AS recorded, (${authorizedStaff}) AS authorized, ${stayBalance} AS due_cents FROM stays s WHERE s.id=?`).bind(key, key, ...actorParams, stayId),
   ]);
-  if (insert.meta.changes === 1) return "saved";
   const stay = lookup.results[0];
-  if (!stay) return "not_found";
-  if (!stay.authorized) return "forbidden";
-  return stay.recorded ? "duplicate" : "balance_exceeded";
+  if (!stay) return {status:"not_found"};
+  if (!stay.authorized) return {status:"forbidden"};
+  if (insert.meta.changes !== 1 && !stay.recorded) return {status:"balance_exceeded"};
+  return {status:insert.meta.changes === 1 ? "saved" : "duplicate",due_cents:stay.due_cents};
 }
 
 function reasonText(form) {

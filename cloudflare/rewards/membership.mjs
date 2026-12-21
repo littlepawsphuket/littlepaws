@@ -3,8 +3,8 @@ import {adminGuard,actorArgs,digest} from '../stay_pass/repository.mjs';
 import {requireAdmin} from './repository.mjs';
 import {integer,instant,rollingStart,stampExpiry,initialRewards,fail} from './rules.mjs';
 
-export async function spendingProgress(db,member,at){
- at=instant(at);const config=await rewardsConfig(db,at);let start=new Date(rollingStart(at)).toISOString(),end=at,sequence=member.assessment_sequence||0,threshold=config.qualification_cents;
+export async function spendingProgress(db,member,at,config=null){
+ at=instant(at);config??=await rewardsConfig(db,at);let start=new Date(rollingStart(at)).toISOString(),end=at,sequence=member.assessment_sequence||0,threshold=config.qualification_cents;
  if(member.tier==='vip'){
   start=member.vip_starts_at;end=member.vip_expires_at<at?member.vip_expires_at:at;
   const period=member.resolved_period||await db.prepare('SELECT start_sequence,threshold_cents FROM rewards_membership_periods WHERE member_id=? AND starts_at=? AND expires_at=? ORDER BY rowid DESC LIMIT 1').bind(member.id,member.vip_starts_at,member.vip_expires_at).first();

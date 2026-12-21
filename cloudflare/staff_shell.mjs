@@ -10,6 +10,22 @@ const escape = (value) => String(value ?? "").replace(/[&<>"']/g,(letter) =>
 
 export function shellIcon(name) {
   const paths = {
+    plus:'<path d="M5 12h14M12 5v14"/>',
+    close:'<path d="m6 6 12 12M18 6 6 18"/>',
+    prev:'<path d="m15 5-7 7 7 7"/>',
+    next:'<path d="m9 5 7 7-7 7"/>',
+    search:'<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
+    pending:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    list:'<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/>',
+    link:'<path d="m10 13 4-4m-5 1 4-5a5 5 0 0 1 7 7l-3 3m-2-1-4 5a5 5 0 0 1-7-7l3-3"/>',
+    home:'<path d="m2 11 10-8 10 8M5 9v12h5v-7h4v7h5V9"/>',
+    enter:'<path d="M14 4h6v16h-6M3 12h12m-5-5 5 5-5 5"/>',
+    download:'<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>',
+    ticket:'<path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v3m0 3v2m0 3v3"/>',
+    edit:'<path d="m4 16 12-12a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>',
+    archive:'<path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/>',
+    trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
+    filter:'<path d="M3 6h6m4 0h8M3 18h9m4 0h5"/><circle cx="11" cy="6" r="2"/><circle cx="14" cy="18" r="2"/>',
     logout:'<path d="M9 4H4v16h5m6-4 4-4-4-4m-7 4h11"/>',
     user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
     dashboard:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
@@ -105,8 +121,12 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app #ledger-toolbar,.staff-app #coupon-toolbar{background:linear-gradient(155deg,var(--season-card,#fff),#fff 65%);border:1px solid var(--season-border,#eddfce);border-radius:18px;padding:20px;margin:0 0 20px}
   .staff-app .boarding-list article{margin:0;padding:13px;display:grid;align-content:start;box-shadow:0 4px 12px #27463813}
   .staff-app .current-boarding{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
-  .staff-app .boarding-list .upcoming-dog-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px}
-  .staff-app .boarding-list .upcoming-dog-heading>strong{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .staff-app .boarding-list article .current-dog-heading{display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px}
+  .staff-app .boarding-list article .stay-countdown-row{display:grid!important;grid-template-columns:auto minmax(0,1fr);align-items:start!important;gap:8px 12px;width:100%;min-width:0}
+  .staff-app .boarding-list article .stay-countdown-row>div{grid-column:1/-1}
+  .staff-app .boarding-list article .stay-countdown{justify-self:end;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.45;font-size:13px!important;padding:6px 11px;border:1px solid #d8b993;border-radius:18px;color:#603918!important}
+  .staff-app .boarding-list article .stay-countdown[data-urgency=soon]{background:#ffe2a2;border-color:#e4b962;color:#56300c!important}
+  .staff-app .boarding-list article .stay-countdown[data-urgency=today]{background:#804524;border-color:#804524;color:#fff!important}
   /* Keep upcoming photos clipped even when the separate shared stylesheet is unavailable. */
   .staff-app .upcoming-dog-heading .dog-avatar{display:inline-grid;width:64px;height:64px;box-sizing:border-box;overflow:hidden;border-radius:14px;flex:none}
   .staff-app .upcoming-dog-heading .dog-avatar>img{display:block;width:100%;height:100%;object-fit:cover}

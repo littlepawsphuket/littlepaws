@@ -18,6 +18,15 @@ export async function linkedPassBooking(db,bookingId,actor){
 }
 export async function quotePassCheckin(db,bookingId,actor,now=new Date()){
  const link=await linkedPassBooking(db,bookingId,actor);if(!link)fail('not_found');
+ return quoteLinkedPassCheckin(db,bookingId,link,now);
+}
+export async function bookingPassPreview(db,bookingId,actor,now=new Date()){
+ const link=await linkedPassBooking(db,bookingId,actor);
+ if(!link)return null;
+ const quote=await quoteLinkedPassCheckin(db,bookingId,link,now).catch(error=>({status:error.code||'temporarily_unavailable'}));
+ return {pass_number:link.pass_number,cash_cents:link.cash_cents,credit_units:link.snapshot.settlement.covered_units,settlement:link.snapshot.settlement,...quote};
+}
+async function quoteLinkedPassCheckin(db,bookingId,link,now){
  const [booking,pass,allocation,pets,payments,state]=await db.batch([
   db.prepare(`SELECT a.*,${bookingExtrasSql()} extra_cents FROM appointments a WHERE id=?`).bind(bookingId),db.prepare('SELECT p.* FROM stay_passes p JOIN customers c ON c.id=p.customer_id WHERE p.id=? AND c.archived=0').bind(link.pass_id),
   db.prepare('SELECT * FROM stay_pass_booking_allocations WHERE booking_id=? ORDER BY dog_id,lot_id').bind(bookingId),
@@ -34,9 +43,14 @@ export async function quotePassCheckin(db,bookingId,actor,now=new Date()){
  if(allocations.reduce((n,r)=>n+r.reserved_units,0)!==frozen.settlement.covered_units||allocation.results.some(r=>r.consumed_units!==0))fail('ledger_mismatch');
  if(frozen.settlement.rows.some(r=>r.covered_units!==allocations.filter(a=>a.dog_id===r.dog_id).reduce((n,a)=>n+a.reserved_units,0)))fail('ledger_mismatch');
  if(payments.results.some(t=>t.kind!=='income'||t.payment_type!=='deposit'||!Number.isSafeInteger(t.cents)||t.cents<0))fail('existing_payment_review_required');
- const refunded=await bookingCashRefunds(db,bookingId);const deposit=payments.results.reduce((n,t)=>n+t.cents,0)-refunded.refunded_cents;if(!Number.isSafeInteger(deposit)||deposit<0||deposit>link.cash_cents+a.extra_cents)fail('deposit_excess_review_required');
- const warning=await bookingWarnings(db,bookingId,a.checkin,a.checkout,pets.results.map(d=>d.id));if(warning.warnings.length)fail('booking_warning_review_required');
- const ids=await bookingPassIds(db,bookingId);const pool=ids.length>1?await passPool(db,{passId:p.id,selections:ids.map(passId=>({passId})),customerId:a.customer_id,dogIds:pets.results.map(d=>d.id),checkoutAt:frozen.checkout_at,nowAt:now.toISOString()}):null;
+ const [refunded,warning,ids]=await Promise.all([
+  bookingCashRefunds(db,bookingId),
+  bookingWarnings(db,bookingId,a.checkin,a.checkout,pets.results.map(d=>d.id)),
+  bookingPassIds(db,bookingId)
+ ]);
+ const deposit=payments.results.reduce((n,t)=>n+t.cents,0)-refunded.refunded_cents;if(!Number.isSafeInteger(deposit)||deposit<0||deposit>link.cash_cents+a.extra_cents)fail('deposit_excess_review_required');
+ if(warning.warnings.length)fail('booking_warning_review_required');
+ const pool=ids.length>1?await passPool(db,{passId:p.id,selections:ids.map(passId=>({passId})),customerId:a.customer_id,dogIds:pets.results.map(d=>d.id),checkoutAt:frozen.checkout_at,nowAt:now.toISOString()}):null;
  const q={...(pool?{pass_sources:pool.passes}:{}),booking_id:bookingId,pass_id:p.id,pass_number:p.pass_number,pass_revision:p.revision,booking_revision:a.cloud_revision,
   customer_id:a.customer_id,checkin:a.checkin,checkout:a.checkout,charged_nights:a.charged_nights,service:a.service_type,
   checkin_at:frozen.checkin_at,checkout_at:frozen.checkout_at,original_total_cents:link.original_total_cents,cash_cents:link.cash_cents,

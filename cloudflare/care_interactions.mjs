@@ -199,15 +199,17 @@ body .care-heart:is([data-photo],[data-video])[aria-pressed=true] svg{fill:#dc30
 .care-interaction-status{font-size:13px;min-height:0;color:#537062;margin:6px 0}.care-heart-count{display:block;margin:6px 0;color:#a3375b;font-size:13px}
 `;
 
-export async function careNotifications(db,actor) {
+export async function careNotifications(db,actor,countOnly=false) {
   const from=`FROM care_comments c JOIN care_events e ON e.id=c.event_id JOIN stays s ON s.id=e.stay_id
     JOIN dogs d ON d.id=e.dog_id JOIN customers owner ON owner.id=s.customer_id
     WHERE c.author_kind='guardian' AND c.parent_id IS NULL AND s.cancelled_at IS NULL
     AND NOT EXISTS(SELECT 1 FROM care_comment_state state WHERE state.comment_id=c.id AND state.deleted_at IS NOT NULL)
     AND NOT EXISTS(SELECT 1 FROM care_comment_reads r WHERE r.comment_id=c.id AND r.user_id=?) AND ${authorizedStaff}`;
   const identity=[actor.id,actor.id,actor.email];
+  const total=db.prepare(`SELECT COUNT(*) AS unread_count ${from}`).bind(...identity);
+  if(countOnly)return total.first();
   const [count,items]=await db.batch([
-    db.prepare(`SELECT COUNT(*) AS unread_count ${from}`).bind(...identity),
+    total,
     db.prepare(`SELECT c.id,c.body,c.created_at,e.id AS event_id,e.recorded_at,e.activity_label,e.kind,
       e.stay_id,e.dog_id,d.name AS dog_name,owner.name AS customer ${from} ORDER BY c.id DESC LIMIT 30`).bind(...identity),
   ]);
@@ -226,6 +228,13 @@ export async function markCareCommentsRead(db,stayId,dogId,form,actor) {
 }
 
 export const notificationCss=`
+.staff-app .care-notifications .heading{flex-wrap:wrap}
+.staff-app .care-notifications .heading h3{margin-inline-end:auto}
+.staff-app .care-notifications .bell-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start}
+.staff-app .bell-row .care-notification-item{min-width:0;overflow-wrap:anywhere}
+body.staff-app .care-notifications :is(.bell-delete,.bell-clear){width:auto;min-width:44px;min-height:44px;padding:8px;color:#913f33;font-size:14px}
+.staff-app .care-notifications .bell-clear[hidden]{display:none}
+
 .staff-app .header-controls .care-notification-bell{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;min-width:44px;padding:8px;border:1px solid var(--season-border,#c8ded4);border-radius:50%;background:var(--season-card,#f2f8f4);color:var(--brand-teal,#155747);margin:0}
 #care-notification-count{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;line-height:19px;padding:0 3px;box-sizing:border-box;border-radius:999px;background:#ba3657;color:white;font-size:11px;font-weight:700}
 .staff-app .care-notifications{box-sizing:border-box;width:min(520px,calc(100vw - 24px));max-height:85vh;padding:20px;border-radius:22px;overflow:auto}

@@ -30,3 +30,36 @@ const past=await familyProfileSection(env,session,'history');assert.equal(past.s
 const historyAllowed=await familyProfileSection(env,{...session,settings:{...session.settings,historical_timelines:true}},'history');assert(historyAllowed.stays.every(s=>s.timelines.length===0));
 const memories=await familyProfileSection(env,session,'memories');assert.equal(memories.completed_stays,2);assert.equal(memories.boarding_pet_nights,3);assert.equal(memories.daycare_pet_days,1);assert.equal(sql.prepare('SELECT total_changes() n').get().n,before);
 console.log('Family Profile booking/history/memories passed: own family, existing Timeline expiry, server-side historical visibility, cancelled/other-family exclusion, explicit pet-night/day units and no writes.');
+
+sql.exec(`
+ CREATE TABLE rewards_stay_earning_commits(stay_id INTEGER PRIMARY KEY,awarded_units INTEGER,snapshot TEXT);
+ WITH RECURSIVE n(i) AS (VALUES(10) UNION ALL SELECT i+1 FROM n WHERE i<34)
+ INSERT INTO stays SELECT i,1,'ST-'||i,'2026-02-01','2026-02-02',1,'completed',NULL,NULL,'2026-02-02T00:00:00Z','{}' FROM n;
+ INSERT INTO stay_dogs SELECT id,1 FROM stays WHERE id>=10;
+ INSERT INTO rewards_stay_earning_commits SELECT id,id*10,'{"lines":[{"funding":"stay_pass"}]}' FROM stays WHERE id>=10;
+`);
+let reads=0;
+const counted={prepare(query){reads++;return db.prepare(query)}};
+const historySession={...session,settings:{...session.settings,historical_timelines:true}};
+const page=await familyProfileSection({DB:counted},historySession,'history');
+assert.equal(page.stays.length,20);
+page.stays.forEach((stay,index)=>{
+ assert.equal(stay.stamp_units,(34-index)*10);
+ assert.equal(stay.used_pass,true);
+ assert.deepEqual(stay.timelines,[]);
+});
+console.log('History reads',reads);
+assert.ok(reads<=5);
+
+// Staff customer detail should use one membership record for all four sections.
+const {customerRewards}=await import('./staff_customer.mjs');
+sql.exec("ALTER TABLE customers ADD COLUMN owner_phone TEXT; CREATE TABLE family_profile_access(id TEXT,customer_id INTEGER,link_token TEXT,enabled INTEGER);");
+let memberReads=0;
+const staffDb={...db,prepare(q){
+ if(/FROM rewards_memberships\b/i.test(q))memberReads++;
+ return db.prepare(q);
+}};
+const staffView=await customerRewards({DB:staffDb,TIMELINE_ORIGIN:'https://example.test'},1);
+assert.equal(memberReads,1);
+for(const section of ['membership','wallet','wallet_history'])assert.equal(staffView[section].status,'ready',section);
+assert.equal((await customerRewards({DB:staffDb},2)).status,'not_enrolled');

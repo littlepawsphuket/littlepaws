@@ -4,7 +4,8 @@ export function installTimelineJournal(makeZip){
  if(reviewBar&&reviewFloat){
   let frame=0;
   const inView=el=>{const r=el.getBoundingClientRect();return el.getClientRects().length&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;};
-  const updateReview=()=>{frame=0;const blocked=!!document.fullscreenElement||!!document.webkitFullscreenElement||[...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(inView)||[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended&&inView(v))||document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');const hide=reviewBar.getBoundingClientRect().bottom>0||blocked;if(reviewFloat.hidden!==!!hide)reviewFloat.hidden=!!hide;};
+  const updateReview=()=>{frame=0;const blocked=!!document.fullscreenElement||!!document.webkitFullscreenElement||[...document.querySelectorAll('dialog[open],[aria-modal="true"]')].some(inView)||[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended&&inView(v))||document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');const hide=reviewBar.getBoundingClientRect().bottom>0||blocked;const tools=document.querySelector('.route-tools');if(tools?.style)tools.style.visibility=blocked&&!tools.contains(document.activeElement)?'hidden':'';
+  if(reviewFloat.hidden!==!!hide)reviewFloat.hidden=!!hide;};
   const queueReview=()=>{if(!frame)frame=requestAnimationFrame(updateReview);};
   window.addEventListener('scroll',queueReview,{passive:true,capture:true});window.addEventListener('resize',queueReview,{passive:true});
   for(const event of ['toggle','close','play','pause','ended','fullscreenchange','webkitfullscreenchange','webkitbeginfullscreen','webkitendfullscreen','focusin','focusout'])document.addEventListener(event,queueReview,true);

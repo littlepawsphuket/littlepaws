@@ -5,6 +5,16 @@ export function whenStaffVisible(panel,load){
  if('IntersectionObserver'in window){observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))run();},{rootMargin:'180px'});observer.observe(panel);}else{observer=new MutationObserver(run);observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});queueMicrotask(run);}
 }
 export const staffMobileWorkspaceCss=`
+:is(.sp-wrap,.rewards) .lp-report-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end}
+:is(.sp-wrap,.rewards) .lp-report-grid>label{display:grid;gap:6px;min-width:0;margin:0}
+:is(.sp-wrap,.rewards) .lp-report-grid :is(input,select,button){width:100%;min-width:0;margin:0;box-sizing:border-box;min-height:46px}
+@media(max-width:850px){
+:is(.sp-wrap,.rewards) .lp-report-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+:is(.sp-wrap,.rewards) .lp-report-grid>label:first-child,.sp-wrap .lp-overview-grid>button,.rewards .lp-report-grid>button{grid-column:1/-1}
+:is(.sp-wrap,.rewards) .lp-report-grid:not(.lp-overview-grid)>label:nth-child(4){grid-column:1/-1}
+:is(.sp-wrap,.rewards) .lp-report-grid input[type=date]{padding-inline:5px}
+}
+
 .sp-wrap,.rewards{--workspace-ink:#4A2915;--workspace-muted:#735B4A;--workspace-line:#E6C6A0;--workspace-surface:#FFF8EF;--workspace-accent:#80502D}
 :is(.sp-wrap,.rewards) :is(h2,h3,h4){line-height:1.4;color:var(--workspace-ink);overflow-wrap:anywhere}
 :is(.sp-wrap,.rewards) :is(section,article,form,div){min-width:0}

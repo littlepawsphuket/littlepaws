@@ -2,7 +2,11 @@ import {stayExtrasSql} from './booking_extras.mjs';
 import { validDay } from "./bookings.mjs";
 import { stayBalance } from "./stay_payments.mjs";
 
+import {financialReport,financialNames} from './financial_reports.mjs';
+import {businessNames,businessReport} from './business_reports.mjs';
 export const reportNames = {
+  ...businessNames,
+  ...financialNames,
   finance: ["รายรับ–รายจ่าย", "Income and expenses"],
   balances: ["ยอดค้างชำระ", "Outstanding balances"],
   boarding: ["การจองและการเข้าพัก", "Bookings and stays"],
@@ -34,12 +38,14 @@ export function reportFilters(query, now = new Date()) {
       "status",
       "code",
       "segment",
+      "basis",
     ].map((key) => [key, query.get(key) || ""]),
   );
   if (
     !validDay(start) ||
     !validDay(end) ||
     start > end ||
+    !["","checkin","checkout"].includes(filters.basis) ||
     filters.category.length > 120 ||
     !["", "income", "expense", "refund"].includes(filters.kind) ||
     !["", "overnight", "daycare", "monthly"].includes(filters.service) ||
@@ -59,6 +65,7 @@ export function reportFilters(query, now = new Date()) {
     end,
     filters,
     lang: query.get("lang") === "en" ? "en" : "th",
+    instant: now.toISOString(),
     today: today.toISOString().slice(0, 10),
   };
 }
@@ -80,6 +87,8 @@ export async function makeReport(db, name, options) {
     groups: [],
     chart: null,
   };
+  if(Object.hasOwn(businessNames,name))return businessReport(db,report,options,rowLimit);
+  if(Object.hasOwn(financialNames,name))return financialReport(db,report,options,rowLimit);
   const column = (th, english, type = "text") => ({
     label: label(th, english),
     type,
@@ -536,17 +545,17 @@ export async function makeReport(db, name, options) {
   return report;
 }
 
-export async function reportChoices(db) {
-  const [customers, categories] = await db.batch([
-    db
-      .prepare("SELECT id,name FROM customers ORDER BY name,id LIMIT 5000")
-      .bind(),
-    db
-      .prepare("SELECT DISTINCT category FROM transactions ORDER BY category")
-      .bind(),
-  ]);
-  return {
-    customers: customers.results,
-    categories: categories.results.map((row) => row.category),
-  };
+export async function reportChoices(db, name) {
+  const choices = { customers: [], categories: [] };
+  if (name === "boarding" || name === "balances") {
+    choices.customers = (await db.prepare(
+      "SELECT id,name FROM customers ORDER BY name,id LIMIT 5000"
+    ).bind().all()).results;
+  } else if (name === "finance" || name === "expenses") {
+    const { results } = await db.prepare(
+      "SELECT DISTINCT category FROM transactions ORDER BY category"
+    ).bind().all();
+    choices.categories = results.map(row => row.category);
+  }
+  return choices;
 }

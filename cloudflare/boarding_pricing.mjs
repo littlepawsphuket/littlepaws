@@ -30,11 +30,16 @@ export function grandfatheredExtensionComponents(price,source){
  const gross=source.total_cents+(source.discount_cents||0)+(source.rounding_cents||0);
  return {fee_cents:Math.max(0,gross-price.base_cents),legacy_discount_cents:Math.max(0,price.base_cents-gross)};
 }
+export function decodeBoardingPrice(raw) {
+  const data=JSON.parse(raw);
+  return data?.version===1 ? data : null;
+}
+
 export async function boardingPriceState(db,kind,id) {
   try {
     const row=await db.prepare(`SELECT details FROM boarding_charges WHERE ${kind==='stay'?'stay_id':'appointment_id'}=?`).bind(id).first();
     if(!row)return {price:null,state:null};
-    const data=JSON.parse(row.details);return {price:data?.version===1 ? data : null,state:row.details};
+    return {price:decodeBoardingPrice(row.details),state:row.details};
   }catch(error){
     // Older local databases and migration fixtures remain readable, without inventing charges.
     if(/no such table.*boarding_charges/i.test(String(error)))return {price:null,state:null};

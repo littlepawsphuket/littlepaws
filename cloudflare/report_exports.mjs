@@ -37,6 +37,7 @@ export async function exportReport(env, report, format) {
 }
 
 export function reportHtml(report, { theme, logo, font, mascot }, format) {
+  if(report.name==="monthly"&&format!=="png")return monthlyHtml(report,logo,font);
   const en = report.lang === "en",
     image = format === "png";
   const address = en
@@ -90,7 +91,7 @@ export function reportHtml(report, { theme, logo, font, mascot }, format) {
       1,
       ...report.chart.months.flatMap((item) => item.values.map(Math.abs)),
     );
-    chart = `<section><h2>${en ? "Monthly trends" : "แนวโน้มรายเดือน"}</h2>${report.chart.months.map((item) => `<div class="month"><strong>${escape(item.month)}</strong>${item.values.map((amount, index) => `<div class="bar-row"><span>${escape(report.chart.series[index])}</span><div class="track"><div style="width:${Math.max(0, (Math.abs(amount) / maximum) * 100)}%;background:${colors[index % colors.length]}"></div></div><b>${escape(value(amount, report.chart.type))}</b></div>`).join("")}</div>`).join("")}</section>`;
+    chart = `<section><h2>${escape(report.chart.label || (en ? "Monthly trends" : "แนวโน้มรายเดือน"))}</h2>${report.chart.months.map((item) => `<div class="month"><strong>${escape(item.month)}</strong>${item.values.map((amount, index) => `<div class="bar-row"><span>${escape(report.chart.series[index])}</span><div class="track"><div style="width:${Math.max(0, (Math.abs(amount) / maximum) * 100)}%;background:${colors[index % colors.length]}"></div></div><b>${escape(value(amount, report.chart.type))}</b></div>`).join("")}</div>`).join("")}</section>`;
   }
   const groups = report.groups
     .map(
@@ -112,4 +113,50 @@ export function reportHtml(report, { theme, logo, font, mascot }, format) {
     footer{text-align:center;padding:16px 26px 24px;font-size:12px;color:${accent}}footer strong{font-size:15px}footer p{margin:3px 0}
     @page{size:A4 landscape;margin:12mm 12mm 20mm;${pageFooter}} @media print{body{background:white;font-size:11px}header{padding:12px 18px}main{padding:18px 0}header,section,.summary,footer{-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:23px}h2{break-after:avoid}.stat strong{font-size:20px}footer{${format === "pdf" ? "display:none;" : ""}padding:3px;font-size:9px}footer strong{font-size:11px}footer p{margin:0}}
     </style></head><body><header>${picture(logo, "Little Paws", "logo")}<div class="identity"><strong>Little Paws Homestay Phuket</strong><small>${address.map(escape).join("<br>")}</small></div>${picture(mascot, "", "mascot")}</header><main><h1>${escape(report.title)}</h1><p>${date(report.start)} – ${date(report.end)}</p><p class="note">${escape(report.note)}</p><div class="summary">${stats}</div>${report.peakDay ? `<p>${en ? "Peak day" : "วันสูงสุด"} · ${date(report.peakDay)}</p>` : ""}${chart}${groups}${details}</main><footer><strong>Little Paws, Big Love.</strong><p>${en ? "Because every little paw deserves a whole lot of love." : "เพราะทุกอุ้งเท้าเล็ก ๆ สมควรได้รับความรักที่ยิ่งใหญ่"} ❤️</p></footer></body></html>`;
+}
+
+// Cover plus seven fixed chapters. Only aggregate values are printed here.
+function monthlyHtml(r,logo,font){
+  const en=r.lang==='en',t=(th,english)=>en?english:th;
+  const month=new Intl.DateTimeFormat(en?'en-GB':'th-TH',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(r.start));
+  const amount=new Intl.NumberFormat(en?'en-GB':'th-TH',{style:'currency',currency:'THB'});
+  const chapters=['OVERVIEW','CASH FLOW','OCCUPANCY','FAMILIES','MEMBERSHIP','DAILY CARE','PRIORITIES'];
+  const notes=[
+    r.note,
+    t('รวมยอดตามวันที่รับและจ่ายเงินจริง ไม่นับการนำเงินล่วงหน้ามาชำระซ้ำ ตัวเลขเปรียบเทียบใช้เดือนปฏิทินก่อนหน้า','By payment date, excluding reuse of advances. Comparison uses the prior calendar month.'),
+    t('รวมวันรับกลับและการจองล่วงหน้า อัตราทั้งสองเดือนใช้ความจุที่ตั้งไว้ในปัจจุบัน','Includes pickup days and future bookings. Both months use today’s configured capacity.'),
+    t('นับครอบครัวครั้งเดียวตามวันเริ่มเข้าพักที่จบแล้ว ครอบครัวเดิมเคยพักก่อนต้นเดือน','Each family is counted once by completed arrival. Returning families have an earlier stay before this month.'),
+    t('นับการขายและต่อแพ็กเกจตามวันที่ทำรายการ คะแนนแสดงยอดรับและแลกก่อนการปรับปรุง','Sales and renewals by transaction date. Points show earning and redemption entries before adjustments.'),
+    t('นับกิจกรรมภายในด้วย วันที่ไม่มีโพสต์นับแยกรายตัว รวมวันรับกลับ ปฏิสัมพันธ์อิงวันที่ผู้ปกครองตอบรับ','Activities include internal records. Posting gaps count each dog-day including pickup. Interactions follow response dates.'),
+    t('ตรวจรายละเอียดจากรายงานแต่ละหมวดและศูนย์ติดตามก่อนดำเนินการ','Check individual reports and follow-ups before taking action.')
+  ];
+  const footer=i=>`<footer><span>Little Paws Homestay Phuket</span><b>0${i} / 08</b></footer>`;
+  return `<!doctype html><html lang="${r.lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${escape(r.title)} · ${escape(month)}</title><style>
+    ${font?`@font-face{font-family:Sukhumvit;src:url('${font}')}`:''}
+    @page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:19px/1.5 Sukhumvit,sans-serif;color:#422b1c;background:#ecdfce;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    article{display:flex;flex-direction:column;background:#fffaf2;margin:auto;position:relative;overflow:hidden;padding:18mm;width:210mm;height:296mm;break-after:page}
+    article:last-child{break-after:auto}.cover{background:linear-gradient(133deg,#72472b,#351b11);color:#fff9ed}
+    .cover:after{content:'';position:absolute;right:-55mm;top:-36mm;width:145mm;height:145mm;border-radius:50%;border:1px solid #e4c18777;box-shadow:0 0 0 16mm #f2c9970c,0 0 0 34mm #f2c9970b}
+    .logo{width:52mm;filter:brightness(0) invert(1)}
+    header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:20px}
+    footer{margin-top:auto;font-size:15px;border-top:1px solid #d6b994;padding-top:5mm}
+    header,small{font:bold 13px/1.5 Arial;letter-spacing:.18em;color:#825329}
+    .cover small{margin-top:40mm;color:#ebc18b}h1{font-size:46px;line-height:1.25;margin:6mm 0}
+    .cover h1{font-size:54px}.month{font-size:27px;color:#ffda9f}
+    nav{margin-top:24mm;display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;font-size:17px}
+    nav div{padding:10px 0;border-top:1px solid #ffdeab55}nav b{margin-right:12px;color:#e6b277}
+    em{font:italic 88px/1 Georgia;color:#b1834c;margin:12mm 0 0}section{border-top:1px solid #bd9767}
+    .line{min-height:17mm;padding:3mm 0;border-bottom:1px solid #e8d6bd}
+    .line b{font-size:22px;text-align:right;max-width:62%;overflow-wrap:anywhere}
+    .line:first-child{padding:6mm;background:#f1e2cd;border-radius:0 0 14px 14px}
+    .line:first-child b{font-size:27px}aside{margin-top:9mm;border-left:3px solid #bc8853;padding-left:5mm;font-size:17px;color:#72523b}
+    @media screen{article{margin:16px auto;box-shadow:0 10px 30px #41291715}}
+    @media screen and (max-width:810px){article{width:100%;height:auto;min-height:88vh;padding:7vw}nav{grid-template-columns:1fr;margin:24px 0}.cover small{margin-top:52px}.cover h1,h1{font-size:32px}em{font-size:55px}footer{margin-top:34px}.line,.line b,.line:first-child b{font-size:16px}header{font-size:11px}}
+    </style><body><article class="cover">${picture(logo,'Little Paws','logo')||'<strong>Little Paws</strong>'}<small>MONTHLY REVIEW</small>
+    <h1>${escape(r.title)}</h1><div class="month">${escape(month)}</div>
+    <nav>${r.groups.map((g,i)=>`<div><b>0${i+2}</b>${escape(g.label)}</div>`).join('')}</nav>${footer(1)}</article>
+    ${r.groups.map((g,i)=>`<article><header><span>${chapters[i]}</span>${escape(month)}</header><em>0${i+2}</em><h1>${escape(g.label)}</h1><section>
+      ${g.items.map(([label,value])=>`<div class="line"><span>${escape(label)}</span><b>${escape(value==null?'—':g.type==='money'?amount.format(value/100):value)}</b></div>`).join('')}
+      </section><aside>${escape(notes[i])}</aside>${footer(i+2)}</article>`).join('')}</body></html>`;
 }

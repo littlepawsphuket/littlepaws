@@ -11,6 +11,7 @@ import {staySummary} from '../stay_summary.mjs';
 import {bookingDetails,pendingBookings} from '../bookings.mjs';
 import {documentHtml} from '../document_layout.mjs';
 import {booking as documentFixture} from '../test_customer_image_fixtures.mjs';
+sqlite.exec('ALTER TABLE transactions ADD COLUMN auto_stay INTEGER DEFAULT 0');
 const migration=await readFile(new URL('./migrations/015_partial_cancellation_cash.sql',import.meta.url),'utf8');sqlite.exec(migration);sqlite.exec(migration);
 const originalPrepare=db.prepare.bind(db);db.prepare=sql=>{const stmt=originalPrepare(sql),all=stmt.all.bind(stmt);stmt.all=async()=>{try{return await all();}catch(error){error.message+='\nStatement: '+sql;throw error;}};return stmt;};
 const f=await fixture({deposit:6000,partial:true,balanced:true});let q=await bookingCashReview(db,f.id,actor);assert.equal(q.partial_booking,true);assert.equal(q.charge_cents,510000);assert.equal(q.refund_due_cents,90000);
@@ -30,7 +31,7 @@ assert.throws(()=>sqlite.prepare("UPDATE transactions SET amount=1 WHERE deposit
 await assert.rejects(()=>recordBookingCash(db,{...first,key:key()},actor,arrivalClock),/cash_followup_requires_full_cancellation/);
 console.log('Partial-cancellation cash passed: exact excess refund in stages, original receipt unchanged, net deposit at signature, atomic refund/check-in linkage, replay and no duplicate cash.');
 // Read the real summary and customer documents against the legacy supporting tables.
-for(const [table,definition] of [['stays','cloud_revision TEXT'],['stays','cancel_reason TEXT'],['customers',"owner_phone TEXT DEFAULT ''"],['customers',"line_id TEXT DEFAULT ''"],['customers',"contact TEXT DEFAULT ''"],['transactions',"note TEXT DEFAULT ''"],['transactions','auto_stay INTEGER DEFAULT 0']])sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
+for(const [table,definition] of [['appointments','booked_at TEXT'],['dogs','profile TEXT'],['stays','cloud_revision TEXT'],['stays','cancel_reason TEXT'],['customers',"owner_phone TEXT DEFAULT ''"],['customers',"line_id TEXT DEFAULT ''"],['customers',"contact TEXT DEFAULT ''"],['transactions',"note TEXT DEFAULT ''"]])sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
 sqlite.exec('CREATE TABLE IF NOT EXISTS coupons(id INTEGER PRIMARY KEY,code);CREATE TABLE IF NOT EXISTS coupon_uses(stay_id,coupon_id,discount_cents);CREATE TABLE IF NOT EXISTS care_share_links(stay_id,dog_id,view_count);CREATE TABLE IF NOT EXISTS stay_payment_deletions(id INTEGER PRIMARY KEY,stay_id,occurred_on,received_time,payment_type,amount,deleted_at,reason)');
 const summary=await staySummary(db,saved.stayId);assert.equal(summary.paid_cents,510000);assert.equal(summary.due_cents,0);assert.equal(summary.refunds.length,2);assert.equal(summary.pricing.stay_pass.precheckin_cash_adjustment_cents,-90000);assert.equal(summary.payments.reduce((n,p)=>n+p.amount_cents,0),600000);
 const b=await bookingDetails(db,f.id);assert.equal(b.paid_cents,510000);assert.equal(b.balance_cents,0);

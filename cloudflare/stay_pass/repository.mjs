@@ -13,14 +13,15 @@ async function replay(db,table,key,hash,actor){
 export async function catalog(db,now=new Date()){
  const exists=await db.prepare("SELECT version FROM stay_pass_schema_versions WHERE version=1").bind().first();
  if(!exists)return {status:'migration_required'};
- const [plans,versions,prices,policies]=await db.batch([
+ const [plans,versions,prices,policies,tables]=await db.batch([
   db.prepare('SELECT id,code,revision FROM stay_pass_plans ORDER BY created_at,id').bind(),
   db.prepare('SELECT id,plan_id,version,config,reason,created_at,actor_id FROM stay_pass_plan_versions ORDER BY version DESC').bind(),
   db.prepare(`SELECT id,plan_id,plan_version_id,version,effective_at,LEAD(effective_at) OVER(PARTITION BY plan_id ORDER BY effective_at) AS effective_until,
     prices,reason,copied_from,created_at,actor_id FROM stay_pass_price_versions ORDER BY effective_at DESC`).bind(),
-  db.prepare('SELECT id,version,content_th,content_en,content_hash,status,reason,created_at,actor_id FROM stay_pass_policy_versions ORDER BY created_at DESC,id').bind()
+  db.prepare('SELECT id,version,content_th,content_en,content_hash,status,reason,created_at,actor_id FROM stay_pass_policy_versions ORDER BY created_at DESC,id').bind(),
+  db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name IN('stay_pass_payment_links','stay_pass_sale_windows','stay_pass_sale_drafts')").bind()
  ]);
- const tables=await db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name IN('stay_pass_payment_links','stay_pass_sale_windows','stay_pass_sale_drafts')").all(),has=name=>tables.results.some(t=>t.name===name);
+ const has=name=>tables.results.some(t=>t.name===name);
  const queries=[has('stay_pass_payment_links')?db.prepare(`SELECT pv.plan_id,COUNT(DISTINCT p.id) AS sold,COUNT(DISTINCT COALESCE(accepted.customer_id,p.customer_id)) AS buyers FROM stay_passes p JOIN stay_pass_plan_versions pv ON pv.id=p.plan_version_id LEFT JOIN stay_pass_policy_acceptances accepted ON accepted.pass_id=p.id WHERE CAST(json_extract(p.snapshot,'$.paid_cents') AS INTEGER)>0 AND (SELECT COALESCE(SUM(l.amount_cents),0) FROM stay_pass_payment_links l WHERE l.pass_id=p.id AND l.purpose='sale')>=CAST(json_extract(p.snapshot,'$.paid_cents') AS INTEGER) GROUP BY pv.plan_id`):db.prepare('SELECT NULL AS plan_id,0 AS sold,0 AS buyers WHERE 0'),has('stay_pass_sale_windows')?db.prepare('SELECT plan_id,enabled,starts_at,ends_at FROM stay_pass_sale_windows w WHERE version=(SELECT MAX(version) FROM stay_pass_sale_windows WHERE plan_id=w.plan_id)'):db.prepare('SELECT NULL AS plan_id WHERE 0'),has('stay_pass_sale_drafts')?db.prepare("SELECT plan_id,COUNT(*) AS pending FROM stay_pass_sale_drafts WHERE status='pending_payment' GROUP BY plan_id"):db.prepare('SELECT NULL AS plan_id,0 AS pending WHERE 0')];
  const [counts,windows,pending]=await db.batch(queries),result={status:'ready',policies:policies.results,plans:plans.results,versions:versions.results.map(v=>({...v,config:JSON.parse(v.config)})),prices:prices.results.map(v=>({...v,prices:JSON.parse(v.prices)})),release_gates:releaseGates};
  return {...result,summaries:packageSummaries(result,counts.results,windows.results,pending.results,now),as_of:now.toISOString()};

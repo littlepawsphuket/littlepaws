@@ -1,8 +1,17 @@
 import {pickupRefundedSql,effectiveBoardingSql} from './pickup_schedule.mjs';
-import {stayExtrasSql,bookingExtras} from './booking_extras.mjs';
-import {savedBoardingPrice} from "./boarding_pricing.mjs";
+import {stayExtrasSql,extraTypes} from './booking_extras.mjs';
+import {decodeBoardingPrice} from "./boarding_pricing.mjs";
 import {refundableBalance,stayBalance} from "./stay_payments.mjs";
 import {stayPaymentSnapshot} from './stay_edits.mjs';
+
+// Only the state and pass flag are needed to choose the checkout flow.
+export async function checkoutState(db,id){
+  const row=await db.prepare(`SELECT s.status,s.cancelled_at,
+    (SELECT details FROM boarding_charges WHERE stay_id=s.id) AS price_snapshot
+    FROM stays s WHERE s.id=?`).bind(id).first();
+  if(!row)return null;
+  return {status:row.status,cancelled_at:row.cancelled_at,stay_pass:!!decodeBoardingPrice(row.price_snapshot)?.stay_pass};
+}
 
 export async function staySummary(db, id) {
   const [record,dogs,payments,consent,links,deletions,refunds] = await db.batch([
@@ -14,6 +23,8 @@ export async function staySummary(db, id) {
         CASE WHEN s.cancelled_at IS NOT NULL OR s.status='cancelled' THEN 0
           WHEN s.payment_tracking=1 THEN ${stayBalance} ELSE NULL END AS due_cents,
         CASE WHEN s.cancelled_at IS NOT NULL THEN ${refundableBalance} ELSE 0 END AS refundable_cents,
+        (SELECT details FROM boarding_charges WHERE stay_id=s.id) AS price_snapshot,
+        (SELECT extra_charges FROM boarding_charges WHERE appointment_id=b.id) AS extra_snapshot,
         c.name AS customer,b.id AS booking_id,b.booking_number,
         coupon.code AS coupon_code,used.discount_cents AS coupon_discount_cents
       FROM stays s JOIN customers c ON c.id=s.customer_id LEFT JOIN appointments b ON b.stay_id=s.id
@@ -33,10 +44,10 @@ export async function staySummary(db, id) {
     db.prepare(`SELECT occurred_on AS date,received_time,amount,note,description FROM transactions
       WHERE stay_id=? AND kind='refund' ORDER BY occurred_on,received_time,id`).bind(id),
   ]);
-  const stay = record.results[0];
-  if (!stay) return null;
+  if (!record.results[0]) return null;
+  const {price_snapshot,extra_snapshot,...stay}=record.results[0];
   try { stay.intake = JSON.parse(stay.intake) || {}; } catch { stay.intake = {}; }
-  const pricing=await savedBoardingPrice(db,"stay",id),adjustment=pricing?.stay_pass?-refunds.results.reduce((n,r)=>n+Math.round(r.amount*100),0):pricing?.rewards_redemption?.precheckin_cash_adjustment_cents||0;
-  return {...stay,extra_charges:stay.booking_id?await bookingExtras(db,stay.booking_id):[],paid_cents:payments.results.reduce((n,p)=>n+p.amount_cents,0)+adjustment-stay.pickup_refunded_cents,pricing,dogs:dogs.results,payments:payments.results,payment_deletions:deletions.results,refunds:refunds.results,
+  const pricing=decodeBoardingPrice(price_snapshot),adjustment=pricing?.stay_pass?-refunds.results.reduce((n,r)=>n+Math.round(r.amount*100),0):pricing?.rewards_redemption?.precheckin_cash_adjustment_cents||0;
+  return {...stay,extra_charges:extraTypes(extra_snapshot),paid_cents:payments.results.reduce((n,p)=>n+p.amount_cents,0)+adjustment-stay.pickup_refunded_cents,pricing,dogs:dogs.results,payments:payments.results,payment_deletions:deletions.results,refunds:refunds.results,
     consent:consent.results[0] || null,timeline_views:links.results};
 }

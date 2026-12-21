@@ -43,7 +43,7 @@ export async function processRewardJobs(env,actor,limit=20){
 }
 // Core cash/stay operations have already committed. Failure here must never
 // report their successful payment as failed or invite a duplicate cash payment.
-export async function queueServiceRewards(env,target,actor){
+export async function queueServiceRewards(env,target,actor,ctx){
  if(!serviceRewardsEnabled(env))return;
  try{
   const booking=Number.isSafeInteger(target.bookingId),id=booking?target.bookingId:target.stayId;if(!Number.isSafeInteger(id)||id<1)return;
@@ -51,7 +51,13 @@ export async function queueServiceRewards(env,target,actor){
   await env.DB.prepare(`INSERT INTO rewards_reconciliation_jobs(target_key,${column},updated_at)
    SELECT ?,s.id,? FROM ${table} s JOIN rewards_memberships m ON m.customer_id=s.customer_id WHERE s.id=? AND ${authorizedStaff}
    ON CONFLICT(target_key) DO UPDATE SET revision=revision+1,status='pending',updated_at=excluded.updated_at`).bind(key,new Date().toISOString(),id,actor.id,actor.email).run();
-  const admin=await automationActor(env,actor);if(admin)await processRewardJobs(env,admin,4);
+  // Persist the job before responding. The scheduled worker can retry pending revisions.
+  const process=async()=>{
+   const admin=await automationActor(env,actor);
+   if(admin)await processRewardJobs(env,admin,4);
+  };
+  if(ctx?.waitUntil)ctx.waitUntil(process().catch(()=>console.warn('rewards_processing_deferred')));
+  else await process();
  }catch{console.warn('rewards_queue_deferred');}
 }
 export async function paidPassRewards(env,passId,actor){

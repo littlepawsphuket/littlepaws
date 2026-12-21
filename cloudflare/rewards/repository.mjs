@@ -27,8 +27,25 @@ export async function walletLots(db,memberId,at=new Date().toISOString()){
   FROM rewards_stamp_batches b LEFT JOIN rewards_stamp_transactions t ON t.batch_id=b.id
   WHERE b.member_id=? AND b.earned_at<=? GROUP BY b.id HAVING balance_units>0 ORDER BY b.earned_at,b.id`).bind(memberId,at).all()).results;
 }
+export async function walletLotsByMember(db,ids,at){
+ at=instant(at);
+ const grouped=new Map(ids.map(id=>[id,[]]));
+ // Bound each result set when exporting a large report.
+ for(let i=0;i<ids.length;i+=100){
+  const {results}=await db.prepare(`SELECT b.member_id,b.id,b.earned_at,b.expires_at,COALESCE(SUM(t.delta_units),0) AS balance_units
+   FROM rewards_stamp_batches b LEFT JOIN rewards_stamp_transactions t ON t.batch_id=b.id
+   WHERE b.member_id IN (SELECT value FROM json_each(?)) AND b.earned_at<=?
+   GROUP BY b.id HAVING balance_units>0 ORDER BY b.earned_at,b.id`).bind(JSON.stringify(ids.slice(i,i+100)),at).all();
+  for(const {member_id,...lot} of results)grouped.get(member_id).push(lot);
+ }
+ return grouped;
+}
 export async function walletBalance(db,memberId,at=new Date().toISOString()){
- at=instant(at);const lots=await walletLots(db,memberId,at),live=lots.filter(l=>l.expires_at>at),expiring=live.reduce((m,l)=>m===null||l.expires_at<m?l.expires_at:m,null);
+ at=instant(at);
+ return balanceFromLots(await walletLots(db,memberId,at),at);
+}
+export function balanceFromLots(lots,at){
+ const live=lots.filter(l=>l.expires_at>at),expiring=live.reduce((m,l)=>m===null||l.expires_at<m?l.expires_at:m,null);
  return {balance_units:live.reduce((s,l)=>s+l.balance_units,0),unprocessed_expired_units:lots.filter(l=>l.expires_at<=at).reduce((s,l)=>s+l.balance_units,0),
   earliest_expiry:expiring,earliest_expiry_units:live.filter(l=>l.expires_at===expiring).reduce((s,l)=>s+l.balance_units,0)};
 }
@@ -60,18 +77,23 @@ export async function members(db,query,actor,now=new Date()){
  await requireAdmin(db,actor);const q=String(query||'').trim();if(q.length>100)fail('invalid_search');
  const rows=(await db.prepare(`SELECT m.*,c.name,c.contact FROM rewards_memberships m JOIN customers c ON c.id=m.customer_id WHERE
   (?='' OR instr(lower(c.name||' '||c.contact||' '||m.member_number),lower(?))>0 OR EXISTS(SELECT 1 FROM dogs d WHERE d.customer_id=c.id AND instr(lower(d.name),lower(?))>0)) ORDER BY m.id DESC LIMIT 100`).bind(q,q,q).all()).results;
- return {status:'ready',members:await Promise.all(rows.map(async m=>{const view=await membershipView(db,m,now.toISOString());return {...view,current_tier:effectiveTier(view,now.toISOString()),wallet:await walletBalance(db,m.id,now.toISOString())};}))};
+ const at=now.toISOString();
+ const [views,lots]=await Promise.all([
+  Promise.all(rows.map(m=>membershipView(db,m,at))),
+  walletLotsByMember(db,rows.map(m=>m.id),at)
+ ]);
+ return {status:'ready',members:views.map(view=>({...view,current_tier:effectiveTier(view,at),wallet:balanceFromLots(lots.get(view.id),at)}))};
 }
 export async function memberDetail(db,memberId,actor,now=new Date()){
  await requireAdmin(db,actor);integer(memberId,1);const member=await db.prepare('SELECT m.*,c.name FROM rewards_memberships m JOIN customers c ON c.id=m.customer_id WHERE m.id=?').bind(memberId).first();if(!member)fail('not_found');
- const [pets,history,ledger,permissions]=await db.batch([
+ const at=now.toISOString();
+ const [[pets,history,ledger,permissions],view,config,lots]=await Promise.all([db.batch([
   db.prepare('SELECT id,name,size,profile FROM dogs WHERE customer_id=? AND archived=0 ORDER BY id').bind(member.customer_id),
   db.prepare('SELECT * FROM rewards_membership_history WHERE member_id=? ORDER BY recorded_at DESC LIMIT 100').bind(member.id),
   db.prepare('SELECT t.*,o.reason,o.recorded_at,b.earned_at FROM rewards_stamp_transactions t JOIN rewards_operations o ON o.id=t.operation_id JOIN rewards_stamp_batches b ON b.id=t.batch_id WHERE o.member_id=? ORDER BY o.recorded_at DESC,t.id LIMIT 200').bind(member.id),
   db.prepare('SELECT * FROM rewards_timeline_permissions WHERE member_id=?').bind(member.id)
- ]);
- const view=await membershipView(db,member,now.toISOString()),config=await rewardsConfig(db,now.toISOString());
- return {status:'ready',stay_pass_multiplier:passPointsMultiplier(config,effectiveTier(view,now.toISOString()),now.toISOString()),member:{...view,current_tier:effectiveTier(view,now.toISOString())},pets:pets.results,history:history.results,ledger:ledger.results,lots:await walletLots(db,member.id,now.toISOString()),wallet:await walletBalance(db,member.id,now.toISOString()),timeline:permissions.results[0]||null,defaults:config};
+ ]),membershipView(db,member,at),rewardsConfig(db,at),walletLots(db,member.id,at)]);
+ return {status:'ready',stay_pass_multiplier:passPointsMultiplier(config,effectiveTier(view,now.toISOString()),now.toISOString()),member:{...view,current_tier:effectiveTier(view,now.toISOString())},pets:pets.results,history:history.results,ledger:ledger.results,lots,wallet:balanceFromLots(lots,at),timeline:permissions.results[0]||null,defaults:config};
 }
 export async function dashboard(db,actor,now=new Date()){
  await requireAdmin(db,actor);const at=now.toISOString();

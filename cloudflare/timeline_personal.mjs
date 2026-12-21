@@ -3,7 +3,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const localDay=value=>{const d=new Date(value);return Number.isFinite(d.valueOf())?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(d):null;};
 // Only the current family's same dog and completed, non-cancelled previous visits.
 // Never expose an older share token or use that token to bypass link expiry.
-export async function timelinePersonalContext(db,link,today){
+async function previousVisit(db,link){
  if(link.customer_id!==link.dog_customer_id||link.status!=='checked_in')return null;
  let arrived=null;try{arrived=(await db.prepare('SELECT actual_checkin_at FROM stays WHERE id=? AND customer_id=?').bind(link.stay_id,link.customer_id).first())?.actual_checkin_at;}catch(e){if(!/no such column.*actual_checkin_at/i.test(String(e)))throw e;}
  const start=arrived||link.checkin+'T00:00:00+07:00';
@@ -12,17 +12,33 @@ export async function timelinePersonalContext(db,link,today){
  WHERE sd.dog_id=? AND d.customer_id=? AND s.customer_id=? AND s.id<>? AND s.cancelled_at IS NULL
  AND s.status='completed' AND s.actual_checkout_at IS NOT NULL AND julianday(s.actual_checkout_at)<=julianday(?)
  ORDER BY julianday(s.actual_checkout_at) DESC,s.id DESC LIMIT 1`).bind(link.dog_id,link.customer_id,link.customer_id,link.stay_id,start).first();
+ return {previous,start};
+}
+async function memoryPhotos(db,previous,link){
+ const photos=await db.prepare(`SELECT p.id FROM care_photos p JOIN care_events e ON e.id=p.event_id WHERE e.stay_id=? AND e.dog_id=? AND e.customer_visible=1 ORDER BY e.recorded_at DESC,p.id DESC LIMIT 3`).bind(previous.id,link.dog_id).all();
+ return photos.results.map(p=>p.id);
+}
+export async function timelinePersonalContext(db,link,today){
+ const visit=await previousVisit(db,link);if(!visit)return null;
+ const {previous,start}=visit;
  if(!previous)return {visit:1,previous:null};
- const photos=(await db.prepare(`SELECT p.id FROM care_photos p JOIN care_events e ON e.id=p.event_id WHERE e.stay_id=? AND e.dog_id=? AND e.customer_visible=1 ORDER BY e.recorded_at DESC,p.id DESC LIMIT 3`).bind(previous.id,link.dog_id).all()).results;
- const recorded=(await db.prepare(`SELECT kind,activity_label,COUNT(*) AS count FROM care_events WHERE stay_id=? AND dog_id=? AND customer_visible=1 GROUP BY kind,activity_label`).bind(previous.id,link.dog_id).all()).results;
- const groups=new Map();for(const row of recorded){const type=activityType(row),key=type==='custom'?'custom:'+String(row.activity_label||''):type;const item=groups.get(key)||{type,label:type==='custom'?String(row.activity_label||''):'',count:0};item.count+=Number(row.count);groups.set(key,item);}
- const photoHearts=await db.prepare(`SELECT COUNT(*) AS count FROM care_photo_hearts h JOIN care_photos p ON p.id=h.photo_id JOIN care_events e ON e.id=p.event_id WHERE e.stay_id=? AND e.dog_id=? AND e.customer_visible=1`).bind(previous.id,link.dog_id).first();
- let videoHearts=0;try{videoHearts=Number((await db.prepare(`SELECT COUNT(*) AS count FROM care_video_hearts h JOIN care_videos v ON v.id=h.video_id JOIN care_events e ON e.id=v.event_id WHERE e.stay_id=? AND e.dog_id=? AND e.customer_visible=1`).bind(previous.id,link.dog_id).first())?.count||0);}catch(error){if(!/no such table.*care_(?:video_hearts|videos)/i.test(String(error)))throw error;}
- return {visit:Number(previous.previous_count)+1,firstDay:localDay(start)===today,previous:{checkin:previous.checkin,checkout:previous.actual_checkout_at,photos:photos.map(p=>p.id),activities:[...groups.values()],hearts:Number(photoHearts?.count||0)+videoHearts}};
+ const [photos,activities,photoHearts,videoHearts]=await Promise.all([
+  memoryPhotos(db,previous,link),
+  db.prepare(`SELECT kind,activity_label,COUNT(*) AS count FROM care_events WHERE stay_id=? AND dog_id=? AND customer_visible=1 GROUP BY kind,activity_label`).bind(previous.id,link.dog_id).all(),
+  db.prepare(`SELECT COUNT(*) AS count FROM care_photo_hearts h JOIN care_photos p ON p.id=h.photo_id JOIN care_events e ON e.id=p.event_id WHERE e.stay_id=? AND e.dog_id=? AND e.customer_visible=1`).bind(previous.id,link.dog_id).first(),
+  countVideoHearts()
+ ]);
+ async function countVideoHearts(){
+  let videoHearts=0;try{videoHearts=Number((await db.prepare(`SELECT COUNT(*) AS count FROM care_video_hearts h JOIN care_videos v ON v.id=h.video_id JOIN care_events e ON e.id=v.event_id WHERE e.stay_id=? AND e.dog_id=? AND e.customer_visible=1`).bind(previous.id,link.dog_id).first())?.count||0);}catch(error){if(!/no such table.*care_(?:video_hearts|videos)/i.test(String(error)))throw error;}
+  return videoHearts;
+ }
+ const groups=new Map();for(const row of activities.results){const type=activityType(row),key=type==='custom'?'custom:'+String(row.activity_label||''):type;const item=groups.get(key)||{type,label:type==='custom'?String(row.activity_label||''):'',count:0};item.count+=Number(row.count);groups.set(key,item);}
+ return {visit:Number(previous.previous_count)+1,firstDay:localDay(start)===today,previous:{checkin:previous.checkin,checkout:previous.actual_checkout_at,photos,activities:[...groups.values()],hearts:Number(photoHearts?.count||0)+videoHearts}};
 }
 export async function timelineMemoryPhoto(db,link,id){
  if(link.customer_id!==link.dog_customer_id||link.status!=='checked_in')return null;
- const context=await timelinePersonalContext(db,link,'');if(!context?.previous?.photos.includes(id))return null;
+ const {previous}=await previousVisit(db,link);
+ if(!previous||!(await memoryPhotos(db,previous,link)).includes(id))return null;
  return await db.prepare(`SELECT p.object_key FROM care_photos p JOIN care_events e ON e.id=p.event_id JOIN stays s ON s.id=e.stay_id JOIN stay_dogs sd ON sd.stay_id=s.id AND sd.dog_id=e.dog_id JOIN dogs d ON d.id=e.dog_id
  WHERE p.id=? AND e.dog_id=? AND e.customer_visible=1 AND d.customer_id=? AND s.customer_id=? AND s.status='completed' AND s.cancelled_at IS NULL`).bind(id,link.dog_id,link.customer_id,link.customer_id).first();
 }

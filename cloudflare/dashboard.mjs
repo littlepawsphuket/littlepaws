@@ -4,15 +4,23 @@ import {bookingForecast,bookingForecastMonths} from './bookings.mjs';
 import {dashboardFinance} from "./dashboard_finance.mjs";
 import {validDogPhotoKey} from "./timeline.mjs";
 
-export async function dashboardOverview(db,from,to) {
-  const finance = await dashboardFinance(db,from,to);
+export async function dashboardOverview(db,from,to,showFinance=true) {
+  const finance = showFinance ? await dashboardFinance(db,from,to) : {};
   if (!finance) return null;
-  const start = from+"-01";
-  const limit = new Date(to+"-01T00:00:00Z");
-  limit.setUTCMonth(limit.getUTCMonth()+1);
-  const end = limit.toISOString().slice(0,10);
+  const start = showFinance ? from+"-01" : null;
+  let end=null;
+  if(showFinance){
+    const limit = new Date(to+"-01T00:00:00Z");
+    limit.setUTCMonth(limit.getUTCMonth()+1);
+    end=limit.toISOString().slice(0,10);
+  }
   const contact = "COALESCE(NULLIF(TRIM(COALESCE(c.owner_phone,'') || ' / ' || COALESCE(c.line_id,''),' /'),''),c.contact)";
-  const [current,upcoming,categories,statistics,recent] = await db.batch([
+  const [overview,forecast,forecastMonths,vipCustomers]=await Promise.all([
+    overviewRows(db,start,end,contact),showFinance && bookingForecast(db),showFinance && bookingForecastMonths(db),activeVipCustomers(db)
+  ]);
+  const [current,upcoming,categories,statistics,recent]=overview;
+  function overviewRows(db,start,end,contact){
+   return db.batch([
     db.prepare(`SELECT s.id AS stay_id,d.id AS dog_id,d.name AS dog,c.id AS customer_id,c.name AS owner,${contact} AS contact,
          ${pickupDaySql} AS checkout,dp.object_key,${pickupTimeSql} AS pickup_time,
         MAX(0,CAST(julianday(${pickupDaySql})-julianday(date('now','+7 hours')) AS INTEGER)) AS days_left,
@@ -49,7 +57,7 @@ export async function dashboardOverview(db,from,to) {
       LEFT JOIN boarding_charges bc ON bc.stay_id=s.id
       JOIN dogs d ON d.id=sd.dog_id LEFT JOIN dog_photos dp ON dp.dog_id=d.id
       WHERE s.status='booked' AND s.cancelled_at IS NULL ORDER BY checkin,owner,dog`).bind(),
-    db.prepare(`SELECT category,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents FROM transactions
+    ...(showFinance ? [db.prepare(`SELECT category,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents FROM transactions
       WHERE kind='expense' AND occurred_on>=? AND occurred_on<? GROUP BY category ORDER BY cents DESC,category`).bind(start,end),
     db.prepare(`SELECT COUNT(*) AS stays,COALESCE(SUM(s.charged_nights),0) AS nights,
       COALESCE(SUM((SELECT COUNT(*) FROM stay_dogs sd WHERE sd.stay_id=s.id)),0) AS dogs FROM stays s
@@ -58,13 +66,19 @@ export async function dashboardOverview(db,from,to) {
         AND COALESCE(substr(s.actual_checkin_at,1,10),s.checkin)<?`).bind(start,end),
     db.prepare(`SELECT t.id,t.occurred_on,t.kind,t.description,ROUND(t.amount*100) AS amount_cents,c.name AS customer
       FROM transactions t LEFT JOIN customers c ON c.id=t.customer_id
-      WHERE COALESCE(t.payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<? ORDER BY occurred_on DESC,t.id DESC LIMIT 10`).bind(start,end),
+      WHERE COALESCE(t.payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<? ORDER BY occurred_on DESC,t.id DESC LIMIT 10`).bind(start,end)] : []),
   ]);
-  const forecast=await bookingForecast(db);
-  const forecastMonths=await bookingForecastMonths(db);
+  }
+  async function activeVipCustomers(db){
   const hasRewards=!!await db.prepare("SELECT name FROM sqlite_master WHERE name='rewards_memberships'").first();
-  const vipCustomers=new Set((hasRewards?await db.prepare("SELECT customer_id FROM rewards_memberships WHERE tier='vip' AND julianday(vip_starts_at)<=julianday('now') AND julianday(vip_expires_at)>julianday('now')").all():{results:[]}).results.map(m=>m.customer_id));
+  return new Set((hasRewards?await db.prepare("SELECT customer_id FROM rewards_memberships WHERE tier='vip' AND julianday(vip_starts_at)<=julianday('now') AND julianday(vip_expires_at)>julianday('now')").all():{results:[]}).results.map(m=>m.customer_id));
+  }
   const withPhoto = ({object_key,...dog}) => ({...dog,is_vip:vipCustomers.has(dog.customer_id),has_photo:validDogPhotoKey(object_key,dog.dog_id)});
-  return {...finance,forecast,forecast_months:forecastMonths,current:current.results.map((row) => ({...withPhoto(row),latest_care:row.latest_care ? JSON.parse(row.latest_care) : null})),
-    upcoming:upcoming.results.map(withPhoto),categories:categories.results,stats:statistics.results[0],recent:recent.results};
+  const boarding={current:current.results.map((row) => ({...withPhoto(row),latest_care:row.latest_care ? JSON.parse(row.latest_care) : null})),
+    upcoming:upcoming.results.map(withPhoto)};
+  if(!showFinance){
+    for(const dog of boarding.upcoming)delete dog.total_cents;
+    return {...boarding,amounts_hidden:true};
+  }
+  return {...finance,forecast,forecast_months:forecastMonths,...boarding,categories:categories.results,stats:statistics.results[0],recent:recent.results};
 }

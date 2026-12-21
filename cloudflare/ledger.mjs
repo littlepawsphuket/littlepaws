@@ -11,7 +11,16 @@ const columns = `t.id,t.occurred_on,t.kind,t.category,t.description,ROUND(t.amou
   t.cloud_ledger_revision AS revision,c.name AS customer,${managed} AS managed,
   CASE WHEN t.payment_type='deposit' THEN t.deposit_appointment_id ELSE NULL END AS deposit_booking_id`;
 
-async function rewardManaged(db,rows){if(!await db.prepare("SELECT name FROM sqlite_master WHERE name='rewards_refund_effects'").bind().first())return;for(const row of rows){const linked=await db.prepare(`SELECT 1 WHERE EXISTS(SELECT 1 FROM rewards_refund_effects WHERE refund_transaction_id=?) OR EXISTS(SELECT 1 FROM rewards_refund_allocations a JOIN rewards_spending_transactions s ON s.id=a.original_spending_id WHERE s.source_transaction_id=?) OR EXISTS(SELECT 1 FROM rewards_birthday_gifts WHERE expense_transaction_id=?)`).bind(row.id,row.id,row.id).first();if(linked)row.managed=1;}}
+async function rewardManaged(db,rows){
+  if(!rows.length || !await db.prepare("SELECT name FROM sqlite_master WHERE name='rewards_refund_effects'").bind().first())return;
+  const {results}=await db.prepare(`WITH page(id) AS (SELECT value FROM json_each(?))
+    SELECT id FROM page WHERE EXISTS(SELECT 1 FROM rewards_refund_effects WHERE refund_transaction_id=page.id)
+      OR EXISTS(SELECT 1 FROM rewards_refund_allocations a JOIN rewards_spending_transactions s ON s.id=a.original_spending_id WHERE s.source_transaction_id=page.id)
+      OR EXISTS(SELECT 1 FROM rewards_birthday_gifts WHERE expense_transaction_id=page.id)`)
+    .bind(JSON.stringify(rows.map(row=>row.id))).all();
+  const managed=new Set(results.map(row=>row.id));
+  for(const row of rows)if(managed.has(row.id))row.managed=1;
+}
 
 export async function ledgerList(db,query,now = new Date()) {
   const today = new Date(now.valueOf()+7*3600000);

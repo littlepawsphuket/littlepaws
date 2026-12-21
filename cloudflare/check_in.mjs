@@ -109,11 +109,13 @@ async function pricedBooking(db,id,form,actor) {
     FROM appointments a WHERE a.id=? AND a.status='pending' AND ${authorizedStaff}`).bind(id,actor.id,actor.email).first();
   if(!source)return null;
   if(source.stay_id)return {source};
-  const dogs=(await db.prepare(`SELECT dog_id AS id,nightly_rate_cents AS rate FROM appointment_dogs WHERE appointment_id=? ORDER BY dog_id`).bind(id).all()).results;
+  const [{results:dogs},{price:previous,state:billingState}]=await Promise.all([
+    db.prepare(`SELECT dog_id AS id,nightly_rate_cents AS rate FROM appointment_dogs WHERE appointment_id=? ORDER BY dog_id`).bind(id).all(),
+    boardingPriceState(db,"booking",id)
+  ]);
   const draft={customerId:source.customer_id,checkin:form.arrivalDay,checkout:form.pickupDay || source.checkout,
     checkinTime:form.arrivalTime,checkoutTime:form.pickupTime,quantity100:form.quantity100,
     pricingVersion:1,service:source.service_type,discountCents:source.discount_cents,note:source.note,dogs,wholeBaht:true};
-  const {price:previous,state:billingState}=await boardingPriceState(db,"booking",id);
   const refund=await bookingRewardRefunds(db,id,previous);if(refund)source.paid-=refund.refunded_cents;
   const data=bookingValues(draft,(!previous || previous.grandfathered) ? source : null);
   if(data?.pricing&&previous?.rewards)data.pricing.rewards=previous.rewards;

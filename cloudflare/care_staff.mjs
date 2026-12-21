@@ -1,3 +1,5 @@
+import {familyInfo,stayFamilySql} from './family_timeline.mjs';
+import {releaseCareObject} from './care_shared.mjs';
 import {eventVideos,validVideoKey,validPosterKey} from './care_videos.mjs';
 import {eventInteractions} from "./care_interactions.mjs";
 import {careTemplates} from "./care_templates.mjs";
@@ -34,8 +36,32 @@ export function timelineOrigin(value) {
   } catch { return null; }
 }
 
+function activityCounts(db,actor) {
+  return db.prepare(`SELECT activity,SUM(uses) uses
+    FROM care_activity_counts WHERE staff_id=? AND day BETWEEN date('now','+7 hours','-29 days') AND date('now','+7 hours')
+    AND ${authorizedStaff} GROUP BY activity ORDER BY uses DESC,activity`).bind(actor.id,actor.id,actor.email);
+}
+
+// Direct entry needs the current stay and editor settings, without reading the feed.
+export async function careEditorData(db,stayId,dogId,actor,origin=null) {
+  const [record,settings,counts,roster]=await db.batch([
+    db.prepare(`SELECT s.status ${scope} WHERE ${pair}`).bind(stayId,dogId),
+    db.prepare("SELECT key,value FROM system_settings WHERE key IN ('care_activities','care_templates')").bind(),
+    activityCounts(db,actor),db.prepare(stayFamilySql).bind(stayId)
+  ]);
+  if(record.results[0]?.status!=="checked_in")return null;
+  const values=Object.fromEntries(settings.results.map(r=>[r.key,r.value]));
+  const options=activityOptions(values.care_activities);
+  return {
+    editor:true,options,...await familyInfo(roster.results,dogId,origin),
+    frequent:counts.results.map(row=>row.activity).filter(id=>Object.hasOwn(options,id)),
+    templates:careTemplates(values.care_templates,options),
+    templates_en:careTemplates(values.care_templates,options,"en")
+  };
+}
+
 export async function staffTimeline(db, stayId, dogId, day, before, origin, visibleOnly, focusEvent=null,actor=null) {
-  const [record,days,events] = await db.batch([
+  const [record,days,events,roster] = await db.batch([
     db.prepare(`SELECT d.name AS dog_name,s.status,${shareActive} AS can_share,
         ${shareExpiryHours} AS expiry_hours,l.token,l.view_count
       ${scope} LEFT JOIN care_share_links l ON l.stay_id=s.id AND l.dog_id=d.id WHERE ${pair}`).bind(stayId,dogId),
@@ -49,27 +75,28 @@ export async function staffTimeline(db, stayId, dogId, day, before, origin, visi
       ORDER BY e.recorded_at DESC,e.id DESC LIMIT 26`)
       .bind(stayId,dogId,visibleOnly,focusEvent,focusEvent,day,day,before?.recordedAt ?? null,before?.recordedAt ?? null,
         before?.recordedAt ?? null,before?.id ?? null),
+    db.prepare(stayFamilySql).bind(stayId),
   ]);
   const row = record.results[0];
   if (!row) return null;
   const items = events.results.slice(0,25).map((event) => ({
     ...event, photos:JSON.parse(event.photos).map(([id,key]) => ({id,key})),
   }));
-  const videos=await eventVideos(db,items.map(event=>event.id));
-  const feedback=await eventInteractions(db,items.map(event=>event.id),actor);
+  const ids=items.map(event=>event.id);
+  const [videos,feedback,options,counts,templateSetting]=await Promise.all([
+    eventVideos(db,ids),eventInteractions(db,ids,actor),careOptions(db),
+    actor && !visibleOnly ? activityCounts(db,actor).all() : {results:[]},
+    db.prepare("SELECT value FROM system_settings WHERE key='care_templates'").bind().first()
+  ]);
   for(const event of items){
     event.videos=videos.filter(video=>video.event_id===event.id).map(video=>({id:video.id,key:video.object_key,has_poster:Boolean(video.poster_key),hearted:Boolean(video.hearted),duration_ms:video.duration_ms,byte_size:video.byte_size,mime:video.mime,codec:video.codec}));
     event.comments=feedback.comments.filter(comment=>comment.event_id===event.id);
     for(const photo of event.photos)photo.hearted=feedback.hearts.some(heart=>heart.photo_id===photo.id);
   }
   const last = items.at(-1);
-  const options=await careOptions(db);
-  const usage=actor && !visibleOnly ? (await db.prepare(`SELECT activity,SUM(uses) uses
-    FROM care_activity_counts WHERE staff_id=? AND day BETWEEN date('now','+7 hours','-29 days') AND date('now','+7 hours')
-    AND ${authorizedStaff} GROUP BY activity ORDER BY uses DESC,activity`).bind(actor.id,actor.id,actor.email).all()).results : [];
-  const frequent=usage.map(row=>row.activity).filter(id=>Object.hasOwn(options,id));
-  const templateSetting=await db.prepare("SELECT value FROM system_settings WHERE key='care_templates'").bind().first();
+  const frequent=counts.results.map(row=>row.activity).filter(id=>Object.hasOwn(options,id));
   return {
+    ...await familyInfo(roster.results,dogId,row.can_share?origin:null),
     dog_name:row.dog_name, status:row.status, can_share:Boolean(row.can_share), can_configure_link:Boolean(origin),
     expiry_hours:row.expiry_hours, has_link:Boolean(row.token), view_count:row.view_count,
     share_url:row.token && row.can_share && origin ? origin + "/updates/" + row.token : null,
@@ -133,7 +160,11 @@ export function customActivities(raw) {
 
 async function careOptions(db) {
   const setting = await db.prepare("SELECT value FROM system_settings WHERE key='care_activities'").bind().first();
-  return {...standardActivities,...Object.fromEntries(customActivities(setting?.value)
+  return activityOptions(setting?.value);
+}
+
+function activityOptions(value) {
+  return {...standardActivities,...Object.fromEntries(customActivities(value)
     .map((label) => ["activity:"+label,label]))};
 }
 
@@ -157,11 +188,11 @@ export async function writeCareEvent(db,media,stayId,dogId,form,actor) {
     if (remove.meta.changes !== 1) return "conflict";
     if (media) for (const photo of photos.results) {
       if (validCarePhotoKey(photo.object_key,photo.id)) {
-        try { await media.delete(photo.object_key); } catch {}
+        await releaseCareObject(db,media,photo.object_key);
       }
     }
     if(media)for(const video of videos)for(const key of [video.object_key,video.poster_key]){
-      if(validVideoKey(key)||validPosterKey(key)){try{await media.delete(key);}catch{}}
+      if(validVideoKey(key)||validPosterKey(key)){await releaseCareObject(db,media,key);}
     }
     return "saved";
   }

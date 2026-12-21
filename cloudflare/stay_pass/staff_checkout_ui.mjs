@@ -3,7 +3,7 @@ export async function staffCheckoutAction({id,button,api,openReview,confirm,onSa
  if(button.disabled)return;
  button.disabled=true;
  try{
-  const stay=await api('/api/stays/'+id);
+  const stay=await api('/api/stays/'+id+'?view=checkout-state');
   if(stay.status!=='checked_in'||stay.cancelled_at)throw Error('stay_changed');
   if(stay.pricing?.stay_pass||stay.stay_pass){await openReview(id);return;}
   if(!confirm())return;

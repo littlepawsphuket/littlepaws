@@ -16,7 +16,7 @@ export async function testUiEnglish(){
     const markup=html.replace(/<style[\s\S]*?<\/style>/g,'').replace(/<script[\s\S]*?<\/script>/g,'');
     assert.ok(markup.includes(language==='en' ? '>Bookings<' : '>การจอง<'));
     assert.ok(markup.includes(language==='en' ? '>Manage users<' : '>จัดการผู้ใช้งาน<'));
-    assert.ok(markup.includes('data-ui-language="en"'));
+    assert.ok(markup.includes(language==='en' ? 'data-ui-language="th"' : 'data-ui-language="en"'));
   }
   assert.match(englishFunctions.main,/Edit stay/);
   assert.match(englishFunctions.accountScreen,/Current password/);

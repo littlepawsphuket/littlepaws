@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {createDisplayDate} from './display_date.mjs';
+const th=createDisplayDate('th'),en=createDisplayDate('en');
+assert.equal(th('2026-12-20',true),'วันอาทิตย์ 20 ธ.ค. 2569');
+assert.equal(th('2026-12-22',true),'วันอังคาร 22 ธ.ค. 2569');
+assert.equal(en('2026-12-22',true),'Tuesday 22 Dec 2026');
+assert.match(en('2026-12-31T17:15:00Z'),/^1 Jan 2027.*00:15/);
+assert.equal(th('2026-12-20'),'20 ธ.ค. 2569');
+assert.equal(en('ABC-2026-12-22'),'ABC-2026-12-22');
+assert.equal(en(null),'—');

@@ -82,7 +82,11 @@ export async function familyProfileRoute(request,env){
   }else if(action==='card-data'){
    const kind=url.searchParams.get('kind');if(!['membership','stamps'].includes(kind)||!session.settings.cards||!session.settings.membership||kind==='stamps'&&!session.settings.wallet)return json({status:'hidden'},404);
    const revision=await env.DB.prepare('SELECT revision FROM rewards_memberships WHERE customer_id=?').bind(session.customer_id).first();
-   const m=await familyProfileSection(env,session,'membership'),pets=session.settings.pets?(await familyProfileSection(env,session,'pets')).pets:[],w=kind==='stamps'?await familyProfileSection(env,session,'wallet'):null;
+   const [m,{pets},w]=await Promise.all([
+    familyProfileSection(env,session,'membership'),
+    session.settings.pets?familyProfileSection(env,session,'pets'):{pets:[]},
+    kind==='stamps'?familyProfileSection(env,session,'wallet'):null
+   ]);
    if(!revision||revision.revision!==(await env.DB.prepare('SELECT revision FROM rewards_memberships WHERE customer_id=?').bind(session.customer_id).first())?.revision)return json({status:'refresh_required'},409);
    response=json({member:{name:m.name,member_number:m.member_number,current_tier:m.tier,joined_at:m.joined_at,vip_expires_at:m.vip_expires_at},pets:pets.map(p=>({name:p.name})),show_spending:session.settings.spending,
     progress:{progress_basis_points:m.progress_basis_points,...(m.spending?{spending_cents:m.spending.qualifying_cents,remaining_cents:m.spending.remaining_cents}:{})},

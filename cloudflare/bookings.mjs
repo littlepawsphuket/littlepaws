@@ -1,13 +1,13 @@
 import {scheduledDaySql,pickupRefundedSql,effectiveBoardingSql,pickupTrackedSql} from './pickup_schedule.mjs';
-import {bookingExtrasSql,stayExtrasSql,bookingExtras,extraCatalog} from './booking_extras.mjs';
+import {bookingExtrasSql,stayExtrasSql,extraTypes} from './booking_extras.mjs';
 import {bookingRewardRefunds} from './rewards/precheckin_cash.mjs';
 import {addPassBadges} from './stay_pass/booking_badges.mjs';
 import {bookingCashRefunds} from './stay_pass/precheckin_cash.mjs';
-import {savedBoardingPrice} from "./boarding_pricing.mjs";
+import {decodeBoardingPrice} from "./boarding_pricing.mjs";
 import {bookingCardDogs} from "./card_dogs.mjs";
 import {authorizedStaff, normalizePayment} from "./stay_payments.mjs";
 
-const quotePending = `(NOT EXISTS (SELECT 1 FROM appointment_dogs ad WHERE ad.appointment_id=a.id)
+export const quotePending = `(NOT EXISTS (SELECT 1 FROM appointment_dogs ad WHERE ad.appointment_id=a.id)
   OR EXISTS (SELECT 1 FROM appointment_dogs ad
              WHERE ad.appointment_id=a.id AND ad.nightly_rate_cents IS NULL))`;
 export const bookingDepositedSql = `(COALESCE((SELECT SUM(ROUND(t.amount * 100)) FROM transactions t
@@ -42,7 +42,7 @@ export async function bookingForecast(db) {
 }
 
 // Search pending bookings without exposing notes, contact details, or payment records.
-export async function pendingBookings(db, after, search) {
+export async function pendingBookings(db, after, search,showFinance=true) {
   const {results} = await db.prepare(`
     SELECT a.id, a.booking_number, a.checkin, a.checkout, a.charged_nights,CAST(julianday(a.checkin)-julianday(date('now','+7 hours')) AS INTEGER) AS days_until,${bookingCardDogs} AS dog_photos,
       c.name AS customer,
@@ -58,13 +58,18 @@ export async function pendingBookings(db, after, search) {
                    WHERE ad.appointment_id=a.id AND instr(lower(d.name),?)>0))
     ORDER BY a.checkin,a.id LIMIT 26
   `).bind(after,after,after,after, search, search, search, search).all();
-  const bookings = await addPassBadges(db,results.slice(0, 25));
-  return {bookings, forecast:await bookingForecast(db), nextAfter: results.length > bookings.length ? bookings.at(-1).id : null};
+  const [bookings,forecast] = await Promise.all([addPassBadges(db,results.slice(0, 25)),showFinance?bookingForecast(db):undefined]);
+  if(!showFinance)for(const row of bookings){delete row.total_cents;delete row.deposit_cents;}
+  return {bookings, forecast, nextAfter: results.length > bookings.length ? bookings.at(-1).id : null};
 }
 
 export async function bookingDetails(db, id) {
   const [details, dogs, payments] = await db.batch([
     db.prepare(`SELECT a.id,a.customer_id,a.cloud_revision,a.booking_number,a.booked_at,a.checkin,a.checkout,a.charged_nights,a.service_type,
+      CASE WHEN a.stay_id IS NOT NULL THEN (SELECT details FROM boarding_charges WHERE stay_id=a.stay_id)
+        ELSE (SELECT details FROM boarding_charges WHERE appointment_id=a.id) END AS price_snapshot,
+      (SELECT extra_charges FROM boarding_charges WHERE appointment_id=a.id) AS extra_snapshot,
+      (SELECT value FROM system_settings WHERE key='extra_charge_types') AS extra_catalog,
       a.status,a.stay_id,(${pickupTrackedSql}) AS pickup_tracked,${pickupRefundedSql} AS pickup_refunded_cents,${effectiveBoardingSql}+${bookingExtrasSql()} AS current_total_cents,a.note,a.discount_cents,a.rounding_cents,c.name AS customer,
       COALESCE(NULLIF(TRIM(c.owner_phone || ' / ' || c.line_id,' /'),''),c.contact) AS contact,
       ROUND(COALESCE(s.agreed_total,a.agreed_total)*100) AS boarding_cents,
@@ -81,14 +86,14 @@ export async function bookingDetails(db, id) {
       WHERE a.id=? AND t.payment_type!=''
       ORDER BY t.occurred_on,t.received_time,t.id`).bind(id),
   ]);
-  const booking = details.results[0];
-  if (!booking) return null;
+  if (!details.results[0]) return null;
+  const {price_snapshot,extra_catalog,...booking}=details.results[0];
   const quotePending = !dogs.results.length || dogs.results.some((dog) => dog.nightly_rate_cents === null);
-  const pricing=await savedBoardingPrice(db,booking.stay_id ? "stay" : "booking",booking.stay_id || id);
+  const pricing=decodeBoardingPrice(price_snapshot);
   const paidCents = payments.results.reduce((sum, payment) => sum + payment.amount_cents, 0)+(booking.stay_id?pricing?.stay_pass?.precheckin_cash_adjustment_cents||pricing?.rewards_redemption?.precheckin_cash_adjustment_cents||0:pricing?.booking_cash_adjustment_cents||0);
   const cashHistory=booking.stay_id?pricing?.stay_pass?.precheckin_cash_history||pricing?.rewards_redemption?.precheckin_cash_history||[]:pricing?.booking_cash_adjustment_cents?(pricing?.rewards_redemption?(await bookingRewardRefunds(db,id,pricing))?.history||[]:(await bookingCashRefunds(db,id)).history):[];
   return {
-    ...booking, extra_charges:await bookingExtras(db,id),extra_snapshot:(await db.prepare('SELECT extra_charges FROM boarding_charges WHERE appointment_id=?').bind(id).first())?.extra_charges??null,extra_types:await extraCatalog(db), refunds:cashHistory.map(row=>({date:row.occurred_on,received_time:row.received_time,amount:row.amount_cents/100,note:''})),pricing, dogs: dogs.results, payments: payments.results, paid_cents: paidCents-(booking.pickup_refunded_cents||0),
+    ...booking, extra_charges:extraTypes(booking.extra_snapshot),extra_types:extraTypes(extra_catalog), refunds:cashHistory.map(row=>({date:row.occurred_on,received_time:row.received_time,amount:row.amount_cents/100,note:''})),pricing, dogs: dogs.results, payments: payments.results, paid_cents: paidCents-(booking.pickup_refunded_cents||0),
     balance_cents: quotePending ? null : Math.max(0, (booking.pickup_tracked?booking.current_total_cents:booking.total_cents) - paidCents+(booking.pickup_refunded_cents||0)),
   };
 }
@@ -168,8 +173,12 @@ export function validDay(value) {
   return Number.isFinite(date.valueOf()) && date.toISOString().slice(0,10) === value;
 }
 
-export async function bookingCalendar(db, start, end) {
-  if (!validDay(start) || !validDay(end) || end < start || Date.parse(end)-Date.parse(start) > 41*86400000) {
+export function validCalendarRange(start,end) {
+  return validDay(start) && validDay(end) && end>=start && Date.parse(end)-Date.parse(start)<=41*86400000;
+}
+
+export async function bookingCalendar(db, start, end,showFinance=true) {
+  if (!validCalendarRange(start,end)) {
     return null;
   }
   const [bookings,holidays] = await db.batch([
@@ -182,5 +191,6 @@ export async function bookingCalendar(db, start, end) {
     db.prepare(`SELECT id,name,starts_on,ends_on FROM shop_holidays
       WHERE starts_on<=? AND ends_on>=? ORDER BY starts_on,id`).bind(end,start),
   ]);
-  return {bookings:await addPassBadges(db,bookings.results),holidays:holidays.results,forecast:await bookingForecast(db)};
+  const [items,forecast]=await Promise.all([addPassBadges(db,bookings.results),showFinance?bookingForecast(db):undefined]);
+  return {bookings:items,holidays:holidays.results,forecast};
 }

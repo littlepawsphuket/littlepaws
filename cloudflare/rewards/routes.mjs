@@ -31,7 +31,12 @@ export async function rewardsRoute(request,env,actor,options={}){
    if(path==='/api/rewards/history-preview')return json(historicalRewardsPreview(await loadHistoricalData(env.DB)));
    if(path==='/api/rewards/exceptions')return json({status:'ready',items:(await env.DB.prepare(`SELECT e.id,e.code,e.member_id,e.details,e.recorded_at,m.member_number,c.name FROM rewards_exceptions e JOIN rewards_memberships m ON m.id=e.member_id JOIN customers c ON c.id=m.customer_id WHERE e.status='open' ORDER BY e.recorded_at DESC LIMIT 100`).all()).results.map(r=>({...r,details:JSON.parse(r.details)}))});
    if(path==='/api/rewards/notifications')return json(await notificationList(env.DB,actor));
-   if(path==='/api/rewards/dashboard')return json({...await dashboard(env.DB,actor),...(url.searchParams.get('summary')==='1'?{}:{analytics:await dashboardAnalytics(env.DB,actor)}),lifecycle_ready:await rewardLifecycleReady(env.DB)});
+   if(path==='/api/rewards/dashboard'){
+    const [summary,analytics,lifecycle_ready]=await Promise.all([
+     dashboard(env.DB,actor),url.searchParams.get('summary')==='1'?null:dashboardAnalytics(env.DB,actor),rewardLifecycleReady(env.DB)
+    ]);
+    return json({...summary,...(analytics?{analytics}:{}),lifecycle_ready});
+   }
    if(path==='/api/rewards/dashboard/analytics')return json(await dashboardAnalytics(env.DB,actor));
    if(path==='/api/rewards/birthdays')return json(await birthdayOverview(env.DB,actor));
    if(path==='/api/rewards/refund-effects')return json(await refundEffectsList(env.DB,actor));
@@ -44,7 +49,7 @@ export async function rewardsRoute(request,env,actor,options={}){
    const cash=/^\/api\/rewards\/members\/(\d+)\/cancellation-cash$/.exec(path);if(cash)return json(await memberCancellationCash(env.DB,Number(cash[1]),actor));
    const rewardBookings=/^\/api\/rewards\/members\/(\d+)\/reward-bookings$/.exec(path);if(rewardBookings)return json(await redemptionBookings(env.DB,Number(rewardBookings[1]),actor));
    const match=/^\/api\/rewards\/members\/(\d+)$/.exec(path);
-   if(match){const at=new Date().toISOString(),data=await memberDetail(env.DB,Number(match[1]),actor);data.progress=await spendingProgress(env.DB,data.member,at);data.generated_at=at;return json(data);}
+   if(match){const at=new Date().toISOString(),data=await memberDetail(env.DB,Number(match[1]),actor,new Date(at));data.progress=await spendingProgress(env.DB,data.member,at,data.defaults);data.generated_at=at;return json(data);}
    return json({error:'not_found'},404);
   }
   if(request.method!=='POST')return json({error:'method_not_allowed'},405);

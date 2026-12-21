@@ -62,7 +62,7 @@ export function bookingPreviewUi({root,node,api,money,en,canConvert=false}){
    if(!data.bookings.length){state.textContent=t('ไม่พบการจองที่รอเช็กอิน','No pending bookings found.');return;}
    state.textContent=t('แสดงไม่เกิน 50 รายการ หากไม่พบให้ระบุคำค้นให้เจาะจงขึ้น','Up to 50 results. Refine your search if needed.');
    const picker=node('select'),pickLabel=node('label',t('เลือกการจอง','Select booking'));picker.append(Object.assign(node('option',t('เลือกการจอง…','Select a booking…')),{value:''}));
-   for(const b of data.bookings)picker.append(Object.assign(node('option',[b.booking_number||'#'+b.id,b.customer,b.pets,b.checkin+' → '+b.checkout].filter(Boolean).join(' · ')),{value:String(b.id)}));pickLabel.append(picker);choices.append(pickLabel);
+   for(const b of data.bookings)picker.append(Object.assign(node('option',[b.booking_number||'#'+b.id,b.customer,b.pets,displayDate(b.checkin)+' → '+displayDate(b.checkout)].filter(Boolean).join(' · ')),{value:String(b.id)}));pickLabel.append(picker);choices.append(pickLabel);
    picker.onchange=async()=>{const pickSeq=++requestId;result.replaceChildren();allocation=null;bookingId=Number(picker.value);choices.querySelector('[data-pass-picker]')?.remove();if(!picker.value)return;
     state.textContent=t('กำลังตรวจแพ็กเกจ…','Checking passes…');try{const data=await api('/booking-options?booking='+bookingId);if(pickSeq!==requestId||!panel.isConnected)return;
      if(!data.passes.length){state.textContent=t('ไม่พบแพ็กเกจที่ตรงกับเจ้าของและน้องทุกตัวในการจองนี้','No eligible pass covers this customer and all dogs in the booking.');return;}

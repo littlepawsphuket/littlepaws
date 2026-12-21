@@ -36,18 +36,49 @@ export async function searchCustomers(db, after, search, page=null, options=null
  if(o.due)where.push('due_cents>0');if(o.size!=='all'){where.push('EXISTS(SELECT 1 FROM dogs d WHERE d.customer_id=directory.id AND d.archived=0 AND d.size=?)');args.push(o.size);}
  if(o.min!==null){where.push('spend_cents>=?');args.push(o.min);}if(o.max!==null){where.push('spend_cents<=?');args.push(o.max);}
  const filter=where.length?' WHERE '+where.join(' AND '):'',order={latest:'last_stay IS NULL,last_stay DESC,id DESC',spend_desc:'spend_cents DESC,id DESC',spend_asc:'spend_cents ASC,id DESC',visits_desc:'completed_stays DESC,id DESC',days_desc:'completed_days DESC,id DESC',oldest_visit:'last_stay IS NULL,last_stay ASC,id DESC',newest:"COALESCE(registered_at,'') DESC,id DESC",name:'name COLLATE NOCASE,id'}[o.sort];
- const count=await db.prepare(base+' SELECT COUNT(*) total FROM directory'+filter).bind(...args).first(),total=count.total,currentPage=Math.min(page||1,Math.max(1,Math.ceil(total/25)));
- const [records,statistics]=await db.batch([db.prepare(base+' SELECT * FROM directory'+filter+(legacy?(filter?' AND':' WHERE')+' id>?':'')+' ORDER BY '+(legacy?'id':order)+' LIMIT 26'+(legacy?'':' OFFSET ?')).bind(...args,legacy?after:(currentPage-1)*25),db.prepare(`SELECT (SELECT COUNT(*) FROM customers WHERE archived=0) customers,(SELECT COUNT(*) FROM dogs d JOIN customers c ON c.id=d.customer_id WHERE d.archived=0 AND c.archived=0) dogs,(SELECT COUNT(*) FROM customers c WHERE c.archived=0 AND ${vip}) vip`)]);
+ const requested=page||1;
+ const pageQuery=n=>db.prepare(base+' SELECT * FROM directory'+filter+(legacy?(filter?' AND':' WHERE')+' id>?':'')+
+  ' ORDER BY '+(legacy?'id':order)+' LIMIT 26'+(legacy?'':' OFFSET ?')).bind(...args,legacy?after:(n-1)*25);
+ const [count,firstPage,statistics]=await db.batch([
+  db.prepare(base+' SELECT COUNT(*) total FROM directory'+filter).bind(...args),
+  pageQuery(requested),
+  db.prepare(`SELECT (SELECT COUNT(*) FROM customers WHERE archived=0) customers,(SELECT COUNT(*) FROM dogs d JOIN customers c ON c.id=d.customer_id WHERE d.archived=0 AND c.archived=0) dogs,(SELECT COUNT(*) FROM customers c WHERE c.archived=0 AND ${vip}) vip`)
+ ]);
+ const total=count.results[0].total,currentPage=Math.min(requested,Math.max(1,Math.ceil(total/25)));
+ // Filters can shrink the result while someone is on a later page.
+ const records=total && !legacy && currentPage!==requested ? await pageQuery(currentPage).all() : firstPage;
  const customers=records.results.slice(0,25);return {customers,nextAfter:records.results.length>25?customers.at(-1).id:null,page:currentPage,pageSize:25,total,totalPages:Math.max(1,Math.ceil(total/25)),stats:statistics.results[0]};
+}
+
+// Booking selectors do not need financial summaries, history or rewards.
+export async function bookingOwners(db,search) {
+  const {results}=await db.prepare(`SELECT c.id,c.name FROM customers c
+    WHERE c.archived=0 AND (?='' OR instr(lower(c.name),?)>0 OR instr(c.owner_phone,?)>0
+      OR EXISTS(SELECT 1 FROM dogs d WHERE d.customer_id=c.id AND d.archived=0 AND instr(lower(d.name),?)>0))
+    ORDER BY c.id LIMIT 25`).bind(search,search,search,search).all();
+  return {customers:results};
+}
+
+function activeDogs(db,id) {
+  return db.prepare(`SELECT d.id,d.name,d.size,d.note,d.profile,p.dog_id IS NOT NULL AS has_photo
+      FROM dogs d LEFT JOIN dog_photos p ON p.dog_id=d.id
+      WHERE d.customer_id=? AND d.archived=0 ORDER BY d.name,d.id`).bind(id);
+}
+
+export async function bookingDogs(db,id) {
+  const [record,pets]=await db.batch([
+    db.prepare(`SELECT id,owner_phone,line_id,emergency_address FROM customers WHERE id=? AND archived=0`).bind(id),
+    activeDogs(db,id)
+  ]);
+  const customer=record.results[0];
+  return customer ? {customer,dogs:pets.results} : null;
 }
 
 export async function customerDetails(db, id, offset) {
   const [record, pets, history] = await db.batch([
     db.prepare(`SELECT id,name,owner_phone,line_id,emergency_address,note
       FROM customers WHERE id=? AND archived=0`).bind(id),
-    db.prepare(`SELECT d.id,d.name,d.size,d.note,d.profile,p.dog_id IS NOT NULL AS has_photo
-      FROM dogs d LEFT JOIN dog_photos p ON p.dog_id=d.id
-      WHERE d.customer_id=? AND d.archived=0 ORDER BY d.name,d.id`).bind(id),
+    activeDogs(db,id),
     db.prepare(`SELECT s.id,s.stay_number,s.checkin,s.checkout,s.status,${stayCardDogs} AS dog_photos,
       (SELECT group_concat(d.name, ', ') FROM stay_dogs sd JOIN dogs d ON d.id=sd.dog_id
         WHERE sd.stay_id=s.id) AS dogs,

@@ -21,15 +21,16 @@ const env = {
   DB: {
     prepare(sql) {
       const stmt = sqlite.prepare(sql);
-      return {bind: (...args) => ({
-        first: async () => stmt.get(...args),
-        all: async () => ({results: stmt.all(...args)}),
-        run: () => {
-          if (/^\s*(?:SELECT|WITH)\b/i.test(sql)) return {results: stmt.all(...args)};
-          const result = stmt.run(...args);
+      const bind=(...args)=>({
+        first:async()=>stmt.get(...args),
+        all:async()=>({results:stmt.all(...args)}),
+        run:()=>{
+          if (/^\s*(?:SELECT|WITH)\b/i.test(sql))return {results:stmt.all(...args)};
+          const result=stmt.run(...args);
           return {results:[],meta:{changes:result.changes,last_row_id:result.lastInsertRowid}};
-        },
-      })};
+        }
+      });
+      return {bind,...bind()};
     },
     async batch(statements) {
       sqlite.exec("BEGIN IMMEDIATE");
@@ -60,18 +61,25 @@ const env = {
 sqlite.exec(await readFile(new URL("./care_interactions.sql",import.meta.url),"utf8"));
 sqlite.exec(await readFile(new URL("./boarding_charges.sql",import.meta.url),"utf8"));
 sqlite.exec(await readFile(new URL("./care_videos.sql",import.meta.url),"utf8"));
+sqlite.exec("CREATE TABLE IF NOT EXISTS rewards_schema_versions(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL)");
+for(const migration of ['rewards/migrations/013_customer_booking_requests','rewards/migrations/014_public_booking_registration','care_activity_counts','care_video_hearts','business_metrics']){
+  sqlite.exec(await readFile(new URL('./'+migration+'.sql',import.meta.url),'utf8'));
+}
 const path = (letter) => `/updates/${letter.repeat(43)}`;
 const get = (route) => worker.fetch(new Request("https://example.test"+route), env);
 const viewCount = (letter = "a") => sqlite.prepare("SELECT view_count FROM care_share_links WHERE token=?").get(letter.repeat(43)).view_count;
 assert.equal(viewCount(),0);
 const prefetched = await worker.fetch(new Request("https://example.test"+path("a"),{headers:{"Sec-Purpose":"prefetch"}}),env);
 assert.equal(prefetched.status,200);
+assert.equal(sqlite.prepare('SELECT count(*) n FROM business_timeline_daily').get().n,0);
 assert.equal(viewCount(),0);
 const all = await get(path("a")+"?day=all&lang=en");
 assert.equal(all.status, 200);
+assert.equal(sqlite.prepare("SELECT n FROM business_timeline_daily WHERE kind='view'").get().n,1);
 assert.equal(all.headers.get("Content-Language"), "en");
 assert.equal(all.headers.get("Cache-Control"), "private, no-store");
 const html = await all.text();
+assert.ok(html.includes("<title>&lt;script&gt;Fixture dog - Activity timeline · Little Paws</title>"));
 assert.match(html, /&lt;script&gt;Fixture dog/);
 assert.ok(html.includes(`src="${path("a")}/profile.jpg"`));
 assert.match(html, /&lt;b&gt;Visible&lt;\/b&gt;/);
@@ -117,6 +125,7 @@ assert.equal(viewCount(),1); // Includes one HTML render, with no photo or PDF i
 const thaiTimeline = await get(path("a")+"?day=all&lang=th");
 assert.equal(thaiTimeline.headers.get("Content-Type"),"text/html; charset=utf-8");
 const thaiHtml = await thaiTimeline.text();
+assert.ok(thaiHtml.includes("<title>&lt;script&gt;Fixture dog - ไทม์ไลน์กิจกรรม · Little Paws</title>"));
 assert.match(thaiHtml, />ไทม์ไลน์กิจกรรมของ<\/span>/);
 assert.match(thaiHtml, />ทั้งหมด<\/a>/);
 assert.match(thaiHtml, /ให้อาหารแล้ว/);
@@ -168,6 +177,39 @@ sqlite.exec(await readFile(new URL("./care_photo_writes.sql", import.meta.url), 
 sqlite.exec(await readFile(new URL("./stay_payment_writes.sql", import.meta.url), "utf8"));
 sqlite.exec(await readFile(new URL("./ledger_writes.sql", import.meta.url), "utf8"));
 sqlite.exec("INSERT INTO staff_access_identities (email,user_id) VALUES ('admin@example.test',1)");
+sqlite.prepare("INSERT INTO care_share_links(stay_id,dog_id,token) VALUES(1,1,?)").run("a".repeat(43));
+sqlite.exec("UPDATE stays SET status='checked_in' WHERE id=1");
+const {careEditorData}=await import('./care_staff.mjs');
+const combined=await careEditorData(env.DB,1,2,{id:1,email:'admin@example.test'},'https://example.test');
+assert.equal(combined.family_pets.length,2);
+assert(!combined.family_pets.some(p=>'token' in p));
+const familyRoute=new URL(combined.family_url).pathname;
+assert.match(familyRoute,/^\/updates\/a{43}\/together\/[a-f0-9]{64}$/);
+const fromFirst=await careEditorData(env.DB,1,1,{id:1,email:'admin@example.test'},'https://example.test');
+assert.equal(fromFirst.family_url,combined.family_url);
+const combinedResponse=await get(familyRoute);
+assert.equal(combinedResponse.status,200);
+const familyHtml=await combinedResponse.text();
+assert.match(familyHtml,/other dog note/);
+assert.match(familyHtml,/&lt;b&gt;Visible/);
+assert.doesNotMatch(familyHtml,/private note|<script>Fixture/);
+assert.doesNotMatch(await (await get(familyRoute+'?pet=1')).text(),/other dog note/);
+assert.equal((await get(familyRoute+'?pet=999')).status,404);
+sqlite.exec("UPDATE stays SET status='cancelled' WHERE id=1");
+assert.equal((await get(familyRoute)).status,404);
+sqlite.exec("UPDATE stays SET status='checked_in' WHERE id=1");
+const {groupEvents}=await import('./family_timeline.mjs');
+const sharedRow={id:41,photos:[[1,'photo.jpg']],videos:[[2,'video.mp4']],note:'Shared',dog_id:1};
+const sharedCopy={...sharedRow,id:42,dog_id:2,cloud_create_key:'bulk:1:41:k:1:2',photos:[[3,'photo.jpg']],videos:[[4,'video.mp4']]};
+assert.equal(groupEvents([sharedCopy,sharedRow]).length,1);
+assert.equal(groupEvents([sharedCopy,{...sharedRow,note:'Edited'}]).length,2);
+assert.equal(groupEvents([sharedCopy,{...sharedRow,videos:[]}]).length,2);
+assert.equal((await get(familyRoute.slice(0,-2)+'zz')).status,404);
+sqlite.prepare("UPDATE care_share_links SET token=? WHERE stay_id=1 AND dog_id=2").run("z".repeat(43));
+assert.equal((await get(familyRoute)).status,404);
+sqlite.prepare("UPDATE care_share_links SET token=? WHERE stay_id=1 AND dog_id=2").run("b".repeat(43));
+sqlite.exec("UPDATE stays SET status='completed' WHERE id=1");
+sqlite.exec("DELETE FROM care_share_links WHERE stay_id=1 AND dog_id=1");
 const actor = {id:1,email:"admin@example.test"};
 const now = new Date("2026-11-17T06:30:00Z");
 const payment = {amountCents: 70000, paymentDate: "2026-11-17", key: "1".repeat(32)};
@@ -474,7 +516,7 @@ for (const privatePath of [customersPath, customerPath, customerDogPhoto]) {
   assert.equal((await get(privatePath)).status, 404);
 }
 const directory = await (await staffCall(customersPath + "?q=Other%20dog", {}, context)).json();
-assert.deepEqual(directory.customers.map(({dog_photos,...customer})=>customer), [{id:1,name:"Fixture owner",dog_count:2}]);
+assert.deepEqual(directory.customers.map(({id,name,owner_phone,dog_count})=>({id,name,owner_phone,dog_count})), [{id:1,name:"Fixture owner",owner_phone:"0810000000",dog_count:2}]);
 const directoryPhotos=JSON.parse(directory.customers[0].dog_photos);
 assert.deepEqual(directoryPhotos.map(dog=>dog.id).sort(),[1,2]);
 assert.ok(directoryPhotos.every(dog=>dog.customer_id===1 && [0,1].includes(dog.has_photo)));
@@ -552,7 +594,7 @@ assert.equal((await staffCall("/api/bookings/9999", {}, context)).status, 404);
 const bookingDetails = await staffCall("/api/bookings/1", {}, context);
 assert.equal(bookingDetails.headers.get("Cache-Control"), "private, no-store");
 const detail = await bookingDetails.json();
-assert.deepEqual(detail.dogs, [{id:2,name:"Other dog", nightly_rate_cents:60000}]);
+assert.deepEqual(detail.dogs, [{id:2,name:"Other dog",size:"small",profile:"{}",nightly_rate_cents:60000}]);
 assert.equal(detail.payments.length, 1);
 assert.equal(detail.payments[0].amount_cents, 35000);
 assert.match(detail.payments[0].payment_key, /^[a-f0-9]{32}$/);
@@ -752,13 +794,36 @@ assert.equal((await staffCall(paymentPath, {...staffOptions, headers: {
   ...staffOptions.headers, Origin: "https://cross-origin.example.test",
 }}, context)).status, 403);
 assert.equal((await staffCall(paymentPath, {...staffOptions, body: " ".repeat(3000)}, context)).status, 400);
-assert.equal((await staffCall(paymentPath, staffOptions, context)).status, 201);
-assert.equal((await staffCall(paymentPath, staffOptions, context)).status, 200);
+const paymentReceipt = await staffCall(paymentPath, staffOptions, context);
+assert.equal(paymentReceipt.status,201);
+const paidBalance = (await paymentReceipt.json()).due_cents;
+assert.ok(Number.isSafeInteger(paidBalance));
+const replay = await staffCall(paymentPath, staffOptions, context);
+assert.equal(replay.status,200);
+assert.deepEqual(await replay.json(),{status:"duplicate",due_cents:paidBalance});
 sqlite.exec("UPDATE stays SET status='checked_in',actual_checkout_at=NULL WHERE id=1");
 const current = await (await staffCall("/api/stays/current", {}, context)).json();
 assert.equal(current.stays[0].id, 1);
 assert.match(current.stays[0].dogs, /Fixture dog/);
 assert.deepEqual(JSON.parse(current.stays[0].dog_photos).map(dog=>dog.id).sort(),[1,2]);
+sqlite.exec(`SAVEPOINT pickup_sort;
+  UPDATE stays SET status='completed' WHERE status='checked_in';
+  WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<28)
+  INSERT INTO stays(id,customer_id,checkin,checkout,status,intake)
+  SELECT 810000+i,1,'2000-01-01','2000-01-03','checked_in',
+    CASE i WHEN 28 THEN '{"scheduled_pickup":{"day":"2000-01-02","time":"18:00"}}'
+    WHEN 27 THEN '{"pickup_time":"08:00"}' WHEN 1 THEN '{}'
+    ELSE '{"pickup_time":"10:00"}' END FROM seq;
+  UPDATE stays SET actual_checkin_at='2000-01-01T21:30:00Z' WHERE id=810028;`);
+const firstPage = await (await staffCall("/api/stays/current", {}, context)).json();
+assert.equal(firstPage.stays.length,25);
+assert.equal(firstPage.stays[0].arrival_day,"2000-01-02");
+assert.equal(firstPage.stays[0].arrival_time,"04:30");
+assert.equal(firstPage.stays[0].pickup_time,"18:00");
+const secondPage = await (await staffCall("/api/stays/current?before="+encodeURIComponent(firstPage.nextBefore), {}, context)).json();
+assert.deepEqual([...firstPage.stays,...secondPage.stays].map(s=>s.id-810000),[28,27,...Array.from({length:25},(_,i)=>i+2),1]);
+assert.equal(secondPage.nextBefore,null);
+sqlite.exec("ROLLBACK TO pickup_sort; RELEASE pickup_sort");
 const checkoutPath = "/api/stays/1/check-out";
 const checkoutOptions = {method:"POST",headers:{Origin:"https://staff.example.test"}};
 assert.equal((await staffCall(checkoutPath, checkoutOptions)).status,403);
@@ -840,7 +905,7 @@ assert.match(stayDocHtml,new RegExp(staySummary.stay_number));
 assert.match(stayDocHtml,/AB12CD/);
 assert.match(stayDocHtml,/Accepted and signed/);
 assert.match(stayDocHtml,/<polyline points="10,10 30,20"/);
-assert.match(stayDocHtml,/รับทราบ|Boarding terms|Terms and Conditions/i);
+assert.ok(stayDocHtml.includes(savedTerms.terms.title));
 assert.match(stayDocHtml,new RegExp(Buffer.from("fixture-qr-original").toString("base64")));
 assert.equal((await staffCall("/api/stays/" + firstCheckIn.stayId + "/check-out",checkoutOptions,context)).status,200);
 const finalPayment = customerWrite("POST",{amountCents:10000,paymentDate:"2026-01-13",receivedTime:"18:35",key:"7".repeat(32)});
