@@ -3409,7 +3409,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(stay.can_add_extra)bookingContent.append(bookingExtraPanel({node,record:stay,money,stayOnly:true,en:document.documentElement.lang==='en',
         reload:async message=>{toast(message);if(!controller.signal.aborted)await Promise.all([showStay(id),load(true)]);}}));
       if(stay.status==='checked_in'){const advance=Object.assign(node('button',document.documentElement.lang==='en'?'Use customer deposit':'ใช้เงินรับล่วงหน้าของลูกค้า'),{type:'button'});advance.dataset.customerAdvance=String(stay.customer_id);advance.dataset.advanceTarget='stay';advance.dataset.advanceId=String(id);bookingContent.append(advance);}
-      if(stay.pricing)bookingContent.append(pricingBreakdown(stay));if(stay.extra_charges?.some(x=>!x.voided_at))bookingContent.append(bookingExtraPanel({node,record:stay,money:c=>baht.format(c/100),editable:false,en:document.documentElement.lang==='en'}));
+      if(stay.pricing)bookingContent.append(pricingBreakdown(stay));if(stay.extra_charges?.some(x=>!x.voided_at))bookingContent.append(bookingExtraPanel({node,record:stay,money,hideAdd:true,reload:async message=>{toast(message);if(!controller.signal.aborted)await Promise.all([showStay(id),load(true)]);},en:document.documentElement.lang==='en'}));
       const reconciled=stay.pricing?.stay_pass?.checkout_reconciliation;
       if(reconciled){
         const section=Object.assign(node('section'),{className:'staff-pass-checkout'});

@@ -46,6 +46,9 @@ assert.equal(updated.extra_charges.length,2);
 assert.equal(updated.boarding_cents,40000);
 assert.equal(await receiveStayPayment(db,stay.id,{amountCents:12500,paymentDate:today,receivedTime:'09:05',key:key()},actor),'saved');
 assert.equal((await staySummary(db,stay.id)).due_cents,0);
+const paidStay=await staySummary(db,stay.id);
+assert.equal((await correctStayExtra(db,stay.id,{action:'void',key:key(),id:charge.key,
+ revision:paidStay.stay_revision,snapshot:paidStay.stay_extra_snapshot},actor)).status,'payment_exceeds');
 sql.prepare("UPDATE stays SET status='completed',actual_checkout_at=? WHERE id=?").run(tomorrow+'T02:00:00.000Z',stay.id);r=await reconcileServiceRewards(db,{stayId:stay.id},actor,new Date(tomorrow+'T04:00:00Z'));assert.equal(r.status,'ready');assert.equal(r.earning.awarded_units,10000);assert.equal(sql.prepare('SELECT SUM(amount_cents) n FROM rewards_spending_transactions WHERE member_id=?').get(member).n,82500);
 assert.equal((await add({key:key()})).status,'stay_closed');
 const html=documentHtml({...await bookingDetails(db,id),kind:'booking',format:'html',lang:'en',theme:'classic',dogs:[],refunds:[],logo:null,mascot:null,font:null,qr:null,contact:''});assert(html.includes('Transport &lt;test&gt;'));assert(html.includes('825.00'));assert(html.includes('300.00'));
@@ -62,3 +65,21 @@ assert.equal((await addStayExtra(db,walkInId,{...charge,key:key(),revision:walkI
 const direct=await staySummary(db,walkInId);
 assert.equal(direct.due_cents,52500);
 assert.equal(direct.extra_charges[0].name,'Changed default');
+
+import {correctStayExtra} from './booking_extras.mjs';
+const correct=(record,item,changes={})=>correctStayExtra(db,record.id,{action:'void',id:item.id,key:key(),
+ revision:record.stay_revision,snapshot:record.stay_extra_snapshot,...changes},actor);
+const bath=direct.extra_charges[0];
+assert.equal((await correct(updated,updated.extra_charges[1])).status,'stay_closed');
+assert.equal((await correct(direct,bath,{action:'edit',name:'Bath',amount_cents:0})).status,'invalid');
+assert.equal((await correct(direct,bath,{action:'edit',name:'Grooming',amount_cents:7500})).status,'saved');
+assert.equal((await correct(direct,bath)).status,'conflict');
+const edited=await staySummary(db,walkInId);
+assert.equal(edited.due_cents,47500);
+assert.equal(edited.extra_charges[0].name,'Grooming');
+assert.equal(edited.extra_charges[0].history[0].amount_cents,12500);
+assert.equal((await correct(edited,bath)).status,'saved');
+const removed=await staySummary(db,walkInId);
+assert.equal(removed.due_cents,40000);
+assert.equal(removed.extra_charges[0].voided_by,actor.id);
+assert.equal((await correct(removed,bath)).status,'conflict');
