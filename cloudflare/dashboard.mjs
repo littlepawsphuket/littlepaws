@@ -80,5 +80,8 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
     for(const dog of boarding.upcoming)delete dog.total_cents;
     return {...boarding,amounts_hidden:true};
   }
-  return {...finance,forecast,forecast_months:forecastMonths,...boarding,categories:categories.results,stats:statistics.results[0],recent:recent.results};
+  const pending_cents=forecastMonths.reduce((sum,row)=>
+    row.month>=from && row.month<=to ? sum+row.balance_cents : sum,0);
+  const gross_cents=finance.received_cents+pending_cents;
+  return {...finance,pending_cents,gross_cents,forecast,forecast_months:forecastMonths,...boarding,categories:categories.results,stats:statistics.results[0],recent:recent.results};
 }

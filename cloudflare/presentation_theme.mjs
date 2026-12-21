@@ -32,6 +32,9 @@ body.staff-app{--brand-teal:var(--lp-accent,#785a3d);--accent:var(--lp-accent,#7
 .staff-app .lp-finance-stats>.stat{min-width:0;max-width:100%;padding:20px;margin:0}
 .staff-app .lp-finance-stats>.stat strong{display:block;max-width:100%;font-size:clamp(22px,2.6vw,30px);line-height:1.35;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .staff-app .lp-finance-stats>.stat small{display:block;font-size:14px;line-height:1.5;margin-bottom:10px}
+.staff-app .lp-finance-stats>.finance-gross{grid-column:1/-1;background:linear-gradient(110deg,#fffaf2,#f8e9d3);border:1px solid #d8b58c}
+.staff-app .lp-finance-stats>.finance-gross strong{color:#754421;margin-bottom:8px}
+.staff-app .lp-finance-stats>.finance-gross small:last-child{margin:0;font-size:13px}
 .staff-app .dashboard-finance{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .staff-app .dashboard-finance>.card,.staff-app .dashboard-finance #finance-toolbar{min-width:0;margin:0}
 .staff-app .overview-net strong{display:block;font-size:clamp(28px,4vw,40px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

@@ -16,6 +16,13 @@ const overview=await dashboardOverview(db,'2026-12','2026-12');assert(overview.f
 const sampleStay=sql.prepare('SELECT id FROM stays WHERE cancelled_at IS NULL LIMIT 1').get();if(sampleStay){const summary=await staySummary(db,sampleStay.id);assert(summary.dogs.every(d=>Object.hasOwn(d,'profile')));}
 console.log('Directory UX passed: 55 customers across 3 bounded pages, totals, search, unique date/id booking pagination, countdown, pet facts, VIP flags and future booking forecast. No remote writes.');
 
+const dec=overview.forecast_months.find(m=>m.month==='2026-12')?.balance_cents??0;
+const jan=overview.forecast_months.find(m=>m.month==='2027-01').balance_cents;
+assert.equal(overview.pending_cents,dec);
+assert.equal(overview.gross_cents,overview.received_cents+dec);
+const both=await dashboardOverview(db,'2026-12','2027-01');
+assert.equal(both.pending_cents,dec+jan);
+assert.equal(both.gross_cents,both.received_cents+dec+jan);
 const staffView=await dashboardOverview(db,null,null,false);
 assert.deepEqual(Object.keys(staffView).sort(),['amounts_hidden','current','upcoming']);
 assert.equal(staffView.upcoming.length,overview.upcoming.length);

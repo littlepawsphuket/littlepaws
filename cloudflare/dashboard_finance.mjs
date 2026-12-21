@@ -13,7 +13,8 @@ export async function dashboardFinance(db,from,to) {
   }
   const end = date.toISOString().slice(0,10);
   const [cash,refunded] = await db.batch([
-    db.prepare(`SELECT substr(occurred_on,1,7) AS month,kind,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents
+    db.prepare(`SELECT substr(occurred_on,1,7) AS month,kind,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents,
+      SUM(CASE WHEN kind='income' AND COALESCE(auto_stay,0)=0 THEN CAST(ROUND(amount*100) AS INTEGER) ELSE 0 END) AS received
       FROM transactions WHERE COALESCE(payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<? GROUP BY month,kind`).bind(start,end),
     db.prepare(`WITH refunded AS (
       SELECT stay_id,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents
@@ -43,5 +44,7 @@ export async function dashboardFinance(db,from,to) {
     totals.cash_flow_cents += row.income-row.refund-row.expense;
     trend.push({month:row.month,income_cents:retained,expense_cents:row.expense});
   }
-  return {totals,trend};
+  // Use actual receipts before refunds, excluding automatic legacy entries and stored credit.
+  const received_cents=cash.results.reduce((sum,row)=>sum+row.received,0);
+  return {totals,trend,received_cents};
 }

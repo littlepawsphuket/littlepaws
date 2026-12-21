@@ -1,4 +1,8 @@
 {
+  "รับแล้ว + ยอดจองรอรับในช่วงที่เลือก": "Receipts + pending booking balances for this period",
+  "รับแล้ว ": "Received ",
+  " · รอรับ ": " · Pending ",
+  "ก่อนหักเงินคืนและรายจ่าย · นับยอดจองตามวันเช็กอิน หักมัดจำแล้ว": "Before refunds and expenses · Bookings by arrival date, less deposits",
   "รายงานนี้เลือกช่วงได้สูงสุด 731 วัน": "Choose up to 731 days for this report.",
   "PDF · 8 หน้า": "PDF · 8 pages",
   "เลขล่างคือจำนวนสุนัข แตะวันที่เพื่อดูรายชื่อ": "Lower number = dogs. Select a day for details.",

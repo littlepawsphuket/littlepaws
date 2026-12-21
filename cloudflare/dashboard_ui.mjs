@@ -165,6 +165,13 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
   function finance(data) {
     const view = Object.assign(node("div"),{className:"dashboard-finance"});
     const stats = Object.assign(node("div"),{className:"stats lp-finance-stats"});
+    const gross=Object.assign(node("div"),{className:"card stat finance-gross"});
+    const amount=cents=>baht.format(cents/100);
+    gross.append(node("small","รับแล้ว + ยอดจองรอรับในช่วงที่เลือก"),
+      node("strong",amount(data.gross_cents)),
+      node("small","รับแล้ว "+amount(data.received_cents)+" · รอรับ "+amount(data.pending_cents)),
+      node("small","ก่อนหักเงินคืนและรายจ่าย · นับยอดจองตามวันเช็กอิน หักมัดจำแล้ว"));
+    stats.append(gross);
     let net;
     for (const [name,label] of Object.entries({income_cents:"รายรับคงเหลือหลังหักส่วนที่คืน",refund_cents:"คืนเงิน",
       expense_cents:"รายจ่าย",cash_flow_cents:"กระแสเงินสดสุทธิ"})) {

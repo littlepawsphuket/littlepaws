@@ -1,3 +1,4 @@
+import {dashboardFinance} from './dashboard_finance.mjs';
 import staff from './staff.mjs';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -126,5 +127,7 @@ for(const name of Object.keys(financialNames)){
   assert.equal((await excel.blob()).size>500,true);
 }
 assert.equal(sql.prepare('SELECT total_changes() n').get().n,before);
+const dashboard=await dashboardFinance(db,'2026-12','2026-12');
+assert.equal(dashboard.received_cents,25000,'exclude prior months, advance applications and legacy entries, before refunds and expenses');
 console.log('Passed eight financial reports, filters, TH/EN, read-only checks, workbook and print layout generation.');
 
