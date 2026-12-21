@@ -1,3 +1,4 @@
+import {reportDateText} from './display_date.mjs';
 import {storedArchive as archive} from "./portable_archive.mjs";
 const encoder = new TextEncoder();
 const xml = (value) =>
@@ -68,7 +69,7 @@ function chartXml(chart) {
       const categories = chart.months
         .map(
           (point, i) =>
-            `<c:pt idx="${i}"><c:v>${xml(point.month)}</c:v></c:pt>`,
+            `<c:pt idx="${i}"><c:v>${xml(reportDateText(point.month))}</c:v></c:pt>`,
         )
         .join("");
       return `<c:ser><c:idx val="${index}"/><c:order val="${index}"/><c:tx><c:v>${xml(name)}</c:v></c:tx>
@@ -87,26 +88,20 @@ function chartXml(chart) {
 }
 
 export function reportWorkbook(report) {
-  const date = (value) =>
-    value
-      ? new Intl.DateTimeFormat(report.lang === "en" ? "en-GB" : "th-TH", {
-          dateStyle: "medium",
-          timeZone: "UTC",
-        }).format(new Date(value + "T00:00:00Z"))
-      : "—";
+  const date = (value) => value ? reportDateText(value) : "—";
   const value = (value, type) =>
     value == null ? "" : type === "date" ? date(value) : type === "money" ? value / 100 : value;
   const summary = [
     [report.title],
     [date(report.start) + " – " + date(report.end)],
-    [report.note],
+    [reportDateText(report.note)],
     ...report.summary.map((item) => [item.label, value(item.value, item.type)]),
   ];
   for (const group of report.groups)
     summary.push(
-      [group.label],
+      [reportDateText(group.label)],
       ...group.items.map(([label, amount]) => [
-        label,
+        reportDateText(label),
         value(amount, group.type),
       ]),
     );
@@ -127,7 +122,7 @@ export function reportWorkbook(report) {
       rows: [
         [report.chart.label || "Month", ...report.chart.series],
         ...report.chart.months.map((item) => [
-          item.month,
+          reportDateText(item.month),
           ...item.values.map((amount) => value(amount, report.chart.type)),
         ]),
       ],

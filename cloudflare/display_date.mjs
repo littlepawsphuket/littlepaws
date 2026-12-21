@@ -13,3 +13,11 @@ export function createDisplayDate(lang) {
     return (withWeekday?weekday.format(date)+' ':'')+(value.length===10?day:stamp).format(date);
   };
 }
+
+// Reports use the same Gregorian day/month/year in both languages.
+// Keep ISO keys intact for filters, sorting, calendar selection and drill-down.
+export function reportDateText(text) {
+  return typeof text==='string'
+    ? text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,'$3/$2/$1')
+    : text;
+}

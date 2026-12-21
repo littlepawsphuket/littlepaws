@@ -182,6 +182,8 @@ export const businessReportsCss=`
 .staff-app .report-workspace-output .report-stat strong{font-size:clamp(17px,1.7vw,24px);margin:0;letter-spacing:-.02em}
 .staff-app .report-workspace-output .report-stat small{font-size:14px}
 .staff-app .report-workspace-output button.report-stat small:last-child{margin-top:auto;padding-top:7px;text-decoration:underline;text-underline-offset:4px}
+.staff-app .report-workspace-output .report-stat.report-projected-net{background:#f6e3c7!important;border:1px solid #c69764!important}
+.staff-app .report-workspace-output .report-projected-net strong{font-size:clamp(17px,1.8vw,25px)}
 .staff-app .report-workspace-output button.report-stat:hover{border-color:#995524!important}
 .staff-app .report-workspace-output>p{line-height:1.7;font-size:15px}
 .staff-app .report-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;margin:20px 0}

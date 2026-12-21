@@ -1,3 +1,4 @@
+import {reportDateText} from './display_date.mjs';
 import { documentAssets } from "./document_data.mjs";
 import { escape, palette, picture } from "./document_layout.mjs";
 import { renderExport, privateDocumentHeaders } from "./document_exports.mjs";
@@ -63,13 +64,7 @@ export function reportHtml(report, { theme, logo, font, mascot }, format) {
       style: "currency",
       currency: "THB",
     }).format(value / 100);
-  const date = (value) =>
-    value
-      ? new Intl.DateTimeFormat(en ? "en-GB" : "th-TH", {
-          dateStyle: "medium",
-          timeZone: "UTC",
-        }).format(new Date(value + "T00:00:00Z"))
-      : "—";
+  const date = (value) => value ? reportDateText(value) : "—";
   const value = (entry, type) =>
     entry === null || entry === undefined || entry === ""
       ? "—"
@@ -91,12 +86,12 @@ export function reportHtml(report, { theme, logo, font, mascot }, format) {
       1,
       ...report.chart.months.flatMap((item) => item.values.map(Math.abs)),
     );
-    chart = `<section><h2>${escape(report.chart.label || (en ? "Monthly trends" : "แนวโน้มรายเดือน"))}</h2>${report.chart.months.map((item) => `<div class="month"><strong>${escape(item.month)}</strong>${item.values.map((amount, index) => `<div class="bar-row"><span>${escape(report.chart.series[index])}</span><div class="track"><div style="width:${Math.max(0, (Math.abs(amount) / maximum) * 100)}%;background:${colors[index % colors.length]}"></div></div><b>${escape(value(amount, report.chart.type))}</b></div>`).join("")}</div>`).join("")}</section>`;
+    chart = `<section><h2>${escape(report.chart.label || (en ? "Monthly trends" : "แนวโน้มรายเดือน"))}</h2>${report.chart.months.map((item) => `<div class="month"><strong>${escape(reportDateText(item.month))}</strong>${item.values.map((amount, index) => `<div class="bar-row"><span>${escape(report.chart.series[index])}</span><div class="track"><div style="width:${Math.max(0, (Math.abs(amount) / maximum) * 100)}%;background:${colors[index % colors.length]}"></div></div><b>${escape(value(amount, report.chart.type))}</b></div>`).join("")}</div>`).join("")}</section>`;
   }
   const groups = report.groups
     .map(
       (group) =>
-        `<section><h2>${escape(group.label)}</h2>${(image ? group.items.slice(0, 30) : group.items).map(([label, amount]) => `<div class="group-row"><span>${escape(label)}</span><b>${escape(value(amount, group.type))}</b></div>`).join("")}${image && group.items.length > 30 ? `<p>${en ? "More entries are available in Excel and PDF." : "ดูรายการเพิ่มเติมใน Excel และ PDF"}</p>` : ""}</section>`,
+        `<section><h2>${escape(reportDateText(group.label))}</h2>${(image ? group.items.slice(0, 30) : group.items).map(([label, amount]) => `<div class="group-row"><span>${escape(reportDateText(label))}</span><b>${escape(value(amount, group.type))}</b></div>`).join("")}${image && group.items.length > 30 ? `<p>${en ? "More entries are available in Excel and PDF." : "ดูรายการเพิ่มเติมใน Excel และ PDF"}</p>` : ""}</section>`,
     )
     .join("");
   const details = image
@@ -112,7 +107,7 @@ export function reportHtml(report, { theme, logo, font, mascot }, format) {
     .group-row{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border-bottom:1px solid #e2ebe5;break-inside:avoid}table{width:100%;border-collapse:collapse;background:white;font-size:11px;table-layout:fixed}th,td{padding:9px 7px;vertical-align:top;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid #dfe8e2}th{background:${accent};color:white}thead{display:table-header-group}tr{break-inside:avoid}
     footer{text-align:center;padding:16px 26px 24px;font-size:12px;color:${accent}}footer strong{font-size:15px}footer p{margin:3px 0}
     @page{size:A4 landscape;margin:12mm 12mm 20mm;${pageFooter}} @media print{body{background:white;font-size:11px}header{padding:12px 18px}main{padding:18px 0}header,section,.summary,footer{-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:23px}h2{break-after:avoid}.stat strong{font-size:20px}footer{${format === "pdf" ? "display:none;" : ""}padding:3px;font-size:9px}footer strong{font-size:11px}footer p{margin:0}}
-    </style></head><body><header>${picture(logo, "Little Paws", "logo")}<div class="identity"><strong>Little Paws Homestay Phuket</strong><small>${address.map(escape).join("<br>")}</small></div>${picture(mascot, "", "mascot")}</header><main><h1>${escape(report.title)}</h1><p>${date(report.start)} – ${date(report.end)}</p><p class="note">${escape(report.note)}</p><div class="summary">${stats}</div>${report.peakDay ? `<p>${en ? "Peak day" : "วันสูงสุด"} · ${date(report.peakDay)}</p>` : ""}${chart}${groups}${details}</main><footer><strong>Little Paws, Big Love.</strong><p>${en ? "Because every little paw deserves a whole lot of love." : "เพราะทุกอุ้งเท้าเล็ก ๆ สมควรได้รับความรักที่ยิ่งใหญ่"} ❤️</p></footer></body></html>`;
+    </style></head><body><header>${picture(logo, "Little Paws", "logo")}<div class="identity"><strong>Little Paws Homestay Phuket</strong><small>${address.map(escape).join("<br>")}</small></div>${picture(mascot, "", "mascot")}</header><main><h1>${escape(report.title)}</h1><p>${escape(date(report.start))} – ${escape(date(report.end))}</p><p class="note">${escape(reportDateText(report.note))}</p><div class="summary">${stats}</div>${report.peakDay ? `<p>${en ? "Peak day" : "วันสูงสุด"} · ${escape(date(report.peakDay))}</p>` : ""}${chart}${groups}${details}</main><footer><strong>Little Paws, Big Love.</strong><p>${en ? "Because every little paw deserves a whole lot of love." : "เพราะทุกอุ้งเท้าเล็ก ๆ สมควรได้รับความรักที่ยิ่งใหญ่"} ❤️</p></footer></body></html>`;
 }
 
 // Cover plus seven fixed chapters. Only aggregate values are printed here.
@@ -157,6 +152,6 @@ function monthlyHtml(r,logo,font){
     <h1>${escape(r.title)}</h1><div class="month">${escape(month)}</div>
     <nav>${r.groups.map((g,i)=>`<div><b>0${i+2}</b>${escape(g.label)}</div>`).join('')}</nav>${footer(1)}</article>
     ${r.groups.map((g,i)=>`<article><header><span>${chapters[i]}</span>${escape(month)}</header><em>0${i+2}</em><h1>${escape(g.label)}</h1><section>
-      ${g.items.map(([label,value])=>`<div class="line"><span>${escape(label)}</span><b>${escape(value==null?'—':g.type==='money'?amount.format(value/100):value)}</b></div>`).join('')}
+      ${g.items.map(([label,value])=>`<div class="line"><span>${escape(reportDateText(label))}</span><b>${escape(value==null?'—':g.type==='money'?amount.format(value/100):value)}</b></div>`).join('')}
       </section><aside>${escape(notes[i])}</aside>${footer(i+2)}</article>`).join('')}</body></html>`;
 }

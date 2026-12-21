@@ -75,7 +75,7 @@ const options=(extra={})=>reportFilters(new URLSearchParams({start:'2026-12-01',
 export const read=(name,extra)=>makeReport(db,name,options(extra));
 export const choices=name=>reportChoices(db,name);
 const totals={
- overview:[25000,10001,5000,9999],closing:[25000,10001,5000,9999],
+ overview:[25000,10001,5000,9999,126000,151000,146000,135999],closing:[25000,10001,5000,9999],
  expenses:[10001,323,5001,'40.0%'],forecast:[151000,25000,126000,1],
  services:[125000,125000,62500,30000],advances:[25000,2500,60000,87500],
  families:[20000,1,20000,1],benefits:[20000,6000,1500,'12.6%']
@@ -92,6 +92,14 @@ for(const lang of ['th','en'])for(const name of Object.keys(financialNames)){
   assert.ok(reportWorkbook(r).size>500);
   if(name==='overview'){
     assert.equal(r.summary[0].previous,10000);
+    for(const output of [html,reportHtml(r,{},'png'),await reportWorkbook(r).text()]){
+      for(const date of ['01/11/2026','30/11/2026','21/12/2026','02/12/2026'])assert.ok(output.includes(date),date);
+      assert.doesNotMatch(output,/2026-12-02/);
+      assert.ok(output.includes(r.summary.at(-1).label));
+    }
+    assert.equal(r.chart.months[0].month,'2026-12-02');
+    assert.deepEqual((await read('overview',{start:'2026-12-02',end:'2026-12-02'})).summary.slice(-4).map(s=>s.value),[0,25000,25000,14999]);
+    assert.deepEqual((await read('overview',{start:'2026-12-30',end:'2026-12-30'})).summary.slice(-4).map(s=>s.value),[126000,126000,126000,126000]);
     assert.equal(r.groups[0].items[0][1],65000);
   }
   if(name==='advances')assert.equal(r.start,'2026-12-21');

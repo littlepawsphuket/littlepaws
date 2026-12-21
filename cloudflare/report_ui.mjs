@@ -1,3 +1,4 @@
+import {reportDateText} from './display_date.mjs';
 export function reportScreen({
   translateLabel,
   node,
@@ -73,10 +74,7 @@ export function reportScreen({
   function format(value, type, lang) {
     if (value === null || value === undefined || value === "") return "—";
     if (type === "date")
-      return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", {
-        dateStyle: "medium",
-        timeZone: "UTC",
-      }).format(new Date(value + "T00:00:00Z"));
+      return reportDateText(value);
     if (type === "money")
       return new Intl.NumberFormat(lang === "en" ? "en-GB" : "th-TH", {
         style: "currency",
@@ -315,6 +313,7 @@ export function reportScreen({
     const summary = Object.assign(node("div"), { className: "report-summary" });
     for (const item of report.summary) {
       const stat = Object.assign(item.tag?button("",()=>showDetails(item)):node("div"), { className: "report-stat" });
+      if(item.projectedNet)stat.classList.add("report-projected-net");
       stat.append(
         node("small", item.label),
         node("strong", format(item.value, item.type, report.lang)),
@@ -328,7 +327,7 @@ export function reportScreen({
       if(item.tag)stat.append(node("small",report.lang==="en"?"Details ↘":"ดูรายการ ↘"));
       summary.append(stat);
     }
-    output.append(summary,node("p",report.note));
+    output.append(summary,node("p",reportDateText(report.note)));
     if (report.peakDay)
       output.append(
         node(
@@ -456,10 +455,11 @@ export function reportScreen({
           bar.style.backgroundColor = colors[index % colors.length];
           bars.append(bar);
         });
+        const tickLabel=reportDateText(item.month);
         const highlight=()=>{
-          readout.textContent=item.month+"  ·  "+item.values.map((v,i)=>report.chart.series[i]+" "+format(v,report.chart.type,report.lang)).join("  ·  ");
+          readout.textContent=tickLabel+"  ·  "+item.values.map((v,i)=>report.chart.series[i]+" "+format(v,report.chart.type,report.lang)).join("  ·  ");
         };
-        const tick=button(item.month,highlight);
+        const tick=button(tickLabel,highlight);
         column.onpointerenter=highlight;
         column.onclick=highlight;
         tick.onfocus=highlight;
@@ -533,14 +533,14 @@ export function reportScreen({
       const block=node("details");
       if(monthly)block.dataset.page=String(report.groups.indexOf(group)+2).padStart(2,"0");
       block.open=group.items.length<=10;
-      block.append(node("summary", group.label));
+      block.append(node("summary", reportDateText(group.label)));
       sectionsGrid.append(block);
       for (const [label, value] of group.items) {
         const entry = Object.assign(node("div"), {
           className: "dashboard-recent",
         });
         entry.append(
-          node("span", label),
+          node("span", reportDateText(label)),
           node("strong", format(value, group.type, report.lang)),
         );
         block.append(entry);

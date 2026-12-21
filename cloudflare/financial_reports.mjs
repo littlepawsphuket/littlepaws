@@ -71,7 +71,10 @@ export async function financialReport(db,r,{today,instant,filters},limit){
       WHERE ${cash} AND t.occurred_on BETWEEN ? AND ? GROUP BY t.kind,t.category`,previousStart,previousEnd));
     if(overview)statements.push(query(`SELECT SUM(${stayBalance}) due FROM stays s
       WHERE s.payment_tracking=1 AND s.status IN ('completed','checked_in') AND s.cancelled_at IS NULL`),
-      query(`SELECT SUM(total) booked,SUM(paid) paid FROM (${upcoming} AND a.checkin>=?)`,today));
+      query(`SELECT SUM(CASE WHEN checkin>=? THEN total END) booked,
+        SUM(CASE WHEN checkin>=? THEN paid END) paid,
+        SUM(CASE WHEN checkin BETWEEN ? AND ? AND total IS NOT NULL THEN MAX(0,total-paid) ELSE 0 END) remaining
+        FROM (${upcoming} AND (a.checkin>=? OR a.checkin BETWEEN ? AND ?))`,today,today,start,end,today,start,end));
     if(expenses)statements.push(query(`SELECT SUM(${amount}) income FROM transactions t WHERE ${cash}
       AND t.kind='income' AND t.occurred_on BETWEEN ? AND ?`,start,end),
       query(`SELECT SUM(MAX(1, julianday(MIN(?,COALESCE(date(s.actual_checkout_at,'+7 hours'),s.checkout)))-
@@ -122,7 +125,14 @@ export async function financialReport(db,r,{today,instant,filters},limit){
         key==='net'?net(totals):totals[key],'money',{tag:key,...(overview?{previous:key==='net'?net(before):before[key]}:{})});
       r.note=cashNote;
       if(overview){
-        r.note+=' · '+comparison;
+        const remaining=other[0].remaining||0;
+        stat(t('ยอดจองรอรับในช่วงนี้','Pending booking balance'),remaining);
+        stat(t('รับแล้ว + ยอดจองรอรับ','Receipts + pending balance'),totals.income+remaining);
+        stat(t('ยอดรวมก่อนหักค่าใช้จ่าย (หลังคืนเงิน)','Before expenses, after refunds'),totals.income+remaining-totals.refund);
+        stat(t('สุทธิรวมยอดจอง','Projected net incl. bookings'),net(totals)+remaining,'money',{projectedNet:true});
+        r.note+=' · '+comparison+' · '+t(
+          'รวมเงินที่รับในช่วงนี้กับยอดที่ยังต้องรับจากการจองที่มีกำหนดเช็กอินในช่วงเดียวกัน เฉพาะรายการที่มีราคาและยังไม่เช็กอิน หักมัดจำแล้ว ยอดสุทธิรวมยอดจองหักรายจ่ายและเงินคืนในช่วงนี้ด้วย',
+          'Receipts during this period plus unpaid balances on priced bookings still awaiting check-in with arrivals in the same period. Deposits are deducted from booking balances. Projected net also deducts expenses and refunds for the period.');
         group(t('สถานะล่าสุด ณ ','Current position at ')+today,[
           [t('ค้างชำระจากการเข้าพัก','Outstanding stays'),extra[0].due||0],
           [t('ยอดจองรอเข้าพักที่มีราคา','Priced upcoming bookings'),other[0].booked||0],
