@@ -8,6 +8,18 @@ assert(clubFiles.has('stories.css'));console.log('Public home passed: XL live ce
 
 for (const lang of ['th', 'en']) {
  const html = await publicClubPage(data, {lang}).text();
+ const welcome = html.match(/<section class="hero"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+ assert(welcome);
+ const slides = [...welcome.matchAll(/<img src="\/site\/private-club\/([^"]+)" alt="([^"]+)" ([^>]+)>/g)];
+ assert.equal(slides.length, 4);
+ assert.equal(new Set(slides.map(m => m[1])).size, 4);
+ assert.match(slides[0][3], /fetchpriority="high" loading="eager"/);
+ assert(slides.slice(1).every(m => m[3].includes('hidden loading="lazy"')));
+ assert(slides.every(m => clubFiles.has(m[1]) && (lang === 'th') === /[ก-๙]/.test(m[2])));
+ assert(welcome.includes('href="/book?lang=' + lang + '"'));
+ for (const name of ['little-hosts', 'garden-sprig', 'paw-trail', 'home-sketch']) {
+   assert(html.includes('<svg class="' + name + '"'));
+ }
  const viewer = html.match(/<dialog class="tour-viewer"[\s\S]*?<\/dialog>/)?.[0];
  assert(viewer);
  const full = [...viewer.matchAll(/href="\/site\/private-club\/([^"]+\.webp)"/g)].map(match => match[1]);

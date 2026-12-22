@@ -139,6 +139,10 @@ body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline nav.jou
 body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline nav.journal-days a{background:var(--vip-walnut);color:var(--vip-linen);border-color:var(--vip-gold-dark)}
 body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline nav.journal-days a[aria-current]{background:var(--vip-gold-foil);color:var(--vip-espresso);border-color:var(--vip-honey)}
 body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline .journal-event time{background:var(--vip-gold-light);color:var(--vip-espresso);font-weight:600;font-variant-numeric:tabular-nums;border:1px solid var(--vip-honey)}
+/* Inline SVG keeps the gold marker clear without emoji or remote image assets. */
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline .journal-event:before{display:none}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline .journal-paw-marker{display:block;position:absolute;left:-29px;top:24px;width:22px;height:24px;color:var(--vip-gold-light);pointer-events:none}
+body[data-customer-brand][data-journal][data-theme].rewards-vip-timeline .journal-paw-marker svg{display:block;width:100%;height:100%}
 /* A foil fill uses only the alpha of the original supplied wordmark. */
 body[data-customer-brand].family-private.family-vip :is(.family-brand,.virtual-brand),body[data-customer-brand][data-journal][data-theme] .timeline-header.is-vip .timeline-brand{position:relative}
 body[data-customer-brand].family-private.family-vip :is(.family-brand,.virtual-brand)>img,body[data-customer-brand][data-journal][data-theme] .timeline-header.is-vip .timeline-brand>img{opacity:0}
@@ -153,4 +157,6 @@ body.staff-app .lp-vip-badge{background:var(--vip-matte);color:var(--vip-gold-li
 body.staff-app[data-theme] .lp-rewards-view .lp-card.vip{background:var(--vip-matte)!important;color:var(--vip-linen)!important;border:1px solid var(--vip-honey)!important;box-shadow:var(--vip-double-ring)}
 body.staff-app[data-theme] .lp-rewards-view .lp-card.vip :is(.lp-tier,.lp-value){background:var(--vip-gold-foil);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 body.staff-app[data-theme] .lp-rewards-view .lp-card.vip progress::-webkit-progress-value{background:var(--vip-gold-foil)}
+/* Supporting copy on dark VIP cards must not inherit the light-page muted ink. */
+body.staff-app[data-theme] .lp-rewards-view .lp-card.vip :is(p,small,.lp-muted,.lp-caption,.lp-facts strong),body[data-customer-brand].family-private .lp-rewards-view .lp-card.vip :is(p,small,.lp-muted,.lp-caption,.lp-facts strong),body[data-customer-brand].family-private #family-wallet .lp-wallet.vip :is(p,small,.lp-muted,.lp-caption,.lp-facts strong){color:var(--vip-linen);opacity:1}
 @media(forced-colors:active){body .virtual-brand>img,body .family-brand>img,body .timeline-brand>img{opacity:1!important}body .virtual-brand::before,body .family-brand::before,body .timeline-brand::before{display:none!important}body :is(.virtual-card h3,.family-welcome h1,.timeline-header h1){-webkit-text-fill-color:currentColor!important;background:none!important}}

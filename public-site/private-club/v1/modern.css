@@ -1,7 +1,5 @@
 /* Modern boutique: warm surfaces, clear hierarchy, restrained motion. */
-body[data-public-club]{background:#FFF8EF;color:#4A2915;--space:clamp(48px,6vw,88px);--muted:#746153;--line:#e6d4bd}
 [data-public-club] .section{max-width:1240px;padding-inline:clamp(22px,4vw,56px)}
-[data-public-club] .site-header{background:#fff8eff2;backdrop-filter:blur(16px);border-bottom:1px solid #e6d4bd80}
 [data-public-club] .header-inner{min-height:88px;max-width:1400px}
 [data-public-club] .brand img{width:168px;height:auto;max-height:82px;object-fit:contain}
 [data-public-club] .brand>span{display:none}
@@ -12,22 +10,12 @@ html[lang=th] [data-public-club] :is(h1,h2,h3){font-family:ClubSans,sans-serif;l
 html[lang=th] [data-public-club] h2{font-size:clamp(28px,3.4vw,44px)}
 html[lang=th] [data-public-club] h3{font-size:23px}
 html[lang=th] [data-public-club] em{font-style:normal}
-[data-public-club] .hero{max-width:1400px;gap:clamp(28px,4vw,64px);padding:40px clamp(22px,4vw,56px) 64px;min-height:0;align-items:center;grid-template-columns:1fr 1.1fr}
-[data-public-club] .hero-copy{padding:16px 0}
-[data-public-club] .hero h1{font-size:clamp(44px,5.6vw,82px)}
-html[lang=th] [data-public-club] .hero h1{font-size:clamp(36px,4.4vw,64px);line-height:1.35}
-[data-public-club] .hero h1 em{color:#80502D}
-[data-public-club] .hero-tagline{font:500 16px/1.8 ClubSans,sans-serif;margin-top:24px}
-[data-public-club] .hero-description{color:#746153;margin-top:12px}
-[data-public-club] .hero-image{border-radius:24px 24px 100px 24px;box-shadow:0 24px 60px #4a29151a}
-[data-public-club] .hero-image img{height:560px;min-height:0;object-position:48% 50%}
-[data-public-club] .hero-image figcaption{padding:28px;background:linear-gradient(transparent,#29180fa6);color:#fff8ef}
-[data-public-club] .hero-caption{margin-top:36px}
+
 [data-public-club] .eyebrow{font-size:11px;letter-spacing:.16em;margin-bottom:16px}
 [data-public-club] .story{gap:56px;border:0}
 [data-public-club] .story-image img{aspect-ratio:5/4;border-radius:22px}
 [data-public-club] .story-copy>p:nth-of-type(3){display:none}
-[data-public-club] .philosophy{max-width:none;background:#F4E5D1;padding-block:44px}
+[data-public-club] .philosophy{max-width:none;padding-block:44px}
 [data-public-club] .philosophy .section-heading{display:none}
 [data-public-club] .philosophy-grid{max-width:1128px;gap:32px}
 [data-public-club] .philosophy article{border:0;padding:0}
@@ -74,20 +62,119 @@ html[lang=th] [data-public-club] .hero h1{font-size:clamp(36px,4.4vw,64px);line-
 [data-public-club] .mobile-actions{background:#fff8eff5;backdrop-filter:blur(16px);border-top:1px solid #e6d4bd;padding:10px 16px calc(10px + env(safe-area-inset-bottom));gap:8px}
 [data-public-club] .mobile-actions a{color:#4a2915;border:0;border-radius:10px;padding:10px}
 [data-public-club] .mobile-actions a:first-child{background:#80502d;color:#fff8ef}
-@media(max-width:900px){[data-public-club] .hero{grid-template-columns:1fr 1fr}[data-public-club] .hero-image img{height:480px}[data-public-club] .family{gap:28px}[data-public-club] .club{border-radius:0}}
-@media(max-width:640px){[data-public-club] .header-inner{min-height:76px;padding:8px 20px}[data-public-club] .brand img{width:142px;max-height:68px}[data-public-club] .hero{display:flex;gap:24px;padding-top:24px;padding-bottom:40px}[data-public-club] .hero-copy{padding:0}[data-public-club] .hero-copy .eyebrow{margin-bottom:16px}[data-public-club] .hero-image{width:100%;border-radius:18px 18px 64px 18px}[data-public-club] .hero-image img{height:auto;aspect-ratio:5/4;object-position:center}[data-public-club] .hero-caption{display:none}[data-public-club] .hero .actions{margin-top:22px}[data-public-club] .story{margin-top:0;gap:24px}[data-public-club] .philosophy-grid{grid-template-columns:1fr;gap:20px}[data-public-club] .philosophy article{display:grid;grid-template-columns:36px 1fr;column-gap:14px}[data-public-club] .philosophy article p{grid-column:2}[data-public-club] .philosophy h3{font-size:19px}[data-public-club] .philosophy svg{grid-row:1/3}[data-public-club] .service-grid{gap:12px}[data-public-club] .service-grid article{padding:20px}[data-public-club] .family{padding-block:48px}[data-public-club] .profile-preview{margin:0!important}[data-public-club] .points-options{grid-template-columns:repeat(2,1fr)}[data-public-club] .home-content-grid{gap:12px}[data-public-club] .home-content-card{padding:20px}[data-public-club] .public-pass-preview{max-width:240px}[data-public-club] .home-review-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:16px}[data-public-club] .home-review-card{flex:0 0 88%;scroll-snap-align:start}[data-public-club] .collection-switch{gap:8px}[data-public-club] .collection-switch button{font-size:14px;padding:10px 16px}}
+@media(max-width:900px){[data-public-club] .family{gap:28px}[data-public-club] .club{border-radius:0}}
+@media(max-width:640px){[data-public-club] .header-inner{min-height:76px;padding:8px 20px}[data-public-club] .brand img{width:142px;max-height:68px}[data-public-club] .story{margin-top:0;gap:24px}[data-public-club] .philosophy-grid{grid-template-columns:1fr;gap:20px}[data-public-club] .philosophy article{display:grid;grid-template-columns:36px 1fr;column-gap:14px}[data-public-club] .philosophy article p{grid-column:2}[data-public-club] .philosophy h3{font-size:19px}[data-public-club] .philosophy svg{grid-row:1/3}[data-public-club] .service-grid{gap:12px}[data-public-club] .service-grid article{padding:20px}[data-public-club] .family{padding-block:48px}[data-public-club] .profile-preview{margin:0!important}[data-public-club] .points-options{grid-template-columns:repeat(2,1fr)}[data-public-club] .home-content-grid{gap:12px}[data-public-club] .home-content-card{padding:20px}[data-public-club] .public-pass-preview{max-width:240px}[data-public-club] .home-review-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:16px}[data-public-club] .home-review-card{flex:0 0 88%;scroll-snap-align:start}[data-public-club] .collection-switch{gap:8px}[data-public-club] .collection-switch button{font-size:14px;padding:10px 16px}}
 @media(prefers-reduced-motion:reduce){[data-public-club] *,[data-public-club] *:before,[data-public-club] *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 [data-public-club] .home-care-day{display:none}[data-public-club] .home-personal-care{padding-bottom:48px}[data-public-club] .home-personal-care .home-content-card{background:transparent;border:0;padding:16px 0}[data-public-club] .home-personal-care .home-step{color:#80502d}
 
-.timeline-showcase{border:1px solid #e6c6a0;border-radius:24px;overflow:hidden;background:#fff8ef;box-shadow:0 24px 60px #4a291518;max-width:440px;margin:auto}.timeline-showcase-top{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 24px;background:#f4e5d1}.timeline-showcase-top img{object-fit:contain}.timeline-showcase-top span{font-size:10px;letter-spacing:.08em}.timeline-showcase-photo{width:100%;height:240px;object-fit:cover}.timeline-showcase-copy{padding:24px}.timeline-showcase-copy p{font-size:14px;color:#746153;margin-top:12px}.timeline-showcase-copy h3{font-size:24px}[data-public-club] .collection-switch~section:not([hidden]){animation:collection-in .45s ease both}@keyframes collection-in{from{opacity:.4;transform:translateY(8px)}to{opacity:1;transform:none}}
+.timeline-showcase{border:1px solid #e6c6a0;border-radius:24px;overflow:hidden;background:#fff8ef;box-shadow:0 24px 60px #4a291518;max-width:440px;margin:auto}.timeline-showcase-top{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 24px;background:#f4e5d1}.timeline-showcase-top img{object-fit:contain}.timeline-showcase-top span{font-size:10px;letter-spacing:.08em}.timeline-showcase-photo{width:100%;height:320px;object-position:50% 25%;object-fit:cover}.timeline-showcase-copy{padding:24px}.timeline-showcase-copy p{font-size:14px;color:#746153;margin-top:12px}.timeline-showcase-copy h3{font-size:24px}[data-public-club] .collection-switch~section:not([hidden]){animation:collection-in .45s ease both}@keyframes collection-in{from{opacity:.4;transform:translateY(8px)}to{opacity:1;transform:none}}
 
 .little-host-note{display:flex;align-items:center;gap:16px;margin-top:24px;font-size:14px;color:#746153}.little-host-note img{width:76px;height:76px;object-fit:cover;object-position:50% 40%;border-radius:50%;border:2px solid #e6c6a0}
 
-[data-public-club] .hero-image figcaption{position:static;background:#f4e5d1;color:#4a2915;padding:16px 24px;font-size:21px}[data-public-club] .hero-image figcaption small{color:#746153}.timeline-showcase-photo{height:320px;object-position:50% 25%}@media(max-width:640px){.timeline-showcase-photo{height:300px}}
+@media(max-width:640px){.timeline-showcase-photo{height:300px}}
 
 /* Readable secondary copy on the dark membership surface. */
 body[data-public-club] .club.dark{background:linear-gradient(130deg,#603d24,#80502d);color:#fff8ef}
 body[data-public-club] .club.dark :is(.points .eyebrow,.points .section-intro,.points .section-heading>p:last-child,.points-options span,.points-options small,.points-options .fine-print,.club-actions .light-link,details p){color:#f8ead8;opacity:1}
 body[data-public-club] .club.dark .club-actions .light-link{border-color:#e6c6a0}
 body[data-public-club] .club.dark .club-actions .light-link:hover{color:#fff}
+
+/* The garden colours are confined to the public home, never to account or VIP themes. */
+body[data-public-club]{
+  --cream:#fffbf5;
+  --garden:#385c49;
+  --sage:#e6eee2;
+  --space:clamp(48px,6vw,88px);
+  --muted:#715744;
+  --line:#e6d4bd;
+  color:var(--brand-espresso);
+  background:var(--cream);
+}
+body[data-public-club] .site-header{background:#fffbf5f5;border-bottom:1px solid #80502d14;backdrop-filter:blur(16px)}
+body[data-public-club] .button:not(.outline):not(.dark *){background:var(--brand-walnut);color:var(--cream);border-color:transparent;font-weight:550}
+body[data-public-club] .button:not(.outline):not(.dark *):hover{background:var(--brand-espresso)}
+body[data-public-club] .eyebrow{color:var(--brand-walnut)}
+[data-public-club] .hero{
+  max-width:1340px;
+  padding:clamp(28px,3.6vw,52px) 5% clamp(16px,2.4vw,36px);
+  grid-template-columns:minmax(0,46fr) minmax(0,54fr);
+  gap:5%;align-items:center;min-height:0;
+}
+[data-public-club] .hero-copy{padding:0}
+body[data-public-club] .hero-copy:after{content:none}
+[data-public-club] .hero-copy .eyebrow{display:flex;gap:12px;align-items:center;color:var(--garden);margin-bottom:20px;font:600 12px/1.5 ClubSans,sans-serif;letter-spacing:.17em}
+[data-public-club] .hero-copy .eyebrow:before{content:"";width:32px;height:2px;background:var(--brand-honey)}
+[data-public-club] .hero h1{font-size:clamp(48px,6.3vw,86px)}
+html[lang=th] [data-public-club] .hero h1{font-size:clamp(36px,5vw,66px);line-height:1.34;font-weight:600;letter-spacing:-.04em}
+[data-public-club] .hero h1 em{position:relative;display:inline-block;color:var(--brand-walnut)}
+[data-public-club] .honey-stroke{position:absolute;right:0;bottom:-.26em;width:44%;height:auto;color:var(--brand-honey)}
+[data-public-club] .hero-description{color:var(--muted);max-width:26em;font-size:clamp(16px,1.4vw,19px);line-height:1.8;margin-top:32px;text-wrap:pretty}
+[data-public-club] .hero .actions{gap:10px clamp(16px,2vw,28px)}
+[data-public-club] .hero .button{border-radius:14px;gap:14px;font-size:16px;padding:12px 22px;flex:none}
+[data-public-club] .welcome-arrow{height:19px;width:19px;flex:none}
+[data-public-club] .welcome-link{font-size:15px;font-weight:550;display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-decoration-color:var(--brand-honey);text-underline-offset:6px}
+body[data-public-club] .hero-image{align-self:center;overflow:visible;width:100%;border:0}
+.welcome-photos{height:clamp(390px,43vw,562px);border-radius:24px 27% 24px 24px;overflow:hidden;touch-action:pan-y pinch-zoom;background:#f3e8da}
+[data-public-club] .welcome-photos img{height:100%;width:100%;min-height:0;object-position:50% 55%}
+[data-public-club] .welcome-photos img:nth-child(2){object-position:15% 77%}
+[data-public-club] .welcome-photos img:nth-child(4){object-position:64% 70%}
+.sun-marks{position:absolute;top:0;right:-2%;width:18%;pointer-events:none;color:var(--brand-honey)}
+[data-public-club] .hero-image figcaption{
+  position:absolute;inset:auto auto 16px 16px;display:flex;align-items:center;gap:6px;
+  padding:0;background:none;color:var(--brand-espresso);font:550 12px/1 ClubSans,sans-serif;
+}
+.hero-image button{width:44px;height:44px;border:0;border-radius:50%;color:inherit;display:grid;place-items:center;cursor:pointer;background:var(--cream)}
+.hero-image button:hover{background:var(--sage)}
+
+.hero-image figcaption span{background:#382414b8;color:white;padding:6px 10px;border-radius:18px;font-variant-numeric:tabular-nums}
+.welcome-divider{display:flex;align-items:flex-end;width:min(1128px,88%);margin:auto}
+.welcome-divider:before,.welcome-divider:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#dbc0a0);margin-bottom:clamp(6px,.91vw,11px)}
+.welcome-divider:after{transform:scaleX(-1)}
+.little-hosts{width:clamp(108px,15vw,174px);color:#593420}
+#our-home{padding-top:clamp(40px,5vw,72px)}
+body[data-public-club] .philosophy{background:var(--sage)}
+body[data-public-club] .philosophy :is(svg,h3){color:var(--garden)}
+.tour-heading{position:relative;padding-right:62px;width:fit-content}
+.garden-sprig{position:absolute;width:58px;top:0;right:0;color:#507358}
+body[data-public-club] .family{background:var(--sage);border:0;border-radius:30px}
+body[data-public-club] .family :is(h2,.eyebrow){color:var(--garden)}
+.paw-trail{width:112px;margin-bottom:12px;display:block;color:#668064}
+body[data-public-club] .timeline-showcase{background:var(--cream);border:0;box-shadow:0 10px 30px #29453210}
+body[data-public-club] .timeline-showcase-top{background:var(--cream);color:var(--garden)}
+@media(max-width:980px){
+  [data-public-club] .hero .button{padding:12px 16px;gap:8px;font-size:14px}
+  [data-public-club] .welcome-link{font-size:14px}
+  body[data-public-club] .family{border-radius:0}
+}
+@media(max-width:760px){
+  [data-public-club] .hero{display:flex;flex-direction:column-reverse;align-items:stretch;gap:24px;padding:16px 6% 24px}
+  [data-public-club] .welcome-photos{height:clamp(205px,62vw,385px);border-top-right-radius:84px}
+  [data-public-club] .hero-image figcaption{inset:auto auto 10px 10px}
+  [data-public-club] .hero-copy .eyebrow{margin-bottom:10px;font-size:11px}
+  [data-public-club] .hero h1{font-size:clamp(44px,12vw,60px)}
+  html[lang=th] [data-public-club] .hero h1{font-size:clamp(32px,9.3vw,46px)}
+  [data-public-club] .hero-description{margin-top:20px;max-width:32em;line-height:1.65}
+  [data-public-club] .hero .actions{margin-top:18px}
+  .tour-heading{padding-right:40px}
+  .garden-sprig{width:42px}
+  .paw-trail{width:88px}
+}
+
+/* These transforms place the static artwork. Preserve them through the global reduced-motion reset. */
+body[data-public-club] .hero-image button:first-child svg{transform:rotate(180deg)!important}
+body[data-public-club] .little-hosts .host-fluffy{transform:translate(6px,2px) rotate(-6deg)!important;transform-origin:60px 60px}
+body[data-public-club] .little-hosts .host-tricolour{transform:translate(126px,10px) rotate(5deg)!important;transform-origin:50px 50px}
+body[data-public-club] .paw-trail .step-one{transform:translate(33px,42px) rotate(84deg)!important}
+body[data-public-club] .paw-trail .step-two{transform:translate(80px,44px) rotate(55deg)!important}
+body[data-public-club] .paw-trail .step-three{transform:translate(117px,12px) rotate(74deg)!important}
+
+body[data-public-club] .visit{max-width:none;background:var(--sage);padding-inline:max(6%,(100% - 1128px)/2);padding-block:clamp(38px,5vw,62px);gap:clamp(28px,5vw,72px)}
+body[data-public-club] .visit :is(h2,h3,.eyebrow){color:var(--garden)}
+.home-sketch{display:block;width:min(100%,320px);color:var(--garden);margin-top:24px}
+@media(max-width:640px){.home-sketch{width:min(80%,260px);margin-inline:auto}}
+body[data-public-club] .club.dark .section-heading :is(.eyebrow,.section-intro),
+body[data-public-club] .club.dark .membership-card.vip .eyebrow{color:#fce5c2;opacity:1}
+body[data-public-club] .size-picker button[aria-pressed=true]{background:var(--brand-walnut);color:var(--cream);border-color:var(--brand-walnut)}
+body[data-public-club] :is(button,a,summary):focus-visible{outline:3px solid var(--garden);outline-offset:3px;box-shadow:0 0 0 3px var(--cream)}
+body[data-public-club] .dark :is(button,a,summary):focus-visible{outline-color:var(--cream);box-shadow:0 0 0 3px var(--brand-espresso)}
