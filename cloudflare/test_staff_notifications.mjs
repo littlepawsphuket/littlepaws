@@ -42,3 +42,20 @@ assert.equal(sql.prepare('SELECT status FROM customer_booking_requests').get().s
 add.run('new');sql.exec('UPDATE family_pet_care SET revision=3');
 assert.equal(await count(a),2);
 console.log('Per-user dismiss, retry, full inbox clear, source retention, new revisions passed.');
+
+// Exercise all seven sources on one page, including repeated customer IDs.
+sql.exec(`INSERT INTO stays VALUES(2,1,'completed',NULL,date('now','+7 hours'));
+INSERT INTO family_special_requests VALUES('req',1,1,'submitted');
+INSERT INTO family_pickups VALUES(1,1,1,'submitted');
+INSERT INTO family_home_feedback VALUES(2,1,1,'submitted');`);
+const fresh={id:3,email:'c'};
+sql.exec("INSERT INTO app_users VALUES(3,1); INSERT INTO staff_access_identities VALUES(3,'c')");
+const full=await staffInbox(db,fresh);
+assert.equal(full.total,66);
+assert.deepEqual(new Set(full.items.map(x=>x.kind)),new Set(['comment','booking','intake','special','care','pickup','feedback']));
+const care={...fresh,care_only:true};
+assert.equal(await count(care),64);
+await dismissNotices(db,care,{action:'all'});
+assert.equal(await count(care),0);
+assert.deepEqual((await staffInbox(db,fresh)).items.map(x=>x.kind).sort(),['booking','intake']);
+console.log('Seven notification sources, role filtering and scoped dismissal passed.');

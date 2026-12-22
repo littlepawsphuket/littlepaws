@@ -7,14 +7,16 @@ function inbox(actor){
  WHERE r.status='awaiting_confirmation'
  UNION ALL SELECT 'intake:'||r.id,'intake',r.id FROM public_booking_intakes r
  WHERE r.status='awaiting_confirmation' AND r.converted_request_id IS NULL`;
- return `WITH notices(k,kind,ref) AS (
+ // Split the seven sources to stay within the D1 compound SELECT limit.
+ return `WITH messages(k,kind,ref) AS (
  SELECT 'comment:'||c.id,'comment',c.id FROM care_comments c
  JOIN care_events e ON e.id=c.event_id JOIN stays s ON s.id=e.stay_id
  WHERE c.author_kind='guardian' AND c.parent_id IS NULL AND s.cancelled_at IS NULL
  AND NOT EXISTS(SELECT 1 FROM care_comment_state x WHERE x.comment_id=c.id AND x.deleted_at IS NOT NULL)
  AND NOT EXISTS(SELECT 1 FROM care_comment_reads r WHERE r.comment_id=c.id AND r.user_id=?)
  ${bookings}
- UNION ALL SELECT 'special:'||id||':'||revision,'special',customer_id FROM family_special_requests WHERE status='submitted'
+ ), family_notices(k,kind,ref) AS (
+ SELECT 'special:'||id||':'||revision,'special',customer_id FROM family_special_requests WHERE status='submitted'
  UNION ALL SELECT 'care:'||dog_id||':'||revision,'care',customer_id FROM family_pet_care WHERE revision>reviewed_revision
  UNION ALL SELECT 'pickup:'||p.stay_id||':'||p.revision,'pickup',p.customer_id FROM family_pickups p
  JOIN stays s ON s.id=p.stay_id AND s.customer_id=p.customer_id
@@ -22,6 +24,8 @@ function inbox(actor){
  UNION ALL SELECT 'feedback:'||f.stay_id||':'||f.revision,'feedback',f.customer_id FROM family_home_feedback f
  JOIN stays s ON s.id=f.stay_id AND s.customer_id=f.customer_id
  WHERE s.status='completed' AND s.cancelled_at IS NULL AND f.status='submitted'
+ ), notices AS (
+ SELECT * FROM messages UNION ALL SELECT * FROM family_notices
  ), visible AS (
  SELECT * FROM notices n WHERE ${authorizedStaff} AND NOT EXISTS(
  SELECT 1 FROM staff_notification_dismissals h WHERE h.user_id=? AND h.notice_key=n.k)
