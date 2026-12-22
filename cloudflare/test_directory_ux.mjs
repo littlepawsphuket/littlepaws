@@ -32,3 +32,15 @@ assert.equal(list.bookings.length,25);
 assert(!list.forecast && list.bookings.every(b=>!('deposit_cents' in b)&&!('total_cents' in b)));
 assert(!(await bookingCalendar(db,'2026-12-01','2026-12-31',false)).forecast);
 console.log('Staff dashboard, pending bookings and calendar omit financial summaries.');
+assert(staffView.upcoming.every(d=>!('paid_cents' in d)));
+sql.exec(`INSERT INTO dogs(id,customer_id,name,size,profile) VALUES(1002,1001,'UXTEST second dog','medium','{}');
+ INSERT INTO appointment_dogs(appointment_id,dog_id,nightly_rate_cents) VALUES(1001,1002,50000);
+ UPDATE appointments SET agreed_total=1000 WHERE id=1001;
+ INSERT INTO transactions(occurred_on,kind,category,description,amount,customer_id,deposit_appointment_id,payment_type,payment_key,received_time)
+ VALUES('2026-12-03','income','ค่าฝากเลี้ยง','มัดจำ',350,1001,1001,'deposit','1234567890abcdef1234567890abcdef','09:00')`);
+const arrivals=(await dashboardOverview(db,'2026-12','2026-12')).upcoming;
+const family=arrivals.filter(row=>row.source==='booking'&&row.id===1001);
+assert.equal(family.length,2);
+assert(family.every(row=>row.total_cents===100000&&row.paid_cents===35000));
+assert.equal((await bookingDetails(db,1001)).balance_cents,65000);
+assert.equal(arrivals.find(row=>row.source==='booking'&&row.id===1002).paid_cents,0);

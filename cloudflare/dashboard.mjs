@@ -1,6 +1,7 @@
 import {bookingExtrasSql,stayExtrasSql} from './booking_extras.mjs';
 import {pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
-import {bookingForecast,bookingForecastMonths} from './bookings.mjs';
+import {stayCashAdjustment} from './stay_payments.mjs';
+import {bookingDepositedSql,quotePending,bookingForecast,bookingForecastMonths} from './bookings.mjs';
 import {dashboardFinance} from "./dashboard_finance.mjs";
 import {validDogPhotoKey} from "./timeline.mjs";
 
@@ -36,7 +37,8 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
       ORDER BY ${pickupDaySql},d.name,d.id`).bind(),
     db.prepare(`SELECT a.id,'booking' AS source,a.customer_id,a.checkin,a.checkout,a.charged_nights,a.service_type,
         json_extract(bc.details,'$.checkin_time') AS checkin_time,json_extract(bc.details,'$.checkout_time') AS checkout_time,
-        ROUND(a.agreed_total*100)+${bookingExtrasSql()} AS total_cents,
+        CASE WHEN NOT ${quotePending} THEN ROUND(a.agreed_total*100)+${bookingExtrasSql()} END AS total_cents,
+        ${bookingDepositedSql} AS paid_cents,
         (SELECT COUNT(*) FROM appointment_dogs WHERE appointment_id=a.id) AS booking_dog_count,
         d.id AS dog_id,d.name AS dog,c.name AS owner,${contact} AS contact,dp.object_key,
         CAST(julianday(a.checkin)-julianday(date('now','+7 hours')) AS INTEGER) AS days_until
@@ -50,6 +52,7 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
         COALESCE(json_extract(bc.details,'$.checkin_time'),json_extract(CASE WHEN json_valid(s.intake) THEN s.intake ELSE '{}' END,'$.arrival_time')),
         COALESCE(json_extract(bc.details,'$.checkout_time'),${pickupTimeSql}),
         ROUND(s.agreed_total*100)+${stayExtrasSql()},
+        COALESCE((SELECT SUM(ROUND(t.amount*100)) FROM transactions t WHERE t.stay_id=s.id AND t.payment_type!=''),0)+${stayCashAdjustment},
         (SELECT COUNT(*) FROM stay_dogs WHERE stay_id=s.id),
         d.id,d.name,c.name,${contact},dp.object_key,
         CAST(julianday(s.checkin)-julianday(date('now','+7 hours')) AS INTEGER)
@@ -77,7 +80,7 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
   const boarding={current:current.results.map((row) => ({...withPhoto(row),latest_care:row.latest_care ? JSON.parse(row.latest_care) : null})),
     upcoming:upcoming.results.map(withPhoto)};
   if(!showFinance){
-    for(const dog of boarding.upcoming)delete dog.total_cents;
+    for(const dog of boarding.upcoming){delete dog.total_cents;delete dog.paid_cents;}
     return {...boarding,amounts_hidden:true};
   }
   const pending_cents=forecastMonths.reduce((sum,row)=>

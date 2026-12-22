@@ -137,7 +137,14 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .boarding-list .boarding-period>.boarding-duration{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;white-space:nowrap;gap:6px;padding:6px 14px;border:1px solid #DAB78F;border-radius:999px;background:#F4E5D1;color:#4A2915;font-size:14px;font-weight:700;line-height:1.5}
 
   .staff-app .upcoming-dates{display:grid;gap:8px;flex:1 1 230px;min-width:0}.staff-app .upcoming-dates>div{display:grid;gap:3px}.staff-app .upcoming-dates small{font-size:12px;color:#79634f}.staff-app .upcoming-dates strong{font-size:14px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}
-  .staff-app .upcoming-price{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin:0 0 16px;padding:12px 14px;border:1px solid #e0c6a7;border-radius:14px;background:#f7ecd9;color:#543922;font-size:13px}.staff-app .upcoming-price strong{font-size:20px;font-weight:700}.staff-app .upcoming-price small{flex-basis:100%;font-size:12px;color:#79634f}
+  .staff-app .upcoming-dog-heading{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+  .staff-app .upcoming-dog-heading>div{display:grid;justify-items:center;gap:5px;min-width:64px;max-width:100%;overflow-wrap:anywhere}
+  .staff-app .upcoming-price{display:grid;gap:7px;margin:0 0 16px;padding:12px 14px;border:1px solid #e0c6a7;border-radius:14px;background:#f7ecd9;color:#543922;font-size:14px}
+  .staff-app .upcoming-price>div{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 12px}
+  .staff-app .upcoming-price strong{font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .staff-app .upcoming-price>div:nth-child(2) strong{color:#236554}
+  .staff-app .upcoming-price>div:last-child{border-top:1px solid #dfc7ab;padding-top:7px;font-weight:700}
+  .staff-app .upcoming-price>div:last-child strong{font-size:19px}
   .staff-app .boarding-checkout-actions button{padding:7px 10px;font-size:14px}
   .staff-app .dog-care button{margin-top:.65rem}
   .staff-app .boarding-list article>span,.staff-app .boarding-list article>small{display:block}

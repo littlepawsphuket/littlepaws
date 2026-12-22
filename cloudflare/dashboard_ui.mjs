@@ -135,12 +135,25 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     const view = section("สุนัขที่มีกำหนดเข้าพัก",rows.length,"ดูปฏิทินการจอง",() => setMode("calendar"));
     if (!rows.length) {view.append(Object.assign(node("p","ไม่มีการจองที่รอเช็กอิน"),{className:"muted"})); return view;}
     const list = Object.assign(node("div"),{className:"boarding-list"});
-    for (const dog of rows) {
-      const article = node("article");
-      const heading = Object.assign(node("div"),{className:"upcoming-dog-heading stay-countdown-row"});
+    const groups=new Map();
+    for(const dog of rows){
+      const key=dog.source+':'+dog.id;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(dog);
+    }
+    for(const dogs of groups.values()){
+      const [dog]=dogs;
+      const article=node('article');
+      const heading=Object.assign(node('div'),{className:'upcoming-dog-heading'});
       const countdown = dog.days_until>0 ? "อีก "+dog.days_until+" วันจะเข้าพัก" :
         dog.days_until === 0 ? "เข้าพักวันนี้" : "เลยวันเข้าพัก "+(-dog.days_until)+" วัน";
-      heading.append(photo(dog,true),countdownBadge(countdown,dog.days_until));
+      for(const pet of dogs){
+        const portrait=node('div');
+        portrait.append(photo(pet,true),node('strong',pet.dog));
+        heading.append(portrait);
+      }
+      const owner=Object.assign(node('div'),{className:'stay-countdown-row'});
+      owner.append(node('strong',dog.owner),countdownBadge(countdown,dog.days_until));
       const period = Object.assign(node("div"),{className:"boarding-period"});
       const en=document.documentElement.lang==='en';
       const dates=Object.assign(node("div"),{className:"upcoming-dates"});
@@ -149,12 +162,21 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       }
       period.append(dates,Object.assign(node("strong",dog.charged_nights+" "+(dog.service_type === "monthly" ? "เดือน" : "วัน")),{className:"boarding-duration"}));
       const price=Object.assign(node("div"),{className:"upcoming-price"});
-      price.append(node("span",en?'Booking total':'ยอดรวมการจอง'),node("strong",document.body.dataset.staffAdmin!=="1"?"****":dog.total_cents==null?(en?'Pending quote':'รอสรุปราคา'):baht.format(dog.total_cents/100)));
-      if(dog.booking_dog_count>1)price.append(node("small",en?'Total for all '+dog.booking_dog_count+' dogs':'รวมสุนัขทั้ง '+dog.booking_dog_count+' ตัว'));
+      const paid=dog.paid_cents??0;
+      const amounts=[[en?'Booking total':'ยอดรวมการจอง',dog.total_cents],
+        [en?'Received':'รับชำระแล้ว',paid],
+        [en?'Balance due':'ยอดคงเหลือ',dog.total_cents==null?null:Math.max(0,dog.total_cents-paid)]];
+      for(const [label,cents] of amounts){
+        const line=node('div');
+        const value=document.body.dataset.staffAdmin!=='1'||dog.paid_cents==null?'****':
+          cents==null?(en?'Pending quote':'รอสรุปราคา'):baht.format(cents/100);
+        line.append(node('span',label),node('strong',value));
+        price.append(line);
+      }
       const actions = Object.assign(node("div"),{className:"boarding-checkout-actions"});
       actions.append(button("ดูการจอง",() => dog.source === "booking" ? viewBooking(dog.id) : openStay(dog.id),true,"calendar"),
         button("เช็กอิน",() => dog.source === "booking" ? checkInBooking(dog.id) : openStay(dog.id),false,"enter"));
-      article.append(heading,node("strong",dog.dog),node("span",dog.owner));
+      article.append(heading,owner);
       if (dog.contact) article.append(node("small",dog.contact));
       article.append(period,price,actions);
       list.append(article);
