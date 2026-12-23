@@ -5,9 +5,11 @@ import {validDay, randomReference} from "./bookings.mjs";
 import {bookingSnapshot, bookingWarnings} from "./booking_warnings.mjs";
 import {authorizedStaff} from "./stay_payments.mjs";
 
+import {overnightBaht,monthlyRates,monthlyDays} from './stay_pass/collections.mjs';
+
 export const defaultRates = {
-  overnight:{small:400,medium:500,large:600,xl:800}, daycare:{small:200,medium:250,large:300,xl:400},
-  monthly:{small:null,medium:null,large:null,xl:16000},
+  overnight:overnightBaht, daycare:{small:200,medium:250,large:300,xl:400},
+  monthly:monthlyRates(),
 };
 const pending = "a.status='pending' AND a.stay_id IS NULL";
 const hasPayments = "EXISTS (SELECT 1 FROM transactions t WHERE t.deposit_appointment_id=a.id AND t.payment_type!='')";
@@ -78,6 +80,11 @@ export async function saveBooking(db, id, form, actor, rewards = false, sourceGu
       (id !== null && form.revision !== null &&
         (typeof form.revision !== "string" || !/^[a-f0-9-]{36}$/.test(form.revision)))) return {status:"invalid"};
   if(!data.pricing && saved)return {status:"conflict"};
+  // Validate only new promotional bookings. Existing agreements retain their recorded rates and edit rules.
+  if(id===null && form.service==='monthly'){
+    const days=(Date.parse(form.checkout)-Date.parse(form.checkin))/86400000;
+    if(days<=0 || days%monthlyDays || form.quantity100!==days/monthlyDays*100)return {status:'invalid'};
+  }
   const rewardTerms=rewards?await prepareServiceTerms(db,form,data,actor,{bookingId:id}):null;
   if(rewardTerms?.snapshot&&data.pricing)data.pricing.rewards={tier:rewardTerms.snapshot.tier,vip_discount_cents:rewardTerms.snapshot.vip_discount_applied?form.discountCents:0};
   const rewardGuard=rewardTerms?.snapshot?'EXISTS(SELECT 1 FROM rewards_memberships WHERE id=? AND revision=?)':'1',rewardArgs=rewardTerms?.snapshot?[rewardTerms.member_id,rewardTerms.snapshot.member_revision]:[];

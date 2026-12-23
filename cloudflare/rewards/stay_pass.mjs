@@ -26,7 +26,11 @@ async function importPaidPass(db,passId,actor,now,migrationRun=null){
   WHERE t.customer_id=? AND t.kind='income' AND t.payment_type='stay_pass' AND ROUND(t.amount*100)=l.amount_cents
   AND l.amount_cents=CAST(json_extract(p.snapshot,'$.paid_cents') AS INTEGER) ORDER BY p.purchase_at,p.id LIMIT 1`).bind(sale.customer_id).first();
  const upgrade=!migrationRun&&earliest?.id===passId&&!member.first_pass_upgrade_source;
- const config=await rewardsConfig(db,purchased),currentVip=effectiveTier(member,at)==='vip',expiry=upgrade?rewardsExpiry(purchased,config,'vip').expires_exclusive:null;
+ const contract=JSON.parse(sale.snapshot);
+ const config=await rewardsConfig(db,purchased),currentVip=effectiveTier(member,at)==='vip';
+ // The first Signature purchase and its VIP grant share the same original 18-month expiry.
+ const expiry=!upgrade?null:contract.collection==='signature' && contract.first_pass_vip_months===18
+   ? instant(contract.expires_at) : rewardsExpiry(purchased,config,'vip').expires_exclusive;
  const newExpiry=upgrade?(currentVip&&member.vip_expires_at>expiry?member.vip_expires_at:expiry):member.vip_expires_at;
  const newStart=upgrade?(currentVip?member.vip_starts_at:purchased):member.vip_starts_at;
  const oldPeriod=currentVip?await db.prepare('SELECT start_sequence,threshold_cents FROM rewards_membership_periods WHERE member_id=? AND starts_at=? AND expires_at=? ORDER BY rowid DESC LIMIT 1').bind(member.id,member.vip_starts_at,member.vip_expires_at).first():null;

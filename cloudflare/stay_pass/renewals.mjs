@@ -1,4 +1,5 @@
 // Development-only orchestration. Ordinary sale validation and payment writes are reused.
+import {signatureRights} from './collections.mjs';
 import {quoteSale,recordPaidSale} from './sales.mjs';
 import {adminGuard,actorArgs,digest} from './repository.mjs';
 import {balances} from './credits.mjs';
@@ -18,7 +19,10 @@ export async function quoteRenewal(db,input,actor,now=new Date()){
  if(await db.prepare("SELECT 1 FROM stay_pass_booking_allocations a JOIN appointments b ON b.id=a.booking_id LEFT JOIN stays s ON s.id=b.stay_id WHERE a.pass_id=? AND (a.reserved_units>0 OR (a.consumed_units>0 AND s.status='checked_in' AND s.cancelled_at IS NULL))").bind(old.id).first())fail('renewal_booking_review_required');
  const sale=await quoteSale(db,input,actor,now),eligible=allocatableLots(credit.lots,now.toISOString(),null);
  if(eligible.some(l=>!['purchase','carry_forward'].includes(l.source_kind)))fail('renewal_source_review_required');
- let left=Math.min(12,eligible.reduce((n,l)=>n+l.available_units,0));const lines=[];
+ // Rollover belongs to the source contract, including when the new package differs.
+ const origin=JSON.parse(old.snapshot);
+ const limit=origin.collection==='signature' && origin.rollover_limit_units===signatureRights.rollover_limit_units?signatureRights.rollover_limit_units:12;
+ let left=Math.min(limit,eligible.reduce((n,l)=>n+l.available_units,0));const lines=[];
  for(const lot of eligible){const units=Math.min(left,lot.available_units);if(!units)break;
   const numerator=BigInt(lot.origin_value_cents)*BigInt(units),denominator=BigInt(lot.issued_units);
   // Preserve exact originating value. Fractional-satang provenance requires explicit review.
@@ -29,7 +33,7 @@ export async function quoteRenewal(db,input,actor,now=new Date()){
  const q={old_pass_id:old.id,old_pass_number:old.pass_number,old_revision:old.revision,old_expires_at:old.expires_at,old_status:old.status,
   carried_units:carried,origin_value_cents:lines.reduce((n,l)=>n+l.value_cents,0),old_remaining_units:credit.remaining_units,old_excess_units:credit.remaining_units-carried,
   lines,sale_quote_hash:sale.quote_hash,new_expiry:sale.snapshot.expires_at,new_purchased_units:sale.snapshot.credit_units,
-  rules_version:'1.5-owner-confirmed-20261127'};
+  rules_version:limit===signatureRights.rollover_limit_units?'1.6-signature-45':'1.5-owner-confirmed-20261127'};
  return {status:'ready',...q,sale,quote_hash:await digest(q)};
 }
 export async function recordRenewal(db,input,actor,now=new Date()){

@@ -75,10 +75,14 @@ for(const path of ['/refunds/quote','/refunds/request','/refunds/action']){
 let listing=await refundList(db,{passId:special},actor,now);assert.equal(listing.refunds.length,1);assert.equal(listing.refunds[0].status,'rejected');assert.equal(listing.refunds[0].due_day,'2026-12-12');
 assert.equal((await refundList(db,{passId:pass},actor,new Date('2027-01-01T00:00:00Z'))).refunds[0].alert,'');
 await assert.rejects(()=>refundList(db,{offset:-1},actor),e=>e.code==='invalid_search');
+// The route takes its clock from Date. Keep its alert assertion on the fixture's request day.
+const {mock}=await import('node:test');
+mock.timers.enable({apis:['Date'],now:now.getTime()});
 const live=await purchase(),httpInput={passId:live,kind:'change_of_mind',units:60,requestedAt:bought.toISOString()},httpQuote=await (await stayPassRoute(http('/refunds/quote',httpInput),env,admin)).json();assert.equal(httpQuote.status,'ready');
 const httpRequest={...httpInput,key:key(),reason:'Synthetic HTTP customer request',evidence:'Synthetic evidence',quoteHash:httpQuote.quote_hash};
 let response=await stayPassRoute(http('/refunds/request',httpRequest),env,admin),httpSaved=await response.json();assert.equal(response.status,200);assert.equal(httpSaved.status,'saved');assert.equal((await (await stayPassRoute(http('/refunds/request',httpRequest),env,admin)).json()).replayed,true);
 response=await stayPassRoute(http('/refunds?'+new URLSearchParams({pass:live})),env,admin);listing=await response.json();assert.equal(listing.refunds[0].id,httpSaved.refundId);assert.equal(listing.refunds[0].alert,'');
+mock.timers.reset();
 assert.equal((await refundList(db,{passId:live},actor,new Date('2026-12-11T00:00:00+07:00'))).refunds[0].alert,'due_soon');
 assert.equal((await refundList(db,{passId:live},actor,new Date('2026-12-12T00:00:00+07:00'))).refunds[0].alert,'overdue');
 sqlite.prepare('UPDATE app_users SET active=0 WHERE id=?').run(actor.id);

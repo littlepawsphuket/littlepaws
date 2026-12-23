@@ -1603,6 +1603,12 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(page)page.createKey??=key();
       else if (!booking && !direct) createBookingKey ??= key();
       const quantity100 = Math.round(Number(quantity.value)*100);
+      if(!booking && service.value==='monthly'){
+        const days=(Date.parse(checkout.value)-Date.parse(checkin.value))/86400000;
+        if(days<=0 || days%30 || quantity100!==days/30*100){
+          status.textContent=document.documentElement.lang==='en'?'Monthly Stay requires full 30-day periods. Check the dates and quantity.':'ฝากรายเดือนต้องครบทุก 30 วันต่อเนื่อง กรุณาตรวจวันเข้าพัก วันรับกลับ และจำนวนเดือน';return;
+        }
+      }
       const discountCents = totalDiscount();
       if(discountCents===null){status.textContent=discountError;return;}
       const selectedPass=passPicker?.selected();

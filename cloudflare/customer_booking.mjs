@@ -1,3 +1,4 @@
+import {monthlyDays} from './stay_pass/collections.mjs';
 import {bookingCustomerGuard,bookingCustomerArgs} from './booking_customer_auth.mjs';
 import {bookingRates,bookingValues,saveBooking} from './booking_writes.mjs';
 import {validDay} from './bookings.mjs';
@@ -34,7 +35,7 @@ export function validatedDates(input){
  if(input.checkin<today||input.checkin>new Date(Date.now()+366*86400000).toISOString().slice(0,10)||minutes<=0||minutes>366*1440)fail('invalid_dates');
  let service=input.service,quantity100;
  if(service==='daycare'&&minutes>720)service='overnight';
- if(service==='monthly'){if(minutes%(30*1440))fail('monthly_full_cycles_required');quantity100=minutes/(30*1440)*100;}
+ if(service==='monthly'){if(minutes%(monthlyDays*1440))fail('monthly_full_cycles_required');quantity100=minutes/(monthlyDays*1440)*100;}
  else quantity100=service==='daycare'?100:Math.max(1,Math.floor((Date.parse(input.checkout)-Date.parse(input.checkin))/86400000))*100;
  return {service,quantity100};
 }

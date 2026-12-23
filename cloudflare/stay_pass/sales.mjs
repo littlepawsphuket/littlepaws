@@ -1,3 +1,4 @@
+import {signature,signatureRights,signatureTerms} from './collections.mjs';
 import {saleAvailability} from './availability.mjs';
 // Sale preparation and atomic orchestration. Browser writes require development/staging gates.
 import {adminGuard,actorArgs,digest} from './repository.mjs';
@@ -20,7 +21,7 @@ export async function quoteSale(db,input,actor,now=new Date()){
   db.prepare(`SELECT 1 AS allowed WHERE ${adminGuard}`).bind(...actorArgs(actor)),
   db.prepare('SELECT id,name FROM customers WHERE id=? AND archived=0').bind(input.customerId),
   db.prepare(`SELECT id,name,size,customer_id FROM dogs WHERE id IN(SELECT value FROM json_each(?)) AND archived=0 ORDER BY id`).bind(JSON.stringify(input.dogIds)),
-  db.prepare(`SELECT pr.id AS price_id,pr.version AS price_version,pr.prices,pr.effective_at,pv.id AS plan_version_id,pv.version AS package_version,pv.config,
+  db.prepare(`SELECT (SELECT code FROM stay_pass_plans WHERE id=pr.plan_id) AS plan_code,pr.id AS price_id,pr.version AS price_version,pr.prices,pr.effective_at,pv.id AS plan_version_id,pv.version AS package_version,pv.config,
    po.id AS policy_id,po.version AS policy_version,po.status AS policy_status,po.content_hash,po.content_th,po.content_en,po.created_at AS policy_created_at
    FROM stay_pass_price_versions pr JOIN stay_pass_plan_versions pv ON pv.id=pr.plan_version_id
    LEFT JOIN stay_pass_policy_versions po ON po.version=json_extract(pv.config,'$.policy_version')
@@ -38,7 +39,9 @@ export async function quoteSale(db,input,actor,now=new Date()){
  const availability=await saleAvailability(db,input.planId,now),blockers=['sales_release_not_approved',...availability.blockers];
  if(row.policy_status!=='approved')blockers.push('policy_not_approved');
  const validity=monthExpiry(at,config.validity_months);
- const snapshot={package_name_th:config.name_th,package_name_en:config.name_en,plan_id:input.planId,plan_version_id:row.plan_version_id,package_version:row.package_version,price_version_id:row.price_id,price_version:row.price_version,policy_version_id:row.policy_id,policy_version:config.policy_version,policy_hash:row.content_hash,
+ const isSignature=row.plan_code===signature.code && signatureTerms(config);
+ if(config.credit_units===60*4)fail('price_not_available');
+ const snapshot={...(isSignature?signatureRights:{}),package_name_th:config.name_th,package_name_en:config.name_en,plan_id:input.planId,plan_version_id:row.plan_version_id,package_version:row.package_version,price_version_id:row.price_id,price_version:row.price_version,policy_version_id:row.policy_id,policy_version:config.policy_version,policy_hash:row.content_hash,
   size:input.size,regular_cents:amount.regular_cents,paid_cents:amount.sale_cents,discount_bps:amount.discount_bps,credit_units:config.credit_units,validity_months:config.validity_months,benefits_th:config.benefits_th,benefits_en:config.benefits_en,
   unit_value:{numerator_cents:amount.sale_cents,denominator_units:config.credit_units},purchase_at:at,purchase_day:thaiDay(at),expires_at:validity?.expires_exclusive||null,last_valid_day:validity?.last_valid_day||null};
  const {purchase_at:quotedPurchaseAt,...binding}=snapshot;

@@ -21,6 +21,16 @@ const request=new Request(origin+path+'/booking/data',{headers}),session=await p
 let result=await familyProfileRoute(new Request(origin+path+'/booking/data'),env);assert.equal(result.status,401);
 result=await familyProfileRoute(request,env);assert.equal(result.status,200);const data=await result.json();assert.equal(data.pets.length,1);assert(!JSON.stringify(data).includes('customer_id'));assert.equal(data.customer.owner_phone,'0800001234');
 const day=new Date(Date.now()+20*86400000).toISOString().slice(0,10),next=new Date(Date.parse(day)+86400000).toISOString().slice(0,10),body={service:'overnight',checkin:day,checkout:next,checkinTime:'09:00',checkoutTime:'09:00',pets:[data.pets[0].key],note:''};
+const endAfter=days=>new Date(Date.parse(day)+days*86400000).toISOString().slice(0,10);
+const month={...body,service:'monthly',checkout:endAfter(30)};
+const priorRates=sql.prepare("SELECT value FROM system_settings WHERE key='rates'").get();
+const priceConfig={...JSON.parse(priorRates?.value||'{}'),monthly:{small:8400,medium:10500,large:12600,xl:16800}};
+sql.prepare("INSERT OR REPLACE INTO system_settings(key,value) VALUES('rates',?)").run(JSON.stringify(priceConfig));
+assert.equal((await customerBookingQuote(env,session,month)).quote.total_cents,840000);
+assert.equal((await customerBookingQuote(env,session,{...month,checkout:endAfter(60)})).quote.total_cents,1680000);
+await assert.rejects(()=>customerBookingQuote(env,session,{...month,checkout:endAfter(29)}),/monthly_full_cycles_required/);
+if(priorRates)sql.prepare("UPDATE system_settings SET value=? WHERE key='rates'").run(priorRates.value);
+else sql.exec("DELETE FROM system_settings WHERE key='rates'");
 let quote=await customerBookingQuote(env,session,body);assert.equal(quote.quote.total_cents,40000);assert.equal(quote.quote.quantity100,100);
 await assert.rejects(()=>customerBookingQuote(env,session,{...body,customerId:9002}),/invalid/);await assert.rejects(()=>customerBookingQuote(env,session,{...body,total_cents:1}),/invalid/);await assert.rejects(()=>customerBookingQuote(env,session,{...body,pets:['foreign-resource']}),/pet_not_owned/);
 const short=await customerBookingQuote(env,session,{...body,service:'daycare',checkout:day,checkoutTime:'21:00'});assert.equal(short.quote.total_cents,20000);assert.equal(short.quote.service,'daycare');const long=await customerBookingQuote(env,session,{...body,service:'daycare',checkout:day,checkoutTime:'22:00'});assert.equal(long.quote.total_cents,40000);assert.equal(long.quote.service,'overnight');
