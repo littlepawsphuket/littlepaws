@@ -28,6 +28,11 @@ assert.deepEqual((await bookingCalendar(db,'2026-11-01','2026-11-30')).forecast,
 sql.prepare('INSERT INTO stays VALUES(?,?,?)').run(9,'2026-11-04',JSON.stringify({scheduled_pickup:{day:'2026-11-02',time:'09:00'}}));
 assert.equal((await bookingCalendar(db,'2026-11-02','2026-11-02')).bookings.find(b=>b.stay_id===9).checkout,'2026-11-02');
 assert(!(await bookingCalendar(db,'2026-11-03','2026-11-03')).bookings.some(b=>b.stay_id===9));
+// After an extension, the new departure day must also pass the calendar range filter.
+sql.exec("UPDATE stays SET checkout='2026-11-06',intake='{}' WHERE id=9");
+const lastDay=await bookingCalendar(db,'2026-11-06','2026-11-06');
+assert.equal(lastDay.bookings.find(b=>b.stay_id===9).checkout,'2026-11-06');
+assert(!(await bookingCalendar(db,'2026-11-07','2026-11-07')).bookings.some(b=>b.stay_id===9));
 // One overpaid booking must not clear another booking's outstanding balance.
 sql.exec(`INSERT INTO transactions VALUES(2,'deposit',1250),(3,'deposit',1000),(31,'deposit',75);
 INSERT INTO appointments VALUES(34,'NOPRICE',1,'2026-11-01','2026-11-04',3,0,'pending',NULL);

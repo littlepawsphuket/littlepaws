@@ -138,7 +138,13 @@ export function documentHtml(doc) {
     const dog=doc.dogs.find(dog=>dog.id===row.dog_id);
     return `<div ${priceRowClass}><span>${escape(dog?.name || '')}</span><span>${escape(money(row.base_cents))}</span><strong>${escape(money(row.fee_cents))}</strong></div>`;
   }).join('') || '';
-  const extensionBlock=pricing?.extensions?.length ? `<section><h2>${lang==='en'?'Stay extension':'การต่อวันเข้าพัก'}</h2>${pricing.extensions.map(row=>`<p>${escape(day(row.before.checkout))} ${escape(row.before.time)} → ${escape(day(row.after.checkout))} ${escape(row.after.time)}<br>${lang==='en'?'Additional charge':'ค่าใช้จ่ายเพิ่ม'} ${escape(money(row.added_cents))}</p>`).join('')}</section>` : '';
+  // Use the current pickup on the confirmation while preserving prior extension records.
+  const extensionBlock=pricing?.extensions?.length ? `<section><h2>${lang==='en'?'Stay extension':'การต่อวันเข้าพัก'}</h2>${pricing.extensions.map((row,index)=>{
+    const latest=kind==='booking' && index===pricing.extensions.length-1;
+    const pickupDay=latest && doc.checkout || row.after.checkout;
+    const pickupTime=latest && pricing.checkout_time || row.after.time;
+    return `<p>${escape(day(row.before.checkout))} ${escape(row.before.time)} → ${escape(day(pickupDay))} ${escape(pickupTime)}<br>${lang==='en'?'Additional charge':'ค่าใช้จ่ายเพิ่ม'} ${escape(money(row.added_cents))}</p>`;
+  }).join('')}</section>` : '';
   const priceBlock=pass || !pricing || pricing.service!=='overnight' || pricing.extensions?.length ? '' : pricing.grandfathered
     ? `<section><h2>${lang==='en'?'Agreed price retained':'ใช้ราคาที่ตกลงเดิม'}</h2><p>${lang==='en'?'Existing booking: no additional late check-out charge.':'รายการเดิม: ไม่คิดค่ารับกลับล่าช้าเพิ่ม'}</p></section>`
     : `<section class="boarding-price-breakdown"><h2>${lang==='en'?'Boarding and late check-out charges':'ค่าฝากเลี้ยงและค่ารับกลับล่าช้า'}</h2>

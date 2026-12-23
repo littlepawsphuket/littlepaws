@@ -65,6 +65,32 @@ assert.equal((await correctStayExtra(db,stay.id,{action:'void',key:key(),id:char
  revision:paidStay.stay_revision,snapshot:paidStay.stay_extra_snapshot},actor)).status,'payment_exceeds');
 sql.prepare("UPDATE stays SET status='completed',actual_checkout_at=? WHERE id=?").run(tomorrow+'T02:00:00.000Z',stay.id);r=await reconcileServiceRewards(db,{stayId:stay.id},actor,new Date(tomorrow+'T04:00:00Z'));assert.equal(r.status,'ready');assert.equal(r.earning.awarded_units,10000);assert.equal(sql.prepare('SELECT SUM(amount_cents) n FROM rewards_spending_transactions WHERE member_id=?').get(member).n,82500);
 assert.equal((await add({key:key()})).status,'stay_closed');
+// Voiding a payment leaves a zero-value transaction for audit.
+sql.prepare("INSERT INTO transactions(occurred_on,kind,category,description,amount,customer_id,stay_id,payment_type,received_time) VALUES(?,'income','test','void',0,?,?,'additional','07:13')").run(today,base.customerId,stay.id);
+const active=await bookingDetails(db,id);
+assert(!active.payments.some(p=>p.received_time==='07:13'));
+assert.equal(active.paid_cents,82500);
+const extensions=[
+ {before:{checkout:today,time:'12:00'},after:{checkout:today,time:'14:00'},added_cents:10000},
+ {before:{checkout:today,time:'14:00'},after:{checkout:tomorrow,time:'15:00'},added_cents:50000}
+];
+for(const lang of ['th','en'])for(const format of ['png','html']){
+ const output=documentHtml({...active,kind:'booking',format,lang,theme:'classic',dogs:[],contact:'',
+   pricing:{...active.pricing,checkout_time:'18:00',extensions}});
+ assert(!output.includes('07:13'));
+ assert(output.includes('14:00') && !output.includes('15:00'));
+ assert(output.split('18:00').length>=3);
+ assert.equal(extensions[1].after.time,'15:00');
+}
+for(const lang of ['th','en']){
+ const image=documentHtml({...active,kind:'booking',format:'png',lang,theme:'classic',dogs:[],contact:'',
+  boarding_cents:140000,total_cents:140000,paid_cents:100000,balance_cents:40000,discount_cents:0,extra_charges:[],
+  pricing:{...active.pricing,base_days:3,base_cents:120000,fee_cents:20000,extra_minutes:540,percent:50,
+    rows:[{rate_cents:40000,fee_cents:20000}],checkout_time:'18:00',extensions}});
+ assert(image.includes(lang==='th'?'ค่ารับกลับล่าช้า':'Late pickup'));
+ for(const amount of ['1,200.00','200.00','1,400.00','400.00'])assert(image.includes(amount));
+ assert(image.includes('50%')&&!image.includes('15:00'));
+}
 const html=documentHtml({...await bookingDetails(db,id),kind:'booking',format:'html',lang:'en',theme:'classic',dogs:[],refunds:[],logo:null,mascot:null,font:null,qr:null,contact:''});assert(html.includes('Transport &lt;test&gt;'));assert(html.includes('825.00'));assert(html.includes('300.00'));
 assert(html.includes('125.00'));
 assert.equal((await writeBookingExtra(db,id,{...input,key:key()},actor)).status,'booking_closed');

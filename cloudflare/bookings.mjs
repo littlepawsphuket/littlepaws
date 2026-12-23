@@ -1,4 +1,4 @@
-import {scheduledDaySql,pickupRefundedSql,effectiveBoardingSql,pickupTrackedSql} from './pickup_schedule.mjs';
+import {pickupDaySql,pickupRefundedSql,effectiveBoardingSql,pickupTrackedSql} from './pickup_schedule.mjs';
 import {bookingExtrasSql,stayExtrasSql,extraTypes,directExtrasSql,stayChargeFields} from './booking_extras.mjs';
 import {bookingRewardRefunds} from './rewards/precheckin_cash.mjs';
 import {addPassBadges} from './stay_pass/booking_badges.mjs';
@@ -85,7 +85,7 @@ export async function bookingDetails(db, id) {
       FROM appointments a JOIN transactions t
         ON (a.stay_id IS NOT NULL AND t.stay_id=a.stay_id)
         OR (a.stay_id IS NULL AND t.deposit_appointment_id=a.id)
-      WHERE a.id=? AND t.payment_type!=''
+      WHERE a.id=? AND t.payment_type!='' AND t.amount<>0
       ORDER BY t.occurred_on,t.received_time,t.id`).bind(id),
   ]);
   if (!details.results[0]) return null;
@@ -184,11 +184,11 @@ export async function bookingCalendar(db, start, end,showFinance=true) {
     return null;
   }
   const [bookings,holidays] = await db.batch([
-    db.prepare(`SELECT a.id,a.checkin,COALESCE(${scheduledDaySql},a.checkout) AS checkout,a.booking_number,a.stay_id,c.name AS customer,
+    db.prepare(`SELECT a.id,a.checkin,COALESCE(${pickupDaySql},a.checkout) AS checkout,a.booking_number,a.stay_id,c.name AS customer,
       (SELECT group_concat(d.name, ', ') FROM appointment_dogs ad JOIN dogs d ON d.id=ad.dog_id
         WHERE ad.appointment_id=a.id) AS dogs
       FROM appointments a JOIN customers c ON c.id=a.customer_id LEFT JOIN stays s ON s.id=a.stay_id
-      WHERE a.status='pending' AND a.checkin<=? AND COALESCE(${scheduledDaySql},a.checkout)>=?
+      WHERE a.status='pending' AND a.checkin<=? AND COALESCE(${pickupDaySql},a.checkout)>=?
       ORDER BY a.checkin,a.id`).bind(end,start),
     db.prepare(`SELECT id,name,starts_on,ends_on FROM shop_holidays
       WHERE starts_on<=? AND ends_on>=? ORDER BY starts_on,id`).bind(end,start),
