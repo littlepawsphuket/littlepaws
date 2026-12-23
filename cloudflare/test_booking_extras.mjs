@@ -37,6 +37,20 @@ assert.equal((await add({key:key()})).status,'conflict');
 const billed=await bookingDetails(db,id),updated=await staySummary(db,stay.id);
 assert.equal(billed.can_add_extra,1);
 assert.equal(billed.stay_id,stay.id);
+// A stay extension must be visible from both dialogs without rewriting the reservation.
+assert.equal(d.checkout,tomorrow);
+assert.equal(d.charged_nights,1);
+try {
+ sql.prepare("UPDATE stays SET checkout=date(checkout,'+1 day'),charged_nights=2 WHERE id=?").run(stay.id);
+ const extended=await staySummary(db,stay.id),details=await bookingDetails(db,id);
+ assert.notEqual(extended.checkout,tomorrow);
+ assert.equal(details.checkout,extended.checkout);
+ assert.equal(details.charged_nights,2);
+ assert.equal(details.balance_cents,billed.balance_cents);
+ const original=sql.prepare('SELECT checkout,charged_nights FROM appointments WHERE id=?').get(id);
+ assert.equal(original.checkout,tomorrow);
+ assert.equal(original.charged_nights,1);
+} finally {sql.prepare('UPDATE stays SET checkout=?,charged_nights=1 WHERE id=?').run(tomorrow,stay.id);}
 assert.equal(billed.stay_extra_snapshot,updated.stay_extra_snapshot);
 assert.equal(billed.balance_cents,12500);
 assert.equal(updated.total_cents,82500);

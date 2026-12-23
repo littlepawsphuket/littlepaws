@@ -65,7 +65,9 @@ export async function pendingBookings(db, after, search,showFinance=true) {
 
 export async function bookingDetails(db, id) {
   const [details, dogs, payments] = await db.batch([
-    db.prepare(`SELECT a.id,a.customer_id,a.cloud_revision,a.booking_number,a.booked_at,a.checkin,a.checkout,a.charged_nights,a.service_type,
+    db.prepare(`SELECT a.id,a.customer_id,a.cloud_revision,a.booking_number,a.booked_at,a.checkin,
+      COALESCE(s.checkout,a.checkout) AS checkout,
+      COALESCE(s.charged_nights,a.charged_nights) AS charged_nights,a.service_type,
       CASE WHEN a.stay_id IS NOT NULL THEN (SELECT details FROM boarding_charges WHERE stay_id=a.stay_id)
         ELSE (SELECT details FROM boarding_charges WHERE appointment_id=a.id) END AS price_snapshot,
       (SELECT extra_charges FROM boarding_charges WHERE appointment_id=a.id) AS extra_snapshot,
