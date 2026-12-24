@@ -7,12 +7,8 @@ export const dailyCareCss=`
 #care-roster strong{font-size:1.2rem;overflow-wrap:anywhere}
 #care-roster article div{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #care-roster button{padding:8px;white-space:normal}
-.daily-care-dialog{width:min(880px,calc(100vw - 24px));max-height:90dvh;overflow:auto;box-sizing:border-box;border:1px solid var(--brand-caramel);border-radius:22px;padding:20px;background:var(--brand-vanilla);color:var(--brand-espresso)}.daily-care-summary{padding:16px;border:1px solid var(--brand-caramel);border-radius:18px;background:var(--brand-vanilla);color:var(--brand-espresso);margin-bottom:20px}.daily-care-summary p{margin:8px 0}
-.daily-care-summary>summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:48px;margin:-16px;padding:4px 16px;list-style:none;font-weight:700}
-.daily-care-summary>summary::-webkit-details-marker{display:none}
-.daily-care-summary>summary::after{content:"+";font-size:22px;font-weight:400}
-.daily-care-summary[open]>summary{margin-bottom:0}
-.daily-care-summary[open]>summary::after{content:"−"}.daily-care-dog{border:1px solid var(--brand-caramel);border-radius:16px;padding:16px;margin:14px 0;background:var(--brand-vanilla);color:var(--brand-espresso)}.daily-care-dog summary{min-height:44px;cursor:pointer;font-weight:650}.daily-care-dog .daily-task{padding:12px 0;border-top:1px solid var(--brand-caramel)}.daily-task p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.daily-care-actions{display:flex;flex-wrap:wrap;gap:8px}.daily-care-dialog button,.daily-care-summary button{font:inherit;min-height:44px;border-radius:10px;padding:9px 13px}.daily-care-dialog small{color:var(--brand-muted);display:block}.daily-care-alert{padding:10px;border-radius:10px;background:var(--brand-linen);color:var(--brand-espresso);margin:10px 0}.daily-care-dialog textarea{display:block;width:100%;box-sizing:border-box;font:inherit;min-height:65px}.daily-care-dialog [role=status]{white-space:pre-wrap}.care-copy-assistant{border:1px solid var(--brand-caramel);border-radius:14px;padding:14px;margin:14px 0;background:var(--brand-vanilla);color:var(--brand-espresso)}.care-copy-assistant label[hidden]{display:none!important}.care-copy-assistant label{display:grid;gap:4px;margin-top:10px;min-width:0}.care-copy-assistant select{min-width:0;max-width:100%;display:block;width:100%;min-height:44px;font:inherit}.care-copy-assistant button{margin:8px 6px 0 0;min-height:44px}.staff-app .care-copy-assistant .care-drafts button.secondary{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:center;gap:10px;width:100%;margin:8px 0 0;padding:12px;text-align:start;white-space:normal;overflow-wrap:anywhere;line-height:1.55;box-shadow:none}
+.daily-care-dialog{width:min(880px,calc(100vw - 24px));max-height:90dvh;overflow:auto;box-sizing:border-box;border:1px solid var(--brand-caramel);border-radius:22px;padding:20px;background:var(--brand-vanilla);color:var(--brand-espresso)}
+.daily-care-dog{border:1px solid var(--brand-caramel);border-radius:16px;padding:16px;margin:14px 0;background:var(--brand-vanilla);color:var(--brand-espresso)}.daily-care-dog summary{min-height:44px;cursor:pointer;font-weight:650}.daily-care-dog .daily-task{padding:12px 0;border-top:1px solid var(--brand-caramel)}.daily-task p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.daily-care-actions{display:flex;flex-wrap:wrap;gap:8px}.daily-care-dialog button{font:inherit;min-height:44px;border-radius:10px;padding:9px 13px}.daily-care-dialog small{color:var(--brand-muted);display:block}.daily-care-alert{padding:10px;border-radius:10px;background:var(--brand-linen);color:var(--brand-espresso);margin:10px 0}.daily-care-dialog textarea{display:block;width:100%;box-sizing:border-box;font:inherit;min-height:65px}.daily-care-dialog [role=status]{white-space:pre-wrap}.care-copy-assistant{border:1px solid var(--brand-caramel);border-radius:14px;padding:14px;margin:14px 0;background:var(--brand-vanilla);color:var(--brand-espresso)}.care-copy-assistant label[hidden]{display:none!important}.care-copy-assistant label{display:grid;gap:4px;margin-top:10px;min-width:0}.care-copy-assistant select{min-width:0;max-width:100%;display:block;width:100%;min-height:44px;font:inherit}.care-copy-assistant button{margin:8px 6px 0 0;min-height:44px}.staff-app .care-copy-assistant .care-drafts button.secondary{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:center;gap:10px;width:100%;margin:8px 0 0;padding:12px;text-align:start;white-space:normal;overflow-wrap:anywhere;line-height:1.55;box-shadow:none}
 .staff-app .care-drafts button span:first-child{display:grid;place-items:center;background:#f4e5cd;color:#70401f;border-radius:50%;height:26px;font-size:14px}
 .staff-app .care-copy-assistant button[hidden]{display:none}
 .care-copy-assistant p{white-space:pre-wrap}.care-copy-assistant small{color:var(--brand-muted)}`+mobileCareBoardCss;
@@ -67,37 +63,6 @@ export function installDailyCare(mountPlan,mountBoard){
   }
   refreshRoster();
  }
- document.addEventListener('daily-care:dashboard',()=>{
-  const root=document.getElementById('stays');
-  if(!root)return;
-  root.querySelector('[data-daily-care-summary]')?.remove();
-  const box=n('details');
-  box.className='daily-care-summary';
-  box.dataset.dailyCareSummary='';
-  box.append(n('summary',t('งานดูแลวันนี้','Today’s care desk')));
-  root.prepend(box);
-  let loaded=false;
-  box.addEventListener('toggle',async()=>{
-   if(!box.open||loaded||!box.isConnected)return;
-   loaded=true;
-   const loading=n('p',t('กำลังโหลด…','Loading…'));
-   loading.setAttribute('role','status');
-   box.append(loading);
-   try{
-    const data=await api();
-    if(!box.isConnected)return;
-    const tasks=data.dogs.flatMap(d=>d.tasks),pending=tasks.filter(t=>t.state==='pending').length,missing=data.dogs.filter(d=>!d.activities||!d.photos&&!d.videos).length;
-    box.append(n('p',pending+t(' งานรอทำ · ',' tasks pending · ')+missing+t(' ตัวรออัปเดตภาพ/กิจกรรม',' pets awaiting updates')));
-    const requestCount=data.dogs.reduce((n,d)=>n+d.requests.length,0),commentCount=data.dogs.reduce((n,d)=>n+d.unread_comments,0),unplanned=data.dogs.filter(d=>!d.has_plan).length;
-    if(requestCount||commentCount)box.append(n('p',t('คำขอพิเศษ ','Special requests: ')+requestCount+t(' · ความคิดเห็นรออ่าน ',' · Unread comments: ')+commentCount));
-    if(unplanned)box.append(n('p',unplanned+t(' ตัวยังไม่ได้ตั้งตารางดูแล',' pets need a care schedule')));
-    button(box,t('เปิดเช็กลิสต์และงานติดตาม','Open checklist & follow-ups'),board);
-   }catch(e){
-    box.append(n('p',e.message));
-    button(box,t('ลองเปิดอีกครั้ง','Retry'),board);
-   }finally{loading.remove();}
-  });
- });
 }
 export function installCareCopyAssistant(){
  const en=document.documentElement.lang==='en',t=(a,b)=>en?b:a,n=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''});

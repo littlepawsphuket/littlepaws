@@ -3851,7 +3851,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   const dashboard = dashboardScreen({mountSectionTabs,translateLabel,node,results,baht,today:() => parts.format(new Date()),
     dateLabel:(day,weekday) => displayDate(day,weekday),
     monthLabel:(month) => calendarMonth.format(new Date(month+"-01T00:00:00Z")),
-    openStay:showStay,openCustomer:showCustomer,openTimeline:showCareTimeline,discussionView:careDiscussion,markDiscussionRead,viewBooking:showBooking,setMode,activityIcon:careIcon,onCareChange:()=>load(true),onRendered:()=>{document.dispatchEvent(new Event('daily-care:dashboard'));desk.dashboard(results)},
+    openStay:showStay,openCustomer:showCustomer,openTimeline:showCareTimeline,discussionView:careDiscussion,markDiscussionRead,viewBooking:showBooking,setMode,activityIcon:careIcon,onCareChange:()=>load(true),onRendered:()=>desk.dashboard(results),
     checkInBooking:async (id) => {
       try {
         const response = await fetch("/api/bookings/"+id);
@@ -3894,6 +3894,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     searchLabel.textContent = selected === "customers" ? "ชื่อลูกค้าหรือชื่อสุนัข" : "เลขจอง ชื่อลูกค้า หรือชื่อสุนัข";
     bookingQuery.value = queries[selected] || "";
     const activeMode = ({requests:'calendar',backup:'settings',ledger:"settings",coupons:"settings",reports:"settings",bookings:"calendar",outstanding:"current",finance:"dashboard"})[mode] || mode;
+    desk.setActive(activeMode);
     for (const option of modes) {
       option.setAttribute("aria-pressed",String(option.dataset.mode === mode));
       if (option.matches(".primary-nav a")) {

@@ -30,26 +30,38 @@ export function staffDesk(){
   const first=root.querySelector('.boarding-list');
   if(first)search(first.closest('.lp-tab-panel')||root,'.boarding-list > article');
  }
+ const pages=new Map();
+ function setActive(mode){
+  for(const [page,button] of pages){
+   button.className=page===mode?'lp-primary':'secondary';
+   if(page===mode)button.setAttribute('aria-current','page');
+   else button.removeAttribute('aria-current');
+  }
+ }
  function install(setMode){
   if(roster)search(roster.parentElement,'#care-roster > article');
   const nav=make('nav','lp-dock');
   nav.setAttribute('aria-label',t('ทางลัดพนักงาน','Staff shortcuts'));
-  const add=(label,icon,action,primary=false)=>{
-   const button=make('button',primary?'lp-primary':'secondary',label);
+  const add=(label,icon,action,page)=>{
+   const button=make('button','secondary',label);
    button.type='button';button.onclick=action;
    const template=document.getElementById('tool-'+icon);
    if(template)button.prepend(template.content.cloneNode(true));
+   if(page)pages.set(page,button);
    nav.append(button);
+   return button;
   };
   add(t('หน้าแรก','Home'),'list',()=>{
    if(!roster)setMode('dashboard');
    if(lookup?.closest('.lp-tab-panel')?.hidden)document.querySelector('#stays .lp-section-tabs [role=tab]')?.click();
    window.scrollTo(0,0);
-  });
-  if(!roster)add(t('ปฏิทิน','Calendar'),'calendar',()=>{setMode('calendar');window.scrollTo(0,0)});
-  add(t('งานดูแล','Care'),'current',()=>document.dispatchEvent(new Event('daily-care:open')),true);
-  if(!roster)add(t('ลูกค้า','Clients'),'customers',()=>{setMode('customers');window.scrollTo(0,0)});
+  },'dashboard');
+  if(!roster)add(t('ปฏิทิน','Calendar'),'calendar',()=>{setMode('calendar');window.scrollTo(0,0)},'calendar');
+  const care=add(t('งานดูแล','Care'),'current',()=>document.dispatchEvent(new Event('daily-care:open')));
+  care.setAttribute('aria-haspopup','dialog');
+  if(!roster)add(t('ลูกค้า','Clients'),'customers',()=>{setMode('customers');window.scrollTo(0,0)},'customers');
   else add(t('ค้นหา','Search'),'search',()=>{lookup.focus();lookup.scrollIntoView({block:'center'})});
+  setActive('dashboard');
   document.body.append(waiting,nav);
  }
  function uploads(name,actions,signal,resume){
@@ -75,7 +87,7 @@ export function staffDesk(){
   }
   return {update,stop,discard,park,pending:()=>!!bar.textContent&&bar.isConnected,show:()=>retry.remove()};
  }
- return {dashboard,install,uploads};
+ return {dashboard,install,uploads,setActive};
 }
 
 export const staffDeskCss=`
@@ -123,6 +135,11 @@ body.staff-app[data-theme] :is(.lp-summary-tools,.lp-summary-actions) button{fon
 .lp-upload-status.is-error{background:#ffe6dc;color:#873416}
 .lp-unsent{position:fixed;right:12px;bottom:16px;display:grid;gap:4px;max-width:90vw;max-height:26vh;overflow:auto;z-index:65}
 body.staff-app[data-theme] .lp-unsent button{background:#fff0dc!important;border:1px solid #b47140;color:#773821!important}
+@media screen and (width > 760px){
+ body.staff-app[data-staff-care-only="0"]:not(.booking-page-active):not(:has(dialog[open])) .lp-dock{display:flex!important;justify-content:flex-end;margin:16px}
+ .lp-dock button:not([aria-haspopup]){display:none!important}
+ .lp-dock svg{vertical-align:middle;margin-inline-end:6px}
+}
 @media(max-width:760px){
  body.staff-app[data-theme]{padding-bottom:calc(85px + env(safe-area-inset-bottom))}
  body.staff-app[data-theme] header.app-header{margin:8px 10px 10px;padding:10px 12px;gap:8px;border-radius:18px}
