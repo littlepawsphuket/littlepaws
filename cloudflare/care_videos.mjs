@@ -1,5 +1,5 @@
 import {renditionSize,timelineStream} from './timeline_stream.mjs';
-import {releaseCareObject,mobileKey} from './care_shared.mjs';
+import {mediaTargets,mediaInsert,releaseCareObject,mobileKey} from './care_shared.mjs';
 import {eventVideoHearts} from './care_interactions.mjs';
 import {authorizedStaff} from './stay_payments.mjs';
 import {validJpeg} from './dog_photos.mjs';
@@ -103,29 +103,33 @@ export async function addCareVideo(db,media,scope,actor,request){
  let result;
  try{result=await db.batch([
   db.prepare(`INSERT INTO care_videos(event_id,object_key,byte_size,duration_ms,mime,codec,cloud_upload_key)
-   SELECT e.id,?,?,?,?,?,? ${activeEvent} AND (SELECT count(*) FROM care_videos WHERE event_id=e.id)<2
-   ON CONFLICT(cloud_upload_key) DO NOTHING`).bind(objectKey,size,info.duration_ms,info.mime,info.codec,submission,...args),
+   SELECT id,?,?,?,?,?,CASE WHEN id=? THEN ? ELSE ?||':family:'||id END
+      FROM (${mediaInsert(activeEvent,"care_videos",2)}) WHERE NOT EXISTS(SELECT 1 FROM care_videos WHERE cloud_upload_key=?)
+      ON CONFLICT(cloud_upload_key) DO NOTHING`).bind(objectKey,size,info.duration_ms,info.mime,info.codec,scope.eventId,submission,submission,...args,submission),
   db.prepare(`SELECT id FROM care_videos WHERE cloud_upload_key=?`).bind(submission)
  ]);}catch(error){throw error;}
- const row=result[1].results[0];if(result[0].meta.changes===1)return {status:'saved',videoId:row.id};
+ const row=result[1].results[0];if(result[0].meta.changes>0)return {status:'saved',videoId:row.id};
  await clean(media,objectKey);return row?{status:'saved',videoId:row.id}:{status:'conflict'};
 }
 export async function saveVideoPoster(db,media,scope,actor,bytes,revision){
  if(!validJpeg(bytes)||!revisionPattern.test(revision||''))return 'invalid';
  const args=authArgs(scope,revision,actor);
- const row=await db.prepare(`SELECT v.poster_key FROM care_videos v WHERE v.id=? AND v.event_id IN(SELECT e.id ${activeEvent})`).bind(scope.videoId,...args).first();
+ const row=await db.prepare(`SELECT v.poster_key,v.object_key FROM care_videos v WHERE v.id=? AND v.event_id IN(SELECT e.id ${activeEvent})`).bind(scope.videoId,...args).first();
  if(!row)return 'conflict';const key='care/videos/'+crypto.randomUUID()+'.jpg';await media.put(key,bytes,{httpMetadata:{contentType:'image/jpeg'}});
- const result=await db.prepare(`UPDATE care_videos SET poster_key=? WHERE id=? AND poster_key IS ? AND event_id IN(SELECT e.id ${activeEvent})`).bind(key,scope.videoId,row.poster_key,...args).run();
- if(result.meta.changes!==1){await clean(media,key);return 'conflict';}if(validPosterKey(row.poster_key))await releaseCareObject(db,media,row.poster_key);return 'saved';
+ const result=await db.prepare(`UPDATE care_videos SET poster_key=? WHERE object_key=? AND poster_key IS ? AND event_id IN(${mediaTargets(activeEvent)})`).bind(key,row.object_key,row.poster_key,...args).run();
+ if(result.meta.changes===0){await clean(media,key);return 'conflict';}if(validPosterKey(row.poster_key))await releaseCareObject(db,media,row.poster_key);return 'saved';
 }
 export async function removeCareVideo(db,media,scope,actor,form){
  if(!validVideoKey(form.key)||!revisionPattern.test(form.revision||''))return 'invalid';
  const args=authArgs(scope,form.revision,actor);
  const [rows,removed]=await db.batch([
   db.prepare(`SELECT object_key,poster_key FROM care_videos WHERE id=? AND object_key=? AND event_id IN(SELECT e.id ${activeEvent})`).bind(scope.videoId,form.key,...args),
-  db.prepare(`DELETE FROM care_videos WHERE id=? AND object_key=? AND event_id IN(SELECT e.id ${activeEvent})`).bind(scope.videoId,form.key,...args)
+  db.prepare(`DELETE FROM care_videos WHERE object_key=? AND event_id IN (
+      ${mediaTargets(activeEvent)}) AND EXISTS (
+        SELECT 1 FROM care_videos WHERE id=? AND event_id=? AND object_key=?)`)
+      .bind(form.key,...args,scope.videoId,scope.eventId,form.key)
  ]);
- if(removed.meta.changes!==1)return 'conflict';for(const row of rows.results){await releaseCareObject(db,media,row.object_key);if(validPosterKey(row.poster_key))await releaseCareObject(db,media,row.poster_key);}return 'saved';
+ if(removed.meta.changes===0)return 'conflict';for(const row of rows.results){await releaseCareObject(db,media,row.object_key);if(validPosterKey(row.poster_key))await releaseCareObject(db,media,row.poster_key);}return 'saved';
 }
 export function videoRange(header,size){
  if(!header)return null;const match=/^bytes=(\d*)-(\d*)$/.exec(header);

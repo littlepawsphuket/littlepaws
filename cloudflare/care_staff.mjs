@@ -1,5 +1,5 @@
 import {familyInfo,stayFamilySql} from './family_timeline.mjs';
-import {releaseCareObject} from './care_shared.mjs';
+import {releaseCareObject,familyTargets} from './care_shared.mjs';
 import {eventVideos,validVideoKey,validPosterKey} from './care_videos.mjs';
 import {eventInteractions} from "./care_interactions.mjs";
 import {careTemplates} from "./care_templates.mjs";
@@ -232,8 +232,10 @@ export async function writeCareEvent(db,media,stayId,dogId,form,actor) {
     const event = lookup.results[0];
     return event ? {status:"saved",eventId:event.id,revision:event.cloud_revision} : "conflict";
   }
+  const targets=familyTargets(`SELECT * FROM care_events
+    WHERE id=? AND stay_id=? AND dog_id=? AND cloud_revision IS ? AND ${activeDog} AND ${authorizedStaff}`);
   const {meta} = await db.prepare(`UPDATE care_events SET kind=?,recorded_at=?,note=?,activity_label=?,customer_visible=?,cloud_revision=?
-    WHERE id=? AND stay_id=? AND dog_id=? AND cloud_revision IS ? AND ${activeDog} AND ${authorizedStaff}`)
+    WHERE id IN (${targets})`)
     .bind(...fields,id,stayId,dogId,form.revision,stayId,dogId,...auth).run();
-  return meta.changes === 1 ? {status:"saved",eventId:id,revision} : "conflict";
+  return meta.changes > 0 ? {status:"saved",eventId:id,revision} : "conflict";
 }

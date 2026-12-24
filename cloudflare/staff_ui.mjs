@@ -2816,6 +2816,9 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       form.append(outcome,actions);
       editor.setAttribute("aria-label",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม");
       const editorHeading=Object.assign(node('header'),{className:'care-editor-heading'}),editorIdentity=node('div'),closeEditor=Object.assign(node('button','กลับ'),{type:'button',className:'secondary'});closeEditor.onclick=()=>leave(true);editorIdentity.append(node("h2",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม"),selectedNames);editorHeading.append(editorIdentity,closeEditor);editor.replaceChildren(editorHeading,form);
+      if(event && familyPets.length>1)form.prepend(node('p',document.documentElement.lang==='en'
+        ? 'Editing a shared family post updates all pets included in that post. Individual posts stay separate.'
+        : 'ถ้าเป็นโพสต์ครอบครัว การแก้ไขจะมีผลกับน้องทุกตัวในโพสต์นั้น ส่วนโพสต์รายตัวจะแก้เฉพาะน้องตัวนี้'));
       editor.oncancel=e=>{e.preventDefault();if(!submit.disabled)leave(true);};resume();
       editor.querySelector('h2').tabIndex=-1;editor.querySelector('h2').focus({preventScroll:true});
       const fit=()=>{if(window.visualViewport){editor.style.setProperty('--care-height',window.visualViewport.height+'px');editor.style.setProperty('--care-top',window.visualViewport.offsetTop+'px');}};

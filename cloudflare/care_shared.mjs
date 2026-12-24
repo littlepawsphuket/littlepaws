@@ -14,3 +14,34 @@ export async function releaseCareObject(db,media,key) {
     }
   } catch { /* Keep bytes if storage or reference status is uncertain. */ }
 }
+
+// copyCareEvent encodes bulk:<actor>:<source event>:<key>:<stay>:<dog>.
+// A batch can include unrelated stays. Never follow its source across stays.
+function submission(alias) {
+  const key = alias+'.cloud_create_key';
+  const rest = 'substr('+key+',6)';
+  return `CASE WHEN ${key} GLOB 'bulk:[0-9]*:[0-9]*:*'
+    THEN CAST(substr(${rest},instr(${rest},':')+1) AS INTEGER) ELSE ${alias}.id END`;
+}
+
+export function familyTargets(anchor, media=false) {
+  // Materialize before changing any revision. Only a shared edit gives the
+  // siblings the same revision, so old pending uploads cannot fan out.
+  return `WITH origin AS MATERIALIZED (${anchor})
+    SELECT target.id FROM origin o JOIN care_events target ON target.stay_id=o.stay_id
+    JOIN stay_dogs sd ON sd.stay_id=target.stay_id AND sd.dog_id=target.dog_id
+    WHERE target.id=o.id OR (target.dog_id<>o.dog_id
+      AND ${submission('target')}=${submission('o')}
+      ${media?'AND target.cloud_revision=o.cloud_revision':''})`;
+}
+
+export function mediaTargets(activeEvent) {
+  return familyTargets('SELECT e.* '+activeEvent,true);
+}
+
+export function mediaInsert(activeEvent,table,limit) {
+  return `WITH targets AS MATERIALIZED (${mediaTargets(activeEvent)})
+    SELECT id FROM targets WHERE NOT EXISTS (
+      SELECT 1 FROM ${table} WHERE event_id IN (SELECT id FROM targets)
+      GROUP BY event_id HAVING COUNT(*)>=${limit})`;
+}

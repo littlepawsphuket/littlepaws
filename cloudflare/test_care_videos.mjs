@@ -49,6 +49,7 @@ const sqlite=new DatabaseSync(':memory:');sqlite.exec(`PRAGMA foreign_keys=ON;
  CREATE TABLE stay_dogs(stay_id,dog_id);INSERT INTO stay_dogs VALUES(1,1),(1,2),(2,1);
  CREATE TABLE care_events(id INTEGER PRIMARY KEY,stay_id,dog_id,customer_visible,cloud_revision,kind,activity_label,recorded_at,note);
  INSERT INTO care_events VALUES(1,1,1,1,'11111111-1111-4111-8111-111111111111','play','เล่น','2026-01-02T09:00:00+07:00','Video update'),(2,1,2,1,NULL,'play','เล่น','2026-01-02T09:00:00+07:00','Other');
+ ALTER TABLE care_events ADD COLUMN cloud_create_key TEXT;
  CREATE TABLE care_photos(id INTEGER PRIMARY KEY,event_id,object_key);
  CREATE TABLE care_share_links(stay_id,dog_id,token,view_count DEFAULT 0);
  CREATE TABLE system_settings(key PRIMARY KEY,value);CREATE TABLE dog_photos(dog_id,object_key);CREATE TABLE app_user_photos(object_key);CREATE TABLE transactions(receipt);
@@ -63,6 +64,24 @@ const media={async put(key,value){objects.set(key,Buffer.from(await new Response
  if(options?.range){reads.push(options.range);bytes=full.subarray(options.range.offset,options.range.offset+options.range.length);}return {body:bytes,arrayBuffer:async()=>Uint8Array.from(bytes).buffer};},async delete(key){objects.delete(key);}};
 const actor={id:1,email:'staff@example.test'},scope={stayId:1,dogId:1,eventId:1},revision='11111111-1111-4111-8111-111111111111';
 const request=(bytes,key='1',size=bytes.length)=>new Request('https://staff.example.test/upload',{method:'POST',headers:{'X-Event-Revision':revision,'X-Upload-Key':key.repeat(32),'X-Video-Size':String(size)},body:bytes});
+// A shared edit assigns one revision to both events. Test media in both directions.
+{
+ sqlite.prepare("UPDATE care_events SET cloud_create_key='bulk:1:1:fixture:1:2',cloud_revision=? WHERE id=2").run(revision);
+ const peer={stayId:1,dogId:2,eventId:2};
+ const clip=await addCareVideo(db,media,peer,actor,request(movie().bytes,'f'));
+ assert.equal(clip.status,'saved');
+ const image=Uint8Array.from([255,216,255,192,0,17,8,0,4,0,4,3,1,17,0,2,17,0,3,17,0,255,217]);
+ assert.equal(await saveVideoPoster(db,media,{...peer,videoId:clip.videoId},actor,image,revision),'saved');
+ const copies=sqlite.prepare('SELECT * FROM care_videos ORDER BY event_id').all();
+ assert.equal(copies.length,2);
+ assert.equal(copies[1].id,clip.videoId);
+ assert.equal(copies[0].object_key,copies[1].object_key);
+ assert.ok(copies[0].poster_key && copies[0].poster_key===copies[1].poster_key);
+ assert.equal(await removeCareVideo(db,media,{...scope,videoId:copies[0].id},actor,{key:copies[0].object_key,revision}),'saved');
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM care_videos').get().n,0);
+ sqlite.exec('UPDATE care_events SET cloud_create_key=NULL,cloud_revision=NULL WHERE id=2');
+ reads.length=0;
+}
 let created=await addCareVideo(db,media,scope,actor,request(movie(30).bytes));assert.equal(created.status,'saved');const id=created.videoId;
 assert.equal((await addCareVideo(db,media,scope,actor,request(movie().bytes))).videoId,id);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM care_videos').get().n,1);
 assert.equal((await addCareVideo(db,media,scope,{id:2,email:'off@example.test'},request(movie().bytes,'2'))).status,'conflict');

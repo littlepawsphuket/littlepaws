@@ -1,4 +1,4 @@
-import {releaseCareObject} from './care_shared.mjs';
+import {mediaTargets,mediaInsert,releaseCareObject} from './care_shared.mjs';
 import {authorizedStaff} from "./stay_payments.mjs";
 import {validCarePhotoKey} from "./timeline.mjs";
 import {validJpeg} from "./dog_photos.mjs";
@@ -30,12 +30,12 @@ export async function addCarePhoto(db,media,scope,actor,bytes,revision,key) {
   // an ambiguous database failure, where it might already be referenced.
   const [insert,existing] = await db.batch([
     db.prepare(`INSERT INTO care_photos(event_id,object_key,cloud_upload_key)
-      SELECT e.id,?,? ${activeEvent}
-      AND (SELECT count(*) FROM care_photos p WHERE p.event_id=e.id)<?
-      ON CONFLICT(cloud_upload_key) DO NOTHING`).bind(objectKey,submission,...args,maximum),
+      SELECT id,?,CASE WHEN id=? THEN ? ELSE ?||':family:'||id END
+      FROM (${mediaInsert(activeEvent,"care_photos",maximum)}) WHERE NOT EXISTS(SELECT 1 FROM care_photos WHERE cloud_upload_key=?)
+      ON CONFLICT(cloud_upload_key) DO NOTHING`).bind(objectKey,eventId,submission,submission,...args,submission),
     known,
   ]);
-  if (insert.meta.changes === 1) return "saved";
+  if (insert.meta.changes > 0) return "saved";
   await deleteObject(media,objectKey);
   return existing.results.length ? "saved" : "conflict";
 }
@@ -46,10 +46,12 @@ export async function removeCarePhoto(db,media,scope,actor,form) {
   const args = [eventId,stayId,dogId,form.revision,actor.id,actor.email];
   const [target,remove] = await db.batch([
     db.prepare(`SELECT e.id ${activeEvent}`).bind(...args),
-    db.prepare(`DELETE FROM care_photos WHERE id=? AND object_key=? AND event_id IN
-      (SELECT e.id ${activeEvent})`).bind(photoId,form.key,...args),
+    db.prepare(`DELETE FROM care_photos WHERE object_key=? AND event_id IN (
+      ${mediaTargets(activeEvent)}) AND EXISTS (
+        SELECT 1 FROM care_photos WHERE id=? AND event_id=? AND object_key=?)`)
+      .bind(form.key,...args,scope.photoId,scope.eventId,form.key),
   ]);
   if (!target.results.length) return "conflict";
-  if (remove.meta.changes === 1) await releaseCareObject(db,media,form.key);
+  if (remove.meta.changes > 0) await releaseCareObject(db,media,form.key);
   return "saved";
 }
