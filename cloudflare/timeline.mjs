@@ -1,3 +1,4 @@
+import {publishedReports,careReportCss,careReportCard} from './care_report_card.mjs';
 import {familyFeed,familyNavigation,familyCss,familyPath,stayFamilySql} from './family_timeline.mjs';
 import {mountMedals,medalCss} from './medal_ui.mjs';
 import {petMilestones,journeyPanel,medalShortcut,routeCss} from './stay_journey.mjs';
@@ -115,7 +116,21 @@ async function timeline(env, token, url, printable = false, feed = null) {
   }
   const events=feed?.events||activities.results;
   const visibleDays=feed?events.map(e=>e.recorded_at.slice(0,10)):days.results.map(row=>row.day);
-  if (!link || (day !== "all" && day !== today && !visibleDays.includes(day))) return missing();
+  if(!link)return missing();
+  const roster=feed?.selected||[{dog_id:link.dog_id,token}];
+  const reports=await publishedReports(env.DB,link,roster).catch(error=>{
+    if(/no such table: (?:main\.)?care_home_reports/i.test(String(error)))return [];
+    throw error;
+  });
+  const reportGroups=new Map();
+  for(const report of reports){
+    const key=report.end;
+    visibleDays.push(key);
+    const path=(printable?url.origin:'')+'/updates/'+roster.find(p=>p.dog_id===report.dogId).token;
+    const markup=careReportCard(report,path,en,printable);
+    reportGroups.set(key,(reportGroups.get(key)||'')+markup);
+  }
+  if(day!=='all'&&day!==today&&!visibleDays.includes(day))return missing();
 
   const ids=events.map(e=>e.id);
   const discussionIds=feed?events.flatMap(e=>e.members.map(m=>m.id)):ids;
@@ -152,13 +167,16 @@ async function timeline(env, token, url, printable = false, feed = null) {
   let lastDay = "";
   const milestones=printable?new Map():timelineMilestones(events,lang);
   const journal=printable?null:journalParts({events:events.map(e=>({...e,activity_label:(e.members?e.members.map(m=>m.name).join(' & ')+' · ':'')+careActivityName(e,lang),video_count:videos.filter(v=>v.event_id===e.id).length})),link,route,lang,day,favorites,personal,photoRoute:p=>eventRoutes.get(p.eventId)||route,profile:!combined&&validDogPhotoKey(link.object_key,link.dog_id),hearts:feedback.hearts.map(h=>h.photo_id)});
-  const cards = events.filter(e=>!printable||day==='all'||e.recorded_at.slice(0,10)===day).map((event) => {
-    const eventRoute=event.route||route;
-    const mediaPath=feed?(printable?url.origin:'')+eventRoute:photoPath;
-    const names=event.members?.map(m=>escape(m.name)).join(' &amp; ');
+  const entries=[...events,...Array.from(reportGroups,([key,html])=>({recorded_at:key,html}))];
+  if(reports.length)entries.sort((a,b)=>b.recorded_at.slice(0,10).localeCompare(a.recorded_at.slice(0,10))||Number(!!b.html)-Number(!!a.html));
+  const cards = entries.filter(e=>!printable||day==='all'||e.recorded_at.slice(0,10)===day).map((event) => {
     const eventDay = event.recorded_at.slice(0, 10);
     const heading = eventDay !== lastDay ? (printable?`<h2>${escape(dateLabel(eventDay))}</h2>`:journal.daily.get(eventDay)||"") : "";
     lastDay = eventDay;
+    if(event.html)return heading+(printable?event.html:`<section class="lp-report-day" data-journal-entry-day="${event.recorded_at}"${day!=='all'&&day!==event.recorded_at?' hidden':''}>${event.html}</section>`);
+    const eventRoute=event.route||route;
+    const mediaPath=feed?(printable?url.origin:'')+eventRoute:photoPath;
+    const names=event.members?.map(m=>escape(m.name)).join(' &amp; ');
     const label = careActivityName(event,lang);
     const photos = (event.photos || "").split(",").filter((id) => /^\d+$/.test(id));
     return `${heading}<article${printable?'':' class="journal-event" data-journal-entry-day="'+eventDay+'"'+(day!=='all'&&day!==eventDay?' hidden':'') } id="event-${event.id}"${printable?'':' data-reading-stamp="'+timelineReadStamp(event,videos.filter(v=>v.event_id===event.id))+'"'}>${printable?'':timelineFootprint()}<h3><time>${escape(event.recorded_at.slice(11, 16))}</time>
@@ -209,11 +227,11 @@ async function timeline(env, token, url, printable = false, feed = null) {
       .photos img{width:auto;max-width:100%;height:auto;max-height:115mm}
     }
     ${printable ? "" : careGalleryCss+interactionCss+customerThemeCss(theme)+(rewards?rewardsTimelineCss:"")+compactTimelineCss+timelineHeaderCss+customerBrandCss+journalCss+timelineVideoCss+routeCss+medalCss}
-    ${feed?familyCss:""}</style><body${printable?'':' data-journal data-customer-brand data-theme="'+theme+'"'}${rewards?.theme?' class="rewards-'+(rewards.tier==='vip'?'vip':'member')+'-timeline"':''}><main>${printable ? `<header><strong>Little Paws Homestay Phuket</strong><div class="profile-heading">${profile}<div><span class="section-label">${title}</span><h1>${escape(link.name)}</h1></div></div></header>` : timelineHeader({name:link.name,profile,route,pageRoute,petQuery,language:lang,day,pdf:pdf?`<a href="#journal-keepsake">${en?"Save memories":"เก็บความทรงจำ"}</a>`:"",familyEntry,pickupEntry,rewards,medalEntry:family?medalShortcut(lang,achievements[0]?.medals):''})+(feed?familyNavigation(feed,escape,en):"")+journal.reading+journal.review+timelineRewardsMarkup(rewards?{...rewards,badge:false,welcome:false}:null,lang)}${printable?"":journal.cover+journeyPanel(link,today,lang,achievements[0]?.medals)+journal.story}${controls}
-    ${cards}${printable?(cards?"":`<p>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`):`<p data-journal-empty${events.some(e=>day==='all'||e.recorded_at.slice(0,10)===day)?' hidden':''}>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`}
+    ${feed?familyCss:""}${reports.length?careReportCss:""}</style><body${printable?'':' data-journal data-customer-brand data-theme="'+theme+'"'}${rewards?.theme?' class="rewards-'+(rewards.tier==='vip'?'vip':'member')+'-timeline"':''}><main>${printable ? `<header><strong>Little Paws Homestay Phuket</strong><div class="profile-heading">${profile}<div><span class="section-label">${title}</span><h1>${escape(link.name)}</h1></div></div></header>` : timelineHeader({name:link.name,profile,route,pageRoute,petQuery,language:lang,day,pdf:pdf?`<a href="#journal-keepsake">${en?"Save memories":"เก็บความทรงจำ"}</a>`:"",familyEntry,pickupEntry,rewards,medalEntry:family?medalShortcut(lang,achievements[0]?.medals):''})+(feed?familyNavigation(feed,escape,en):"")+journal.reading+journal.review+timelineRewardsMarkup(rewards?{...rewards,badge:false,welcome:false}:null,lang)}${printable?"":journal.cover+journeyPanel(link,today,lang,achievements[0]?.medals)+journal.story}${controls}
+    ${cards}${printable?(cards?"":`<p>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`):`<p data-journal-empty${entries.some(e=>day==='all'||e.recorded_at.slice(0,10)===day)?' hidden':''}>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`}
     ${printable?"":journal.end.replace('<div class="journal-actions">','<div class="journal-actions">'+pdf)+journal.manifest}
     ${hours === 0 ? '' : `<footer>${linkExpiryDisplay(hours,en ? "en" : "th")}</footer>`}
-    </main>${printable ? "" : `<script src="${route}/gallery.js?v=family-v11" defer></script>`}</body></html>`;
+    </main>${printable ? "" : `<script src="${route}/gallery.js?v=reports-v12" defer></script>`}</body></html>`;
   return respond(html, 200, {"Content-Type": "text/html; charset=utf-8", "Content-Language": lang});
 }
 

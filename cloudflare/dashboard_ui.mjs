@@ -46,21 +46,31 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     const view = section("น้องที่พักวันนี้",rows.length,"ดูรายการฝากเลี้ยง",() => setMode("current"));
     if (!rows.length) { view.append(Object.assign(node("p","ขณะนี้ไม่มีสุนัขที่อยู่ในสถานะเข้าพัก"),{className:"muted"})); return view; }
     const list = Object.assign(node("div"),{className:"boarding-list current-boarding"});
-    for (const dog of rows) {
-      const article = node("article");
+    const groups=new Map();
+    for(const dog of rows){
+      const key=dog.customer_id+':'+dog.stay_id;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(dog);
+    }
+    function petPanel(dog,first) {
+      const panel=Object.assign(node('div'),{className:'lp-pet-panel'});
       const heading = Object.assign(node("div"),{className:"boarding-dog-heading current-dog-heading"});
       const identity = Object.assign(node("div"),{className:"current-dog-identity stay-countdown-row"});
       const details = node("div");
       const owner = button(dog.owner,() => openCustomer(dog.customer_id),true);
       owner.className = "text-button";
-      details.append(node("strong",dog.dog),owner,node("small",dog.contact || "ยังไม่มีช่องทางติดต่อ"));
+      details.append(node("strong",dog.dog));
+      if(first)details.append(owner,node("small",dog.contact || "ยังไม่มีช่องทางติดต่อ"));
       const open=button('',()=>openTimeline(dog.stay_id,{...dog,id:dog.dog_id,name:dog.dog},'record'),true);
       open.className='care-pet-portrait';open.setAttribute('aria-label',translateLabel('บันทึกกิจกรรม')+' · '+dog.dog);open.append(photo(dog));
       const pickup = Object.assign(node("div"),{className:"current-dog-pickup"});
       const due = dog.checkout === today();
-      identity.append(open,countdownBadge(due ? "กลับบ้านวันนี้" : "เหลือ "+dog.days_left+" วัน",due ? 0 : dog.days_left || null),details);
+      identity.append(open);
+      if(first)identity.append(countdownBadge(due ? "กลับบ้านวันนี้" : "เหลือ "+dog.days_left+" วัน",due ? 0 : dog.days_left || null));
+      identity.append(details);
       pickup.append(node("small","วันรับกลับ "+dateLabel(dog.checkout,true)+(dog.pickup_time ? " · "+dog.pickup_time : "")));
-      heading.append(identity,pickup);
+      heading.append(identity);
+      if(first)heading.append(pickup);
       const care = Object.assign(node("details"),{className:"dog-care today-details"});
       const summary = node("summary","การดูแลวันนี้ · "+dog.care_count);
       if (dog.latest_care) {
@@ -121,11 +131,19 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
           else markDiscussionRead(dog.stay_id,dog.dog_id,data.events.map(event=>event.id));
         }catch{careLoaded=false;feed.replaceChildren(node("p","โหลดไทม์ไลน์ไม่ได้ กรุณาลองใหม่"));}
       });
+      panel.append(heading,careActions,care);
+      return panel;
+    }
+    for(const family of groups.values()){
+      const [dog]=family;
+      const article=Object.assign(node('article'),{className:'lp-family-stay'});
+      article.dataset.lookup=[dog.owner,...family.map(p=>p.dog)].join(' ');
+      family.forEach((pet,i)=>article.append(petPanel(pet,i===0)));
       const actions = Object.assign(node("div"),{className:"boarding-checkout-actions"});
       const checkOut = button("เช็กเอาต์",() => checkout(dog.stay_id,checkOut),true,"logout");
       checkOut.classList.add("stay-checkout-button");
       actions.append(button("ดูการเข้าพัก",() => openStay(dog.stay_id),true,"current"),checkOut);
-      article.append(heading,careActions,care,actions);
+      article.append(actions);
       list.append(article);
     }
     view.append(list);
@@ -144,6 +162,7 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     for(const dogs of groups.values()){
       const [dog]=dogs;
       const article=node('article');
+      article.dataset.lookup=[dog.owner,...dogs.map(p=>p.dog)].join(' ');
       const heading=Object.assign(node('div'),{className:'upcoming-dog-heading'});
       const countdown = dog.days_until>0 ? "อีก "+dog.days_until+" วันจะเข้าพัก" :
         dog.days_until === 0 ? "เข้าพักวันนี้" : "เลยวันเข้าพัก "+(-dog.days_until)+" วัน";

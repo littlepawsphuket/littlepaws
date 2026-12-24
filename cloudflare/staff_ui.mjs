@@ -1,3 +1,6 @@
+import {staffReportCss,staffCareReports} from './staff_care_reports_ui.mjs';
+import {careReportCss,careReportCard} from './care_report_card.mjs';
+import {staffDesk,staffDeskCss} from './staff_desk.mjs';
 import {createDisplayDate,reportDateText} from './display_date.mjs';
 import {deliverCareBatch} from './care_batch_ui.mjs';
 import {familyLinkControls} from './rewards/family_link.mjs';
@@ -145,7 +148,7 @@ const css = `
   #stays>article>button{margin-top:1rem}
 `;
 
-function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScreen,reportScreen,applyTheme,themeLabels,ledgerKinds,ledgerCategories,canExport,installCarePhotoViewer,accountScreen,backupScreen,storedArchive,uiLabels,overnightPricing,prepareActivityVideo,uploadActivityFile,checkoutAction,checkoutView,passCheckoutWrites,extensionView,passExtensionWrites,renderFamilySummary,mountSectionTabs,bookingExtraPanel,linkExpiryDisplay,passBookingUi,passBookingWrites,shorteningView,pendingPassView,familyLinkControls,deliverCareBatch) {
+function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScreen,reportScreen,applyTheme,themeLabels,ledgerKinds,ledgerCategories,canExport,installCarePhotoViewer,accountScreen,backupScreen,storedArchive,uiLabels,overnightPricing,prepareActivityVideo,uploadActivityFile,checkoutAction,checkoutView,passCheckoutWrites,extensionView,passExtensionWrites,renderFamilySummary,mountSectionTabs,bookingExtraPanel,linkExpiryDisplay,passBookingUi,passBookingWrites,shorteningView,pendingPassView,familyLinkControls,deliverCareBatch,reportTools,desk) {
   installCarePhotoViewer();
   const translateLabel=value=>Object.hasOwn(uiLabels,value) ? uiLabels[value] : value;
   for(const link of document.querySelectorAll('[data-ui-language]'))link.addEventListener('click',()=>{
@@ -1951,6 +1954,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       row.dataset.dogId=dog.id;row.append(photo,node("strong",dog.name || ""));dogInfo.append(row);
     }
     identity.append(dogInfo);
+    reportTools.checkin(dogInfo,booking.customer_id||draft?.customerId,controller.signal);
     fetch("/api/customers/"+(booking.customer_id || draft.customerId),{signal:controller.signal}).then(response=>response.ok?response.json():null).then(data=>{
       if(data && !controller.signal.aborted){
         ownerInfo.textContent=[data.customer.name,data.customer.owner_phone,data.customer.line_id].filter(Boolean).join(" · ");
@@ -2434,6 +2438,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     heading.append(title,record);
     const timelinePanel = Object.assign(node("section"),{className:"card care-timeline"});
     timelinePanel.append(heading,dateControls,status,feed,more);
+    const reportActions=reportTools.mount(dateControls,endpoint,controller.signal);
     sharing.classList.add("card","care-sharing");
     bookingContent.replaceChildren(toolbar,timelinePanel,sharing);
     let exportController;
@@ -2541,10 +2546,16 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         bookingDialog.scrollTop=timelineScroll;
       };
       const resume=(board=returnToBoard)=>{
-        returnToBoard=board;bookingRequest=controller;
+        uploadState.show();returnToBoard=board;bookingRequest=controller;
         suspendBooking();editor.showModal();
       };
       const leave=(keep)=>{
+        if(keep&&directEntry)uploadState.park();
+        else if(uploadState.pending()){
+          if(!uploadState.discard())return;
+          keep=false;
+        }
+        if(!keep)uploadState.stop();
         if(keep){
           if(directEntry)careDrafts.set(draftKey,resume);
           else timelineDrafts.set(slot,resume);
@@ -2814,6 +2825,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       actions.append(cancel,submit);
       if(!event)form.append(recipientsView);
       form.append(outcome,actions);
+      const uploadState=desk.uploads(dog.name,actions,controller.signal,resume);
       editor.setAttribute("aria-label",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม");
       const editorHeading=Object.assign(node('header'),{className:'care-editor-heading'}),editorIdentity=node('div'),closeEditor=Object.assign(node('button','กลับ'),{type:'button',className:'secondary'});closeEditor.onclick=()=>leave(true);editorIdentity.append(node("h2",event ? "แก้ไขกิจกรรม" : "บันทึกกิจกรรม"),selectedNames);editorHeading.append(editorIdentity,closeEditor);editor.replaceChildren(editorHeading,form);
       if(event && familyPets.length>1)form.prepend(node('p',document.documentElement.lang==='en'
@@ -2842,7 +2854,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           const response = await fetch(url,{method:"POST",headers:{"Content-Type":"image/jpeg",
             "X-Event-Revision":savedEvent.revision,"X-Upload-Key":photo.key},body:photo.image});
           if (!response.ok) throw Error();
-          photo.done=true;
+          photo.done=true;uploadState.update(photoWork,videoWork);
         }
       }
       async function saveVideos(){
@@ -2851,7 +2863,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         for(let i=0;i<videoWork.add.length;i++){
           const video=videoWork.add[i];
           if(!video.videoId){const result=await uploadActivityFile(url,video.file,{"Content-Type":video.file.type==="video/quicktime"?"video/quicktime":"video/mp4","X-Event-Revision":savedEvent.revision,"X-Upload-Key":video.key,"X-Video-Size":String(video.file.size)},percent=>{outcome.textContent="กำลังอัปโหลดวิดีโอ "+(i+1)+"/"+videoWork.add.length+" · "+percent+"%";});video.videoId=result.videoId;}
-          if(!video.posterSaved){const response=await fetch(url+"/"+video.videoId+"/poster",{method:"POST",headers:{"Content-Type":"image/jpeg","X-Event-Revision":savedEvent.revision},body:video.poster});if(!response.ok)throw Error();video.posterSaved=true;}
+          if(!video.posterSaved){const response=await fetch(url+"/"+video.videoId+"/poster",{method:"POST",headers:{"Content-Type":"image/jpeg","X-Event-Revision":savedEvent.revision},body:video.poster});if(!response.ok)throw Error();video.posterSaved=true;uploadState.update(photoWork,videoWork);}
         }
       }
       form.onsubmit = async (action) => {
@@ -2880,7 +2892,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             recipientSelectionLocked=true;
             for (const field of form.querySelectorAll("input,textarea,select,button")) field.disabled = true;
           }
-          if(!sourceMediaSaved){await savePhotos();await saveVideos();sourceMediaSaved=true;}
+          if(!sourceMediaSaved){uploadState.update(photoWork,videoWork);await savePhotos();await saveVideos();sourceMediaSaved=true;}
           if(recipients.length){
             outcome.style.whiteSpace='pre-line';
             const complete=await deliverCareBatch({
@@ -2907,7 +2919,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         } catch (error) {
           const videoErrors={invalid_size:"วิดีโอต้องไม่เกิน 50 MB",too_long:"วิดีโอต้องไม่เกิน 30 วินาที",invalid_video:"รูปแบบวิดีโอไม่รองรับ กรุณาลองใช้ MP4 (H.264)"};
           outcome.textContent = (savedEvent ? "บันทึกกิจกรรมแล้ว แต่ไฟล์บางรายการยังไม่สำเร็จ กรุณาลองส่งไฟล์อีกครั้ง" : error.message)+(videoErrors[error.status] ? " · "+videoErrors[error.status] : "");
-          if (savedEvent) submit.textContent = "ลองส่งไฟล์อีกครั้ง";
+          if (savedEvent) {uploadState.update(photoWork,videoWork,true);submit.textContent = "ลองส่งไฟล์อีกครั้ง";}
         } finally { submit.disabled = false;cancel.disabled=false;closeEditor.disabled=false; }
       };
     }
@@ -3028,6 +3040,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     }
     preview.onclick = () => {
       showingPublic = !showingPublic;
+      reportActions.hidden=showingPublic;
       preview.setAttribute("aria-pressed",showingPublic);
       preview.textContent = showingPublic ? "กลับไปดูกิจกรรมทั้งหมด" : "ดูเฉพาะที่ลูกค้าเห็น";
       loadTimeline(true);
@@ -3834,7 +3847,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   const dashboard = dashboardScreen({mountSectionTabs,translateLabel,node,results,baht,today:() => parts.format(new Date()),
     dateLabel:(day,weekday) => displayDate(day,weekday),
     monthLabel:(month) => calendarMonth.format(new Date(month+"-01T00:00:00Z")),
-    openStay:showStay,openCustomer:showCustomer,openTimeline:showCareTimeline,discussionView:careDiscussion,markDiscussionRead,viewBooking:showBooking,setMode,activityIcon:careIcon,onCareChange:()=>load(true),onRendered:()=>document.dispatchEvent(new Event('daily-care:dashboard')),
+    openStay:showStay,openCustomer:showCustomer,openTimeline:showCareTimeline,discussionView:careDiscussion,markDiscussionRead,viewBooking:showBooking,setMode,activityIcon:careIcon,onCareChange:()=>load(true),onRendered:()=>{document.dispatchEvent(new Event('daily-care:dashboard'));desk.dashboard(results)},
     checkInBooking:async (id) => {
       try {
         const response = await fetch("/api/bookings/"+id);
@@ -4053,6 +4066,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   }
   addEventListener("popstate",restoreNavigation);
   addEventListener("hashchange",restoreNavigation);
+  desk.install(setMode);
   restoreNavigation();restoreNavigation.initialized=true;
   if (selected === "dashboard") load();
 }
@@ -4161,10 +4175,10 @@ export function outstandingPage(isAdmin = false,canExport = false,theme = "class
       <div id="ledger-content" aria-live="polite"></div>
     </dialog>
     ${staffFooter(language)}
-    <style nonce="${nonce}">${bookingExtraCss}${settingsRecordsCss}.extension-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.extension-fields>label{min-width:0;max-width:100%}.extension-fields input,.extension-fields textarea{box-sizing:border-box;max-width:100%;min-width:0;width:100%}.extension-fields input[type=checkbox]{width:24px;height:24px;margin-right:10px}.extension-wide{grid-column:1/-1}.stay-extension-form{min-width:0;overflow-wrap:anywhere}.sp-pass-metrics{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;background:var(--card,#FFF8EF);border:1px solid var(--border,#E6C6A0);border-radius:16px}.sp-pass-metrics dt{font-size:.875rem;color:var(--text,#4A2915);min-width:0}.sp-pass-metrics dd{margin:0;text-align:right;font-weight:650;min-width:0;overflow-wrap:anywhere}.sp-pass-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin:16px 0}.sp-pass-choices>h4,.sp-pass-choices>p,.sp-pass-choices>button{grid-column:1/-1}.sp-pass-choices article.card{margin:0;padding:16px;border:1px solid var(--border,#E6C6A0);border-radius:18px;background:var(--card,#FFF8EF);box-shadow:0 4px 12px #4a29150b}.sp-pass-choice,.sp-pass-choices article>label:first-child{display:flex;align-items:center;gap:10px;font-weight:650}.sp-pass-choices input[type=checkbox]{width:22px!important;height:22px;flex:0 0 22px;accent-color:#80502D}.sp-pass-choices article>label+label{display:grid;gap:6px;margin-top:12px;font-size:.875rem}.sp-pass-choices input[type=number]{width:100%;box-sizing:border-box;min-height:44px}</style>
+    <style nonce="${nonce}">${bookingExtraCss}${settingsRecordsCss}.extension-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.extension-fields>label{min-width:0;max-width:100%}.extension-fields input,.extension-fields textarea{box-sizing:border-box;max-width:100%;min-width:0;width:100%}.extension-fields input[type=checkbox]{width:24px;height:24px;margin-right:10px}.extension-wide{grid-column:1/-1}.stay-extension-form{min-width:0;overflow-wrap:anywhere}.sp-pass-metrics{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;background:var(--card,#FFF8EF);border:1px solid var(--border,#E6C6A0);border-radius:16px}.sp-pass-metrics dt{font-size:.875rem;color:var(--text,#4A2915);min-width:0}.sp-pass-metrics dd{margin:0;text-align:right;font-weight:650;min-width:0;overflow-wrap:anywhere}.sp-pass-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin:16px 0}.sp-pass-choices>h4,.sp-pass-choices>p,.sp-pass-choices>button{grid-column:1/-1}.sp-pass-choices article.card{margin:0;padding:16px;border:1px solid var(--border,#E6C6A0);border-radius:18px;background:var(--card,#FFF8EF);box-shadow:0 4px 12px #4a29150b}.sp-pass-choice,.sp-pass-choices article>label:first-child{display:flex;align-items:center;gap:10px;font-weight:650}.sp-pass-choices input[type=checkbox]{width:22px!important;height:22px;flex:0 0 22px;accent-color:#80502D}.sp-pass-choices article>label+label{display:grid;gap:6px;margin-top:12px;font-size:.875rem}.sp-pass-choices input[type=number]{width:100%;box-sizing:border-box;min-height:44px}${careReportCss}${staffReportCss}${staffDeskCss}</style>
     <script nonce="${nonce}">const reportDateText=${reportDateText.toString()};const displayDate=(${createDisplayDate.toString()})(document.documentElement.lang);(${installStaffNavigation.toString()})();(${installCustomerDirectory.toString()})();(${uiFunction("main",main,language)})(${JSON.stringify(uiValues(intakeGroups,language))},${uiFunction("couponScreen",couponScreen,language)},${uiFunction("settingsScreen",settingsScreen,language)},${uiFunction("ledgerScreen",ledgerScreen,language)},${uiFunction("dashboardScreen",dashboardScreen,language)},${uiFunction("reportScreen",reportScreen,language)},${applyStaffTheme.toString()},${JSON.stringify(uiValues(themes,language))},${JSON.stringify(uiValues(ledgerKinds,language))},${JSON.stringify(ledgerCategories)},${canExport},${installCarePhotoViewer.toString()},${uiFunction("accountScreen",accountScreen,language)},${uiFunction("backupScreen",backupScreen,language)},${storedArchive.toString()},${JSON.stringify(language==="en" ? fixedUiLabels : {})},${overnightPricing.toString()},${prepareActivityVideo.toString()},${uploadActivityFile.toString()},${staffCheckoutAction.toString()},
     ${stayPassPreview && isAdmin ? passCheckoutUi.toString() : "null"},${stayPassPreview && isAdmin && passCheckoutWrites},
-    ${stayPassPreview && isAdmin ? passExtensionUi.toString() : "null"},${stayPassPreview && isAdmin && passExtensionWrites},${renderFamilySummary.toString()},${mountSectionTabs.toString()},${bookingExtraPanel.toString()},${linkExpiryDisplay.toString()},${stayPassPreview && isAdmin ? bookingPassControls.toString() : "null"},${stayPassPreview && isAdmin && passBookingWrites},${stayPassPreview && isAdmin ? passShorteningUi.toString() : "null"},${stayPassPreview && isAdmin ? pendingPassChangeUi.toString() : "null"},${isAdmin ? familyLinkControls.toString() : "null"},${deliverCareBatch.toString()})</script><script nonce="${nonce}">(${installStaffGoogleAdmin.toString()})();(${installCustomerAdvances.toString()})();(${staffFamilyExperienceUi.toString()})();(${installDailyCare.toString()})(${mountDailyPlanEditor.toString()},${mountDailyCareBoard.toString()});(${installCareCopyAssistant.toString()})();</script>${requiredFieldsMarkup(nonce)}</body></html>`,language), {
+    ${stayPassPreview && isAdmin ? passExtensionUi.toString() : "null"},${stayPassPreview && isAdmin && passExtensionWrites},${renderFamilySummary.toString()},${mountSectionTabs.toString()},${bookingExtraPanel.toString()},${linkExpiryDisplay.toString()},${stayPassPreview && isAdmin ? bookingPassControls.toString() : "null"},${stayPassPreview && isAdmin && passBookingWrites},${stayPassPreview && isAdmin ? passShorteningUi.toString() : "null"},${stayPassPreview && isAdmin ? pendingPassChangeUi.toString() : "null"},${isAdmin ? familyLinkControls.toString() : "null"},${deliverCareBatch.toString()},(${staffCareReports.toString()})(${careReportCard.toString()}),(${staffDesk.toString()})())</script><script nonce="${nonce}">(${installStaffGoogleAdmin.toString()})();(${installCustomerAdvances.toString()})();(${staffFamilyExperienceUi.toString()})();(${installDailyCare.toString()})(${mountDailyPlanEditor.toString()},${mountDailyCareBoard.toString()});(${installCareCopyAssistant.toString()})();</script>${requiredFieldsMarkup(nonce)}</body></html>`,language), {
     headers: {
       "Content-Type":"text/html; charset=utf-8", "Cache-Control":"private, no-store",
       "X-Content-Type-Options":"nosniff",

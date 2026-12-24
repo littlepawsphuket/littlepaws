@@ -26,7 +26,8 @@ export function installTimelineJourney(){
  function go(day,{push=false,keyboard=false,smooth=true,entryId=null}={}){
   cancel();if(!/^(all|\d{4}-\d{2}-\d{2})$/.test(day))return;
   const links=[...nav.querySelectorAll('a')],link=links.find(a=>new URL(a.href).searchParams.get('day')===day);if(!link)return;
-  let target=day==='all'?sections.find(e=>e.matches('.journal-day-note')):sections.find(e=>e.matches('.journal-day-note')&&e.dataset.journalEntryDay===day);
+  let target=sections.find(e=>(e.matches('.journal-day-note')||e.matches('.lp-report-day'))&&
+   (day==='all'||e.dataset.journalEntryDay===day));
   if(entryId){const entry=cards.find(e=>e.id===entryId&&e.dataset.journalEntryDay===day);if(entry)target=entry;}
   if(empty)empty.hidden=true;
   if(!target){if(!empty)return;empty.hidden=false;empty.textContent=day==='all'?(en?'No shared activities for this stay yet.':'ยังไม่มีกิจกรรมที่แบ่งปันในการเข้าพักนี้'):(en?'No shared activities for this day yet.':'วันนี้ยังไม่มีกิจกรรมที่แบ่งปัน');target=empty;}

@@ -1,4 +1,6 @@
 {
+  "ฝากรายเดือนต้องครบทุก 30 วันต่อเนื่อง กรุณาตรวจวันเข้าพัก วันรับกลับ และจำนวนเดือน": "Monthly stays require consecutive 30-day periods. Check the stay dates and number of months.",
+  "ถ้าเป็นโพสต์ครอบครัว การแก้ไขจะมีผลกับน้องทุกตัวในโพสต์นั้น ส่วนโพสต์รายตัวจะแก้เฉพาะน้องตัวนี้": "Editing a shared family post updates all pets included in that post. Individual posts stay separate.",
   "รับแล้ว + ยอดจองรอรับในช่วงที่เลือก": "Receipts + pending booking balances for this period",
   "รับแล้ว ": "Received ",
   " · รอรับ ": " · Pending ",

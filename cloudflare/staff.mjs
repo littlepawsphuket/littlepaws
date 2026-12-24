@@ -1,3 +1,4 @@
+import {reportEditor,saveCareSummary,checkinPreferences} from './staff_care_reports.mjs';
 import {staffInbox,dismissNotices} from './staff_notifications.mjs';
 import {optimizeVideo} from './video_renditions.mjs';
 import videoCompressor from './video_compress_generated.mjs';
@@ -582,12 +583,18 @@ export default {
           return json({error:"not_found"},404);
         }
         const origin = timelineOrigin(env.TIMELINE_ORIGIN);
+        const view=url.searchParams.get('view');
+        const careForm=view==='going-home'||view==='pet-preferences';
         if (request.method === "GET") {
           if (photoId !== null) {
             if (!env.MEDIA) return json({error:"temporarily_unavailable"},503);
             const photo = await staffCarePhoto(env.DB,env.MEDIA,stayId,dogId,photoId);
             return photo ? new Response(photo.body,{headers:{...JSON_HEADERS,"Content-Type":"image/jpeg"}})
               : json({error:"not_found"},404);
+          }
+          if(careForm){
+            const data=await reportEditor(env.DB,stayId,dogId,user,view,uiLanguage(url),origin);
+            return json(data,data.status==='ready'?200:data.status==='invalid'?400:404);
           }
           const day = url.searchParams.get("day");
           const beforeAt = url.searchParams.get("before_at");
@@ -610,8 +617,12 @@ export default {
         if (request.headers.get("Content-Type")?.split(";",1)[0].trim().toLowerCase() !== "application/json") {
           return json({error:"invalid_content_type"},415);
         }
-        const form = await smallJson(request);
-        if (!form) return json({error:"invalid"},400);
+        const form=await smallJson(request,careForm?8192:2048);
+        if(!form)return json({error:'invalid'},400);
+        if(careForm){
+          const result=await saveCareSummary(env.DB,stayId,dogId,user,form,view);
+          return json(result,{saved:200,invalid:400,conflict:409}[result.status]);
+        }
         if (form.action === "create" && !origin) return json({status:"origin_missing"},503);
         const result = ["copy-event","copy-status"].includes(form.action) ? await copyCareEvent(env.DB,env.MEDIA,stayId,dogId,form,user)
           : form.action === "read-comments" ? await markCareCommentsRead(env.DB,stayId,dogId,form,user)
@@ -797,6 +808,8 @@ export default {
             const selection=await bookingDogs(env.DB,id);
             return selection ? json(selection) : json({error:"not_found"},404);
           }
+          if(url.searchParams.get('view')==='pet-preferences')
+            return json({pets:await checkinPreferences(env.DB,id,user)});
           const [details,rewards] = await Promise.all([
             customerDetails(env.DB,id,offset),
             !offset && rewardsEnabled(env) ? customerRewards(env,id).catch(()=>({status:"unavailable"})) : null
