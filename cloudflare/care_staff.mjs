@@ -1,4 +1,4 @@
-import {familyInfo,stayFamilySql} from './family_timeline.mjs';
+import {familyInfo,stayFamilySql,familyViewCount} from './family_timeline.mjs';
 import {releaseCareObject,familyTargets} from './care_shared.mjs';
 import {eventVideos,validVideoKey,validPosterKey} from './care_videos.mjs';
 import {eventInteractions} from "./care_interactions.mjs";
@@ -83,10 +83,11 @@ export async function staffTimeline(db, stayId, dogId, day, before, origin, visi
     ...event, photos:JSON.parse(event.photos).map(([id,key]) => ({id,key})),
   }));
   const ids=items.map(event=>event.id);
-  const [videos,feedback,options,counts,templateSetting]=await Promise.all([
+  const [videos,feedback,options,counts,templateSetting,familyViews]=await Promise.all([
     eventVideos(db,ids),eventInteractions(db,ids,actor),careOptions(db),
     actor && !visibleOnly ? activityCounts(db,actor).all() : {results:[]},
-    db.prepare("SELECT value FROM system_settings WHERE key='care_templates'").bind().first()
+    db.prepare("SELECT value FROM system_settings WHERE key='care_templates'").bind().first(),
+    roster.results.length>1?familyViewCount(db,stayId):null
   ]);
   for(const event of items){
     event.videos=videos.filter(video=>video.event_id===event.id).map(video=>({id:video.id,key:video.object_key,has_poster:Boolean(video.poster_key),hearted:Boolean(video.hearted),duration_ms:video.duration_ms,byte_size:video.byte_size,mime:video.mime,codec:video.codec}));
@@ -98,7 +99,7 @@ export async function staffTimeline(db, stayId, dogId, day, before, origin, visi
   return {
     ...await familyInfo(roster.results,dogId,row.can_share?origin:null),
     dog_name:row.dog_name, status:row.status, can_share:Boolean(row.can_share), can_configure_link:Boolean(origin),
-    expiry_hours:row.expiry_hours, has_link:Boolean(row.token), view_count:row.view_count,
+    expiry_hours:row.expiry_hours, has_link:Boolean(row.token), view_count:row.view_count,family_view_count:familyViews,
     share_url:row.token && row.can_share && origin ? origin + "/updates/" + row.token : null,
     days:days.results.map((entry) => entry.day), events:items, options, frequent, templates:careTemplates(templateSetting?.value,options), templates_en:careTemplates(templateSetting?.value,options,"en"),
     next:events.results.length>items.length ? {recordedAt:last.recorded_at,id:last.id} : null,

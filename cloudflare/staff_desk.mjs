@@ -117,6 +117,9 @@ body.staff-app[data-theme] .staff-care-home h1{font-size:22px;margin-block:6px}
 body.staff-app[data-theme] :is(.lp-summary-tools,.lp-summary-actions) button{font-size:15px;min-height:44px;padding:8px 11px}
 .staff-app .care-activity-dialog .actions:has(.lp-upload-status){flex-wrap:wrap}
 .lp-upload-status{grid-column:1/-1;flex:1 0 100%;box-sizing:border-box;padding:8px 12px;border-radius:12px;font-weight:650;color:#284f36;background:#e2efe1}
+.staff-app .lp-link-views{display:flex;justify-content:space-between;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:9px 12px;border-radius:12px;margin-block:6px;background:#f6e9d6;overflow-wrap:anywhere}
+.staff-app .lp-link-views strong{white-space:nowrap}
+.staff-app .care-family-link+.lp-link-views{background:#e6efe5;color:#2e5541}
 .lp-upload-status.is-error{background:#ffe6dc;color:#873416}
 .lp-unsent{position:fixed;right:12px;bottom:16px;display:grid;gap:4px;max-width:90vw;max-height:26vh;overflow:auto;z-index:65}
 body.staff-app[data-theme] .lp-unsent button{background:#fff0dc!important;border:1px solid #b47140;color:#773821!important}

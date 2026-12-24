@@ -23,7 +23,7 @@ INSERT INTO dogs VALUES(1,'A dog'),(2,'Other dog');INSERT INTO stay_dogs VALUES(
 INSERT INTO system_settings VALUES('theme','"japan"');`);
 sqlite.exec(await readFile(new URL('./care_interactions.sql',import.meta.url),'utf8'));
 // Current public timeline projects the stay dates and dog ownership.
-sqlite.exec("ALTER TABLE stays ADD COLUMN checkin TEXT DEFAULT '2026-11-20';ALTER TABLE stays ADD COLUMN checkout TEXT DEFAULT '2026-12-10';ALTER TABLE dogs ADD COLUMN customer_id INTEGER DEFAULT 1;");
+sqlite.exec("ALTER TABLE stays ADD COLUMN checkin TEXT DEFAULT '2026-11-20';ALTER TABLE stays ADD COLUMN checkout TEXT DEFAULT '2026-12-10';ALTER TABLE dogs ADD COLUMN customer_id INTEGER DEFAULT 1;ALTER TABLE dogs ADD COLUMN archived INTEGER DEFAULT 0;");
 for(const [stay,dog,letter] of [[1,1,'a'],[1,2,'b'],[2,1,'c']])sqlite.prepare('INSERT INTO care_share_links(stay_id,dog_id,token) VALUES(?,?,?)').run(stay,dog,letter.repeat(43));
 sqlite.exec(`INSERT INTO care_events VALUES(1,1,1,1,'food','ทานอาหาร','2026-11-20T08:00:00+07:00','Hello'),
 (2,1,1,0,'food','ทานอาหาร','2026-11-20T08:00:00+07:00','PRIVATE'),

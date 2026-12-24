@@ -2372,6 +2372,11 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   function suspendBooking(){
     if(bookingDialog.open){suspendedCloses++;bookingDialog.close();}
   }
+  function timelineViewLine(label,views){
+    const line=Object.assign(node('div'),{className:'lp-link-views'});
+    line.append(node('span',label),node('strong',views.toLocaleString('th-TH')+' ครั้ง'));
+    return line;
+  }
   const careDrafts=new Map();
   document.addEventListener('care-roster:record',({detail:dog})=>showCareTimeline(dog.stay_id,{...dog,id:dog.dog_id},'record'));
   document.addEventListener('daily-care:record',event=>showCareTimeline(event.detail.stay_id,{...event.detail,id:event.detail.dog_id},'board-record'));
@@ -2462,8 +2467,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     function renderSharing(data) {
       sharing.replaceChildren(node("h4","แชร์ไทม์ไลน์ให้ลูกค้า"));
       if(familyUrl)sharing.append(node('strong',familyPets.map(p=>p.dog_name).join(' & ')),familyLink());
-      if (data.has_link) sharing.append(node("p","จำนวนครั้งที่เปิดไทม์ไลน์ " +
-        data.view_count.toLocaleString("th-TH") + " ครั้ง"));
+      if(data.family_view_count!=null)sharing.append(timelineViewLine('ยอดเปิดไทม์ไลน์ครอบครัว',data.family_view_count));
+      if(data.has_link)sharing.append(timelineViewLine(data.family_pets?.length>1?'ยอดเปิดเฉพาะตัว · '+dog.name:'จำนวนครั้งที่เปิดไทม์ไลน์',data.view_count));
       sharing.append(node("p",linkExpiryDisplay(data.expiry_hours,document.documentElement.lang)));
       const controls = node("div");
       controls.className = "photo-actions";
@@ -3501,11 +3506,10 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         });
         bookingContent.append(payment);
       }
-      if (stay.timeline_views.length) {
+      if(stay.timeline_views.length||stay.family_view_count>0){
         bookingContent.append(node("h4","จำนวนครั้งที่เปิดไทม์ไลน์"));
-        for (const link of stay.timeline_views) {
-          bookingContent.append(node("p",link.dog_name + " · " + link.view_count.toLocaleString("th-TH") + " ครั้ง"));
-        }
+        if(stay.family_view_count!=null)bookingContent.append(timelineViewLine('ยอดเปิดไทม์ไลน์ครอบครัว',stay.family_view_count));
+        for(const link of stay.timeline_views)bookingContent.append(timelineViewLine(link.dog_name,link.view_count));
       }
       if(!qr.hidden){
         const paymentQr=Object.assign(node("details"),{className:"record-qr",open:true});

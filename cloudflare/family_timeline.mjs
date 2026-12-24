@@ -21,6 +21,17 @@ export async function familyInfo(rows,dogId,origin){
  return {family_pets:rows.map(({token,...pet})=>pet),family_url:path?origin+path:null};
 }
 
+// The family counter belongs to the stay, never to the first pet in the URL.
+export async function familyViewCount(db,stayId){
+ try{
+  const row=await db.prepare('SELECT view_count FROM care_family_views WHERE stay_id=?').bind(stayId).first();
+  return row?.view_count??0;
+ }catch(error){
+  if(/no such table: (?:main\.)?care_family_views/i.test(String(error)))return null;
+  throw error;
+ }
+}
+
 // Collapse only copies of the same submission with identical visible content.
 export function groupEvents(events){
  const groups=new Map();

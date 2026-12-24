@@ -52,6 +52,7 @@ CREATE TABLE rewards_spending_transactions(member_id,amount_cents,sequence,occur
 INSERT INTO rewards_operations VALUES(1,4,'2026-12-02');
 INSERT INTO rewards_stamp_transactions VALUES(1,'earn',12500);
 `);
+sql.exec(readFileSync(new URL('care_family_views.sql',import.meta.url),'utf8'));
 assert.equal((await read('engagement')).summary[0].value,null);
 const migration=readFileSync(new URL('business_metrics.sql',import.meta.url),'utf8');
 sql.exec(migration);sql.exec(migration);
@@ -77,6 +78,10 @@ assert.equal((await read('occupancy')).calendar.days[0][1],1);
 assert.equal((await read('occupancy')).calendar.days[29][1],1);
 assert.equal((await read('occupancy')).calendar.days[3][1],0);
 assert.deepEqual((await read('engagement')).summary.map(x=>x.value),[9,2,1,1]);
+const lifetime=async()=>(await read('engagement')).groups[1].items[1][1];
+assert.equal(await lifetime(),111);
+sql.exec('INSERT INTO care_family_views VALUES(1,4)');
+assert.equal(await lifetime(),115);
 assert.equal((await read('quality')).summary[1].value,2);
 assert.equal((await read('workload')).rows.find(x=>x.values[0]==='Staff').values[7],15);
 assert.equal((await read('packages')).summary[1].value,1);

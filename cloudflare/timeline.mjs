@@ -88,6 +88,33 @@ export function validDogPhotoKey(key, id) {
   return typeof key === "string" && new RegExp(`^dogs/${id}(?:/[a-f0-9-]{36})?\\.jpg$`).test(key);
 }
 
+async function recordTimelineView(request,env,ctx,token,feed=null){
+  if(['Purpose','Sec-Purpose'].some(name=>request.headers.get(name)?.toLowerCase().includes('prefetch')))return;
+  const db=env.DB;
+  let updated;
+  if(feed){
+    // Recheck the live roster and all tokens at write time, including on filtered family pages.
+    try{
+      updated=await db.prepare(`INSERT INTO care_family_views(stay_id,view_count)
+        SELECT s.id,1 ${activeLink} WHERE ${activeCondition} AND s.id=?
+          AND (SELECT json_group_array(json_array(dog_id,token)) FROM (${stayFamilySql}))=?
+        ON CONFLICT(stay_id) DO UPDATE SET view_count=view_count+1`)
+        .bind(token,feed.stayId,feed.stayId,JSON.stringify(feed.pets.map(p=>[p.dog_id,p.token]))).run();
+    }catch{
+      // Tracking failures should not block an authorized family from reading updates.
+      console.warn('family_timeline_view_unrecorded');
+      return;
+    }
+  }else{
+    updated=await db.prepare(`UPDATE care_share_links SET view_count=view_count+1
+      WHERE token IN (SELECT l.token ${activeLink} WHERE ${activeCondition})`).bind(token).run();
+  }
+  if(updated?.meta?.changes!==1)return;
+  const log=Promise.resolve().then(()=>db.prepare(`INSERT INTO business_timeline_daily VALUES(date('now','+7 hours'),'view',1)
+    ON CONFLICT(day,kind) DO UPDATE SET n=n+1`).bind().run()).catch(()=>{});
+  if(ctx?.waitUntil)ctx.waitUntil(log);else await log;
+}
+
 async function timeline(env, token, url, printable = false, feed = null) {
   const today = thaiToday.format(new Date());
   const day = url.searchParams.get("day") || (printable?today:"all");
@@ -327,7 +354,10 @@ export default {
         if(pdf)page.pathname=page.pathname.slice(0,-'/timeline.pdf'.length);
         const feed=await familyFeed(env,page,token,shareActive);
         if(!feed)return missing();
-        return await (pdf?timelinePdf(env,token,page,feed):timeline(env,token,page,false,feed));
+        if(pdf)return await timelinePdf(env,token,page,feed);
+        const response=await timeline(env,token,page,false,feed);
+        if(response.ok)await recordTimelineView(request,env,ctx,token,feed);
+        return response;
       }
       if(path.length===5&&path[3]==='count'&&['pdf','share','review'].includes(path[4])){
         if(request.method!=='POST'||request.headers.get('Origin')!==url.origin)return missing();
@@ -368,17 +398,7 @@ export default {
       if (request.method !== "GET") return respond("Method not allowed", 405, {Allow:"GET"});
       if (path.length === 3) {
         const page = await timeline(env, token, url);
-        const speculative = ["Purpose","Sec-Purpose"].some((name) =>
-          request.headers.get(name)?.toLowerCase().includes("prefetch"));
-        if (page.ok && !speculative) {
-          const updated=await env.DB.prepare(`UPDATE care_share_links SET view_count=view_count+1
-            WHERE token IN (SELECT l.token ${activeLink} WHERE ${activeCondition})`).bind(token).run();
-          if(updated?.meta?.changes===1){
-            const log=Promise.resolve().then(()=>env.DB.prepare(`INSERT INTO business_timeline_daily VALUES(date('now','+7 hours'),'view',1)
-              ON CONFLICT(day,kind) DO UPDATE SET n=n+1`).bind().run()).catch(()=>{});
-            if(ctx?.waitUntil)ctx.waitUntil(log);else await log;
-          }
-        }
+        if(page.ok)await recordTimelineView(request,env,ctx,token);
         return page;
       }
       if(path.length===5 && path[3]==="theme"){

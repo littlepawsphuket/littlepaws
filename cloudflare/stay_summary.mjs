@@ -1,3 +1,4 @@
+import {familyViewCount} from './family_timeline.mjs';
 import {pickupRefundedSql,effectiveBoardingSql} from './pickup_schedule.mjs';
 import {stayExtrasSql,extraTypes,stayChargeFields} from './booking_extras.mjs';
 import {decodeBoardingPrice} from "./boarding_pricing.mjs";
@@ -50,5 +51,6 @@ export async function staySummary(db, id) {
   try { stay.intake = JSON.parse(stay.intake) || {}; } catch { stay.intake = {}; }
   const pricing=decodeBoardingPrice(price_snapshot),adjustment=pricing?.stay_pass?-refunds.results.reduce((n,r)=>n+Math.round(r.amount*100),0):pricing?.rewards_redemption?.precheckin_cash_adjustment_cents||0;
   return {...stay,extra_types:extraTypes(extra_catalog),extra_charges:[...extraTypes(extra_snapshot),...extraTypes(stay.stay_extra_snapshot)],paid_cents:payments.results.reduce((n,p)=>n+p.amount_cents,0)+adjustment-stay.pickup_refunded_cents,pricing,dogs:dogs.results,payments:payments.results,payment_deletions:deletions.results,refunds:refunds.results,
-    consent:consent.results[0] || null,timeline_views:links.results};
+    consent:consent.results[0] || null,timeline_views:links.results,
+    family_view_count:dogs.results.length>1?await familyViewCount(db,id):null};
 }

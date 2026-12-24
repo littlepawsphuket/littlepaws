@@ -204,7 +204,10 @@ export async function businessReport(db,r,opt,limit){
   if(name==='engagement'){
 
     const since=await tracking();
-    const [list,views,clicks]=await batch(interactions(),q(`SELECT sum(l.view_count) n FROM care_share_links l JOIN stays s ON s.id=l.stay_id WHERE ${validStay} AND s.checkin BETWEEN ? AND ?`,start,end),
+    const [list,views,clicks]=await batch(interactions(),q(`SELECT sum(l.view_count) n FROM (
+      SELECT stay_id,view_count FROM care_share_links
+      UNION ALL SELECT stay_id,view_count FROM care_family_views
+    ) l JOIN stays s ON s.id=l.stay_id WHERE ${validStay} AND s.checkin BETWEEN ? AND ?`,start,end),
       since?q("SELECT kind,sum(n) n FROM business_timeline_daily WHERE day BETWEEN ? AND ? GROUP BY 1",start,end):q('SELECT NULL kind,0 n WHERE 0'));
     const metric=k=>since&&since<=end?clicks.find(x=>x.kind===k)?.n||0:null;
     stat(t('เปิดไทม์ไลน์','Views'),metric('view'));stat(hearts,sum(list,'hearts'));stat(comments,sum(list,'comments'));stat(miss,sum(list,'miss'));
