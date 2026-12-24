@@ -141,6 +141,9 @@ body.staff-app[data-theme] .lp-unsent button{background:#fff0dc!important;border
  .lp-dock svg{vertical-align:middle;margin-inline-end:6px}
 }
 @media(max-width:760px){
+ body.staff-app[data-theme] #stays .boarding-list:has(>article>.upcoming-dog-heading){grid-template-columns:minmax(0,1fr)}
+ body.staff-app[data-theme] #stays .upcoming-dog-heading+.stay-countdown-row{display:flex!important;flex-wrap:wrap;justify-content:space-between}
+ body.staff-app[data-theme] #stays .upcoming-dog-heading+.stay-countdown-row>.stay-countdown{flex:none;overflow-wrap:normal}
  body.staff-app[data-theme]{padding-bottom:calc(85px + env(safe-area-inset-bottom))}
  body.staff-app[data-theme] header.app-header{margin:8px 10px 10px;padding:10px 12px;gap:8px;border-radius:18px}
  body.staff-app[data-theme] header.app-header .brand>img{width:105px}
