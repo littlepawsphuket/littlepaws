@@ -32,7 +32,7 @@ export function installTimelineJourney(){
   if(!target){if(!empty)return;empty.hidden=false;empty.textContent=day==='all'?(en?'No shared activities for this stay yet.':'ยังไม่มีกิจกรรมที่แบ่งปันในการเข้าพักนี้'):(en?'No shared activities for this day yet.':'วันนี้ยังไม่มีกิจกรรมที่แบ่งปัน');target=empty;}
   for(const a of links){if(a===link)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
   const url=new URL(link.href);if(push)history.pushState({journalDay:day},'',url.pathname+url.search);
-  for(const a of document.querySelectorAll('.timeline-header a[href*="/timeline.pdf"], .timeline-language')){const u=new URL(a.href,location.href);u.searchParams.set('day',day);a.href=u.pathname+u.search;}
+  for(const a of document.querySelectorAll('a[href*="/timeline.pdf"], .timeline-language')){const u=new URL(a.href,location.href);u.searchParams.set('day',day);a.href=u.pathname+u.search;}
   nav.scrollTo({left:Math.max(0,link.offsetLeft-nav.offsetLeft-nav.clientWidth/2+link.offsetWidth/2),behavior:reduce.matches?'auto':'smooth'});
   const label=(en?'Showing ':'กำลังอ่าน ')+link.textContent.trim();notice.textContent=(en?'Going to ':'กำลังเลื่อนไปยัง ')+link.textContent.trim();
   const start=scrollY,end=Math.max(0,Math.min(document.documentElement.scrollHeight-innerHeight,target.getBoundingClientRect().top+scrollY-nav.getBoundingClientRect().height-18)),distance=end-start;

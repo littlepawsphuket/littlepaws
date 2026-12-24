@@ -9,9 +9,9 @@ const icon=(name)=>`<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" s
  download:'<path d="M16 3v18m-7-7 7 7 7-7M5 23v6h22v-6"/>',
 }[name]}</svg>`;
 
-export function timelineHeader({name,profile='',route,language='th',day='all',pdf='',familyEntry='',pickupEntry='',medalEntry='',rewards=null}){
+export function timelineHeader({name,profile='',route,pageRoute=route,petQuery='',language='th',day='all',pdf='',familyEntry='',pickupEntry='',medalEntry='',rewards=null}){
  const en=language==='en',vip=rewards?.tier==='vip',badge=rewards?.badge;
- const langHref=`${route}?day=${encodeURIComponent(day)}&amp;lang=${en?'th':'en'}`;
+ const langHref=`${pageRoute}?day=${encodeURIComponent(day)}${petQuery}&amp;lang=${en?'th':'en'}`;
  const action=(html,type)=>{
   if(!html)return '';
   if(type==='medal')return html.replace('>',`>${icon(type)}`);

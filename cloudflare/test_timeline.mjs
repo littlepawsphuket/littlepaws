@@ -190,6 +190,25 @@ assert.equal(fromFirst.family_url,combined.family_url);
 const combinedResponse=await get(familyRoute);
 assert.equal(combinedResponse.status,200);
 const familyHtml=await combinedResponse.text();
+assert.match(familyHtml,/data-journal-entry-day=/);
+assert.match(familyHtml,/class="journal-discussion"/);
+assert.ok(familyHtml.includes(path('b')+'/photos/3" data-id="3" data-interactions="'+path('b')+'/interactions"'));
+assert.ok(!familyHtml.includes(path('a')+'/photos/3"'));
+assert.ok(!(await (await get(path('a'))).text()).includes(path('b')));
+const familyEnglish=await (await get(familyRoute+'?lang=en&pet=2')).text();
+assert.match(familyEnglish,/All pets/);
+assert.doesNotMatch(familyEnglish,/&lt;b&gt;Visible/);
+let familyPrint;
+const familyPdf=await worker.fetch(new Request('https://example.test'+familyRoute+'/timeline.pdf?day=all'),{
+  ...env,PUBLIC_ORIGIN:'https://example.test',BROWSER:{async quickAction(action,{html}){
+    familyPrint=html;
+    return new Response('%PDF-fixture',{headers:{'Content-Type':'application/pdf'}});
+  }}
+});
+assert.equal(familyPdf.status,200);
+assert.match(familyPrint,/other dog note/);
+assert.match(familyPrint,/&lt;b&gt;Visible/);
+assert.doesNotMatch(familyPrint,/private note/);
 assert.match(familyHtml,/other dog note/);
 assert.match(familyHtml,/&lt;b&gt;Visible/);
 assert.doesNotMatch(familyHtml,/private note|<script>Fixture/);
