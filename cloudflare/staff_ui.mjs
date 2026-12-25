@@ -1,3 +1,4 @@
+import {selfCheckin,guestCss} from './self_checkin.mjs';
 import {staffReportCss,staffCareReports} from './staff_care_reports_ui.mjs';
 import {careReportCss,careReportCard} from './care_report_card.mjs';
 import {staffDesk,staffDeskCss} from './staff_desk.mjs';
@@ -1774,18 +1775,20 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     return actions;
   }
 
-  function checkInDetails(initial={}) {
-    const panel = node("details");
+  function checkInDetails(initial={},scope="all") {
+    const panel = node(scope==="items"?"section":"details");
     panel.className = "intake-details";
-    panel.append(node("summary","รายละเอียดตอนเช็กอิน · ไม่บังคับกรอก"));
+    if(scope!=="items")panel.append(node("summary","รายละเอียดตอนเช็กอิน · ไม่บังคับกรอก"));
     const fields = [];
     for (const {title,fields:group} of intakeGroups) {
+      const exam=group.some(([, ,kind])=>kind==='exam');
+      if((scope==='items'&&exam)||(scope==='exam'&&!exam))continue;
       const fieldset = node("fieldset");
       const grid = node("div");
       grid.className = "intake-grid";
       fieldset.append(node("legend",title),grid);
       for (const [field,label,kind] of group) {
-        if (field === "health") continue;
+        if (field === "health"&&!initial.health) continue;
         if (kind === "item") {
           const item = node("div");
           const box = Object.assign(node("input"),{type:"checkbox",checked:initial[field+"_packed"]=== "1"});
@@ -2114,19 +2117,18 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     submit.disabled = true;
     const back = Object.assign(node("button",page&&!draft&&!page.fromDetail?"กลับ":draft ? "กลับไปแก้รายละเอียด" : "กลับไปดูการจอง"),{type:"button"});
     back.addEventListener("click", () => page?page.back():draft ? bookingEditor(null,true,{draft,customer:booking.customer,pricing:booking.pricing}) : showBooking(booking.id));
-    const intakeForm = checkInDetails();
+    const intakeForm = checkInDetails({},'items');
     const warnings = node("ul");
     warnings.className = "booking-warnings";
     warnings.hidden = true;
     let warningToken;
     const resetWarning = () => { warningToken = undefined; warnings.hidden = true; submit.textContent = "ยืนยันเช็กอิน"; };
     arrival.addEventListener("change",resetWarning);
-    intakeForm.panel.open = true;
     totalLine.className = "checkin-bill-summary";
     const footer = Object.assign(node("div"),{className:"actions checkin-form-actions"});
     back.classList.add("secondary");
     footer.append(back,submit);
-    form.append(intakeForm.panel,termsBox,signingBill,acceptLabel,signatureArea,warnings,footer,status);
+    form.append(warnings,footer,status);
     (page?(draft?page.admission:page.form):bookingContent).replaceChildren(node("h3","เช็กอิน · " + booking.customer),totalLine,form);
 
     const strokes = [];
@@ -2236,8 +2238,30 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     refreshPrice();
     const paymentKey = draft?.key || key();
     let saving = false;
+    const handoff=selfCheckin({
+      signal:controller.signal,items:intakeForm.panel,packed:()=>showIntake(intakeForm.values()),terms:termsBox,acceptLabel,accept,signature:signatureArea,
+      strokes,clearSignature,submit,footer,payments,amount,review:signingBill,money,status,formatDate:displayDate,
+      now:()=>{paymentDay.value=paymentDay.max=parts.format(new Date());paymentTime.value=bangkokTime.format(new Date());},
+      prepare:()=>{
+        if(saving||page?.savingAdmission||!form.reportValidity())return false;
+        if(!priceValid||pickupDate.value+returnTime.value<arrival.value+arrivalTime.value){
+          status.textContent=passText('กรุณาตรวจวัน เวลา และยอดเงินก่อนยืนยัน','Review the dates, times and amount.');return false;
+        }
+        if(couponInput.value.trim()&&couponInput.value.trim()!==coupon?.code){
+          status.textContent=passText('กดใช้คูปองก่อนเช็กอิน หรือล้างรหัสคูปอง','Apply or clear the coupon first.');return false;
+        }
+        return true;
+      },
+      ready:()=>!!termsVersion&&priceValid,
+      pets:()=>Array.from(dogInfo.querySelectorAll('.checkin-dog-summary-row'),row=>({name:row.querySelector('strong').textContent,src:row.querySelector('img').src})),
+      snapshot:()=>({...timingData(),customer:booking.customer,total:coupon?.total_cents??booking.total_cents,
+        paid:booking.paid_cents||0,due:coupon?.balance_cents??booking.balance_cents,pass:passContract?.credit_units/4||0,code:coupon?.code})
+    });
+    for(const input of [arrival,arrivalTime,pickupDate,returnTime,chargeQuantity,couponInput])input.addEventListener('input',handoff.invalidate);
+    for(const action of [resetCoupon,applyCoupon])action.addEventListener('click',handoff.invalidate);
     form.addEventListener("submit",async (event) => {
       event.preventDefault();
+      if(!handoff.valid())return;
       if (saving || page?.savingAdmission || !termsVersion || (page && page.step!==(draft?'confirm':'form'))) return;
       if(!priceValid){status.textContent="กรุณาตรวจวัน เวลา และยอดเงินก่อนยืนยัน";return;}
       if (couponInput.value.trim() && (!coupon || couponInput.value.trim() !== coupon.code)) {
@@ -3484,6 +3508,25 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(stay.note)bookingContent.append(node("p",stay.note));
       const intake = showIntake(stay.intake);
       if (intake) bookingContent.append(intake);
+      if(!stay.cancelled_at&&['checked_in','completed'].includes(stay.status)){
+        const exam=checkInDetails(stay.intake||{},'exam'),lang=document.documentElement.lang;
+        exam.panel.classList.add('lp-exam');
+        exam.panel.querySelector('summary').textContent=lang==='en'?'Physical examination · Record or edit':'ตรวจร่างกาย · บันทึกหรือแก้ไข';
+        const save=Object.assign(node('button',lang==='en'?'Save examination':'บันทึกผลตรวจ'),{type:'button'});
+        const result=node('p');result.setAttribute('role','status');
+        save.onclick=async()=>{
+          if(save.disabled)return;
+          save.disabled=true;
+          try{
+            const res=await fetch('/api/stays/'+stay.id,{method:'PUT',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({action:'save_exam',revision:stay.cloud_revision,exam:exam.values()})});
+            if(!res.ok||(await res.json()).status!=='saved')throw Error();
+            if(!controller.signal.aborted){toast(lang==='en'?'Examination saved':'บันทึกผลตรวจแล้ว');await showStay(stay.id);}
+          }catch{result.textContent=lang==='en'?'Unable to save. Reopen the stay and check the latest details.':'บันทึกไม่ได้ กรุณาเปิดข้อมูลการเข้าพักใหม่เพื่อตรวจสอบข้อมูลล่าสุด';}
+          finally{save.disabled=false;}
+        };
+        exam.panel.append(save,result);bookingContent.append(exam.panel);
+      }
       bookingContent.append(stayPaymentDetails(stay,money,controller));
       if(stay.pricing?.extension_credits?.length){
         const lang=document.documentElement.lang;
@@ -4180,8 +4223,8 @@ export function outstandingPage(isAdmin = false,canExport = false,theme = "class
       <div id="ledger-content" aria-live="polite"></div>
     </dialog>
     ${staffFooter(language)}
-    <style nonce="${nonce}">${bookingExtraCss}${settingsRecordsCss}.extension-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.extension-fields>label{min-width:0;max-width:100%}.extension-fields input,.extension-fields textarea{box-sizing:border-box;max-width:100%;min-width:0;width:100%}.extension-fields input[type=checkbox]{width:24px;height:24px;margin-right:10px}.extension-wide{grid-column:1/-1}.stay-extension-form{min-width:0;overflow-wrap:anywhere}.sp-pass-metrics{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;background:var(--card,#FFF8EF);border:1px solid var(--border,#E6C6A0);border-radius:16px}.sp-pass-metrics dt{font-size:.875rem;color:var(--text,#4A2915);min-width:0}.sp-pass-metrics dd{margin:0;text-align:right;font-weight:650;min-width:0;overflow-wrap:anywhere}.sp-pass-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin:16px 0}.sp-pass-choices>h4,.sp-pass-choices>p,.sp-pass-choices>button{grid-column:1/-1}.sp-pass-choices article.card{margin:0;padding:16px;border:1px solid var(--border,#E6C6A0);border-radius:18px;background:var(--card,#FFF8EF);box-shadow:0 4px 12px #4a29150b}.sp-pass-choice,.sp-pass-choices article>label:first-child{display:flex;align-items:center;gap:10px;font-weight:650}.sp-pass-choices input[type=checkbox]{width:22px!important;height:22px;flex:0 0 22px;accent-color:#80502D}.sp-pass-choices article>label+label{display:grid;gap:6px;margin-top:12px;font-size:.875rem}.sp-pass-choices input[type=number]{width:100%;box-sizing:border-box;min-height:44px}${careReportCss}${staffReportCss}${staffDeskCss}</style>
-    <script nonce="${nonce}">const reportDateText=${reportDateText.toString()};const displayDate=(${createDisplayDate.toString()})(document.documentElement.lang);(${installStaffNavigation.toString()})();(${installCustomerDirectory.toString()})();(${uiFunction("main",main,language)})(${JSON.stringify(uiValues(intakeGroups,language))},${uiFunction("couponScreen",couponScreen,language)},${uiFunction("settingsScreen",settingsScreen,language)},${uiFunction("ledgerScreen",ledgerScreen,language)},${uiFunction("dashboardScreen",dashboardScreen,language)},${uiFunction("reportScreen",reportScreen,language)},${applyStaffTheme.toString()},${JSON.stringify(uiValues(themes,language))},${JSON.stringify(uiValues(ledgerKinds,language))},${JSON.stringify(ledgerCategories)},${canExport},${installCarePhotoViewer.toString()},${uiFunction("accountScreen",accountScreen,language)},${uiFunction("backupScreen",backupScreen,language)},${storedArchive.toString()},${JSON.stringify(language==="en" ? fixedUiLabels : {})},${overnightPricing.toString()},${prepareActivityVideo.toString()},${uploadActivityFile.toString()},${staffCheckoutAction.toString()},
+    <style nonce="${nonce}">${bookingExtraCss}${settingsRecordsCss}.extension-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.extension-fields>label{min-width:0;max-width:100%}.extension-fields input,.extension-fields textarea{box-sizing:border-box;max-width:100%;min-width:0;width:100%}.extension-fields input[type=checkbox]{width:24px;height:24px;margin-right:10px}.extension-wide{grid-column:1/-1}.stay-extension-form{min-width:0;overflow-wrap:anywhere}.sp-pass-metrics{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;background:var(--card,#FFF8EF);border:1px solid var(--border,#E6C6A0);border-radius:16px}.sp-pass-metrics dt{font-size:.875rem;color:var(--text,#4A2915);min-width:0}.sp-pass-metrics dd{margin:0;text-align:right;font-weight:650;min-width:0;overflow-wrap:anywhere}.sp-pass-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin:16px 0}.sp-pass-choices>h4,.sp-pass-choices>p,.sp-pass-choices>button{grid-column:1/-1}.sp-pass-choices article.card{margin:0;padding:16px;border:1px solid var(--border,#E6C6A0);border-radius:18px;background:var(--card,#FFF8EF);box-shadow:0 4px 12px #4a29150b}.sp-pass-choice,.sp-pass-choices article>label:first-child{display:flex;align-items:center;gap:10px;font-weight:650}.sp-pass-choices input[type=checkbox]{width:22px!important;height:22px;flex:0 0 22px;accent-color:#80502D}.sp-pass-choices article>label+label{display:grid;gap:6px;margin-top:12px;font-size:.875rem}.sp-pass-choices input[type=number]{width:100%;box-sizing:border-box;min-height:44px}${careReportCss}${staffReportCss}${staffDeskCss}${guestCss}</style>
+    <script nonce="${nonce}">const selfCheckin=${selfCheckin.toString()};const reportDateText=${reportDateText.toString()};const displayDate=(${createDisplayDate.toString()})(document.documentElement.lang);(${installStaffNavigation.toString()})();(${installCustomerDirectory.toString()})();(${uiFunction("main",main,language)})(${JSON.stringify(uiValues(intakeGroups,language))},${uiFunction("couponScreen",couponScreen,language)},${uiFunction("settingsScreen",settingsScreen,language)},${uiFunction("ledgerScreen",ledgerScreen,language)},${uiFunction("dashboardScreen",dashboardScreen,language)},${uiFunction("reportScreen",reportScreen,language)},${applyStaffTheme.toString()},${JSON.stringify(uiValues(themes,language))},${JSON.stringify(uiValues(ledgerKinds,language))},${JSON.stringify(ledgerCategories)},${canExport},${installCarePhotoViewer.toString()},${uiFunction("accountScreen",accountScreen,language)},${uiFunction("backupScreen",backupScreen,language)},${storedArchive.toString()},${JSON.stringify(language==="en" ? fixedUiLabels : {})},${overnightPricing.toString()},${prepareActivityVideo.toString()},${uploadActivityFile.toString()},${staffCheckoutAction.toString()},
     ${stayPassPreview && isAdmin ? passCheckoutUi.toString() : "null"},${stayPassPreview && isAdmin && passCheckoutWrites},
     ${stayPassPreview && isAdmin ? passExtensionUi.toString() : "null"},${stayPassPreview && isAdmin && passExtensionWrites},${renderFamilySummary.toString()},${mountSectionTabs.toString()},${bookingExtraPanel.toString()},${linkExpiryDisplay.toString()},${stayPassPreview && isAdmin ? bookingPassControls.toString() : "null"},${stayPassPreview && isAdmin && passBookingWrites},${stayPassPreview && isAdmin ? passShorteningUi.toString() : "null"},${stayPassPreview && isAdmin ? pendingPassChangeUi.toString() : "null"},${isAdmin ? familyLinkControls.toString() : "null"},${deliverCareBatch.toString()},(${staffCareReports.toString()})(${careReportCard.toString()}),(${staffDesk.toString()})())</script><script nonce="${nonce}">(${installStaffGoogleAdmin.toString()})();(${installCustomerAdvances.toString()})();(${staffFamilyExperienceUi.toString()})();(${installDailyCare.toString()})(${mountDailyPlanEditor.toString()},${mountDailyCareBoard.toString()});(${installCareCopyAssistant.toString()})();</script>${requiredFieldsMarkup(nonce)}</body></html>`,language), {
     headers: {

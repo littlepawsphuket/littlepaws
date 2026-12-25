@@ -1,0 +1,117 @@
+// Run with Playwright and Chromium. All requests are intercepted locally.
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {outstandingPage} from './staff_ui.mjs';
+import {checkInTerms} from './check_in.mjs';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
+try{
+ for(const [language,width,height,due] of [['th',820,1180,60000],['en',1180,820,0],['th',390,844,60000],['th',1024,768,80000]]){
+  const page=await browser.newPage({viewport:{width,height},hasTouch:true});
+  page.setDefaultTimeout(3500);
+  const html=(await outstandingPage(true,true,'classic','Staff',language).text()).replace('desk.install(setMode);','window.directFixture=(b,d)=>{bookingDialog.showModal();bookingCheckIn(b,d)};window.openStayFixture=showStay;window.startFixture=beginBookedCheckIn;desk.install(setMode);');
+  let posted,qr=0,exam={};
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url());
+    const send=json=>route.fulfill({json});
+    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:html});
+    if(url.pathname==='/static/style.css')return route.fulfill({contentType:'text/css',body:await readFile(new URL('../app/static/style.css',import.meta.url))});
+    if(url.pathname==='/static/balen-gucci-relax.webp')return route.fulfill({contentType:'image/webp',body:await readFile(new URL('../app/static/balen-gucci-relax.webp',import.meta.url))});
+    if(url.pathname==='/api/stays/51'){
+      if(req.method()==='PUT'){exam=req.postDataJSON();return send({status:'saved'});}
+      return send({id:51,cloud_revision:null,customer_id:1,customer:'Test',status:'completed',service_type:'overnight',
+       checkin:'2026-12-25',checkout:'2026-12-27',charged_nights:2,total_cents:80000,due_cents:0,
+       dogs:[{id:1,name:'Pup',nightly_rate_cents:40000}],payments:[],payment_deletions:[],timeline_views:[],refunds:[],intake:{food_packed:'1',...exam.exam}});
+    }
+    if(url.pathname.endsWith('/check-in')){
+      if(req.method()==='GET')return send(checkInTerms(url.searchParams.get('lang')));
+      posted=req.postDataJSON();return route.fulfill({status:409,json:{status:'conflict'}});
+    }
+    if(url.pathname==='/api/payment-qr.jpg'&&req.method()==='GET'){
+      qr++;
+      return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="230" height="230"><rect x="1" y="1" width="228" height="228" rx="16" fill="#fbf1e0" stroke="#b58a64" stroke-dasharray="6"/><text x="115" y="118" font-size="18" text-anchor="middle" fill="#634329">QR · DEMO ONLY</text></svg>'});
+    }
+    if(url.pathname.endsWith('/photo'))return route.fulfill({contentType:'image/png',body:await readFile(new URL('../app/static/little-paws-icon.png',import.meta.url))});
+    if(req.resourceType()==='image')return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"></svg>'});
+    if(url.pathname==='/api/customers/1')return send({customer:{name:'Test'},dogs:[],pets:[]});
+    return route.fulfill({status:404,json:{}});
+  });
+  await page.goto('https://fixture.test/');
+  await page.evaluate(balance=>{
+    const b={id:5,customer_id:1,customer:'ครอบครัวตัวอย่าง',dogs:[{id:1,name:'โมจิ',nightly_rate_cents:40000}],
+    checkout:new Date(Date.now()+55*3600000).toISOString().slice(0,10),service_type:'overnight',charged_nights:2,
+    total_cents:80000,paid_cents:80000-balance,balance_cents:balance,discount_cents:0,cloud_revision:null,
+    stay_pass:balance?null:{status:'ready',quote_hash:'demo',credit_units:8,cash_cents:0,deposit_cents:0,balance_cents:0,pass_number:'DEMO'}};
+    if(balance!==80000)return window.startFixture(b);
+    const day=offset=>new Date(Date.now()+(7+offset*24)*3600000).toISOString().slice(0,10);
+    b.checkout=day(2);
+    window.directFixture(b,{checkin:day(0),checkout:b.checkout,checkinTime:'09:00',checkoutTime:'09:00',quantity100:200,service:'overnight',customerId:1,dogs:[{id:1,rate:40000}],discountCents:0});
+  },due);
+  const pin=(await page.locator('.lp-handoff strong').innerText()).slice(-4);
+  await page.locator('.lp-handoff button').click();
+  const modal=page.locator('.lp-guest'),next=modal.locator('.guest-foot button:last-child');
+  await page.keyboard.press('Escape');
+  for(let i=0;i<4;i++){
+    assert.equal(await modal.locator('[aria-current=step] b').textContent(),String(i+1));
+    assert.equal(await modal.locator('.intake-choice,.checkin-payment-grid,.lp-memory').count(),0);
+    assert.ok(await modal.evaluate(m=>m.scrollWidth<=m.clientWidth+1&&m.querySelector('.guest-body').scrollWidth<=m.querySelector('.guest-body').clientWidth+1));
+    if(process.env.PREVIEW&&width===820)await page.screenshot({path:process.env.PREVIEW+i+'.png'});
+    if(i===1){
+      await modal.locator('input[type=checkbox]').first().check();
+      await modal.locator('input[type=text]').first().fill('two bags');
+    }
+    if(i===2){
+      await modal.locator('.guest-foot button').nth(1).click();
+      assert.equal(await modal.locator('input[type=text]').first().inputValue(),'two bags');
+      await next.click();
+      await next.click();assert.ok(await modal.locator('.guest-alert').innerText());
+      await modal.locator('.checkin-acknowledgement input').check();
+      await next.click();assert.ok(await modal.locator('.guest-alert').innerText());
+      const canvas=modal.locator('canvas');
+      await canvas.scrollIntoViewIfNeeded();
+      const box=await canvas.boundingBox();
+      await page.mouse.move(box.x+15,box.y+20);await page.mouse.down();
+      await page.mouse.move(box.x+90,box.y+50,{steps:6});await page.mouse.up();
+    }
+    if(i===3){
+      assert.equal(await modal.locator('.guest-payment img').count(),due?1:0);
+      assert.equal(posted,undefined);
+    }
+    await next.click();
+  }
+  const lock=modal.locator('.guest-lock input');
+  await lock.fill('0000');await lock.press('Enter');assert.ok(await lock.isVisible());
+  await lock.fill(pin);await lock.press('Enter');
+  assert.equal(qr,due?1:0);
+  assert.equal(await page.locator('.lp-staff-review input[type=number]').inputValue(),'0.00');
+  if(width===390)await page.locator('.lp-staff-review>button').click();
+  await Promise.all([page.waitForResponse(r=>r.url().includes('/check-in')&&r.request().method()==='POST'),page.locator('.checkin-form-actions button:last-child').click()]);
+  assert.deepEqual(posted?.intake,{food_packed:'1',food:'two bags'});
+  assert.equal(posted.amountCents,width===390?due:0);assert.equal(posted.expectedBalance,due);
+  if(width===1024)assert.equal(posted.draft.customerId,1);
+  if(width===820){
+    const pickup=page.locator('.checkin-timing-grid input[type=time]').last();
+    await pickup.fill((await pickup.inputValue())==='16:45'?'16:46':'16:45');
+    assert.ok(await page.locator('.checkin-form-actions button:last-child').isHidden());
+    await page.locator('.lp-handoff button').click();
+    await next.click();await next.click();
+    assert.ok(!await modal.locator('.checkin-acknowledgement input').isChecked());
+  }
+  if(width===1180){
+    assert.equal(posted.passQuoteHash,'demo');
+    await page.evaluate(()=>window.openStayFixture(51));
+    const examPanel=page.locator('.lp-exam');
+    await examPanel.locator('summary').click();
+    await examPanel.locator('[name=exam_eyes][value=normal]').check();
+    await examPanel.locator('textarea').first().fill('Exam fixture');
+    await Promise.all([page.waitForResponse(r=>r.request().method()==='PUT'),examPanel.locator(':scope > button').click()]);
+    assert.deepEqual(exam,{action:'save_exam',revision:null,exam:{exam_eyes:'normal',health_note:'Exam fixture'}});
+    await examPanel.locator('summary').click();
+    assert.ok(await examPanel.locator('[name=exam_eyes][value=normal]').isChecked());
+  }
+  assert.deepEqual(errors,[]);
+  console.log(language,width,height,'passed');await page.close();
+ }
+}finally{await browser.close()}

@@ -53,7 +53,7 @@ import { outstandingPage } from "./staff_ui.mjs";
 import {accountDetails,userDirectory,saveUser,saveProfile,changePassword,userPhoto,saveUserPhoto,recheckIn} from './staff_users.mjs';
 import {quoteStayExtension,extendStay} from './stay_extensions.mjs';
 import {readPickupEstimate,savePickupSchedule,refundReview,recordPickupRefund} from './early_pickup.mjs';
-import {editStay} from './stay_edits.mjs';
+import {editStay,saveStayExam} from './stay_edits.mjs';
 import {cloudSnapshot,backupMedia} from './cloud_backup.mjs';
 import {manualPage,guideImages} from './manual.mjs';
 import {uiLanguage} from './ui_locale.mjs';
@@ -391,6 +391,10 @@ export default {
         if(request.headers.get('Origin')!==url.origin)return json({error:'invalid_origin'},403);
         if(request.headers.get('Content-Type')?.split(';',1)[0].trim().toLowerCase()!=='application/json')return json({error:'invalid_content_type'},415);
         const form=await smallJson(request,32768);if(!form)return json({status:'invalid'},400);
+        if(form.action==='save_exam'){
+          const result=await saveStayExam(env.DB,id,form,user);
+          return json(result,{saved:200,invalid:400,conflict:409}[result.status]);
+        }
         const result=await editStay(env.DB,id,form,user);
         if(result.status==='saved')await queueServiceRewards(env,{stayId:id},user,ctx);
         return json(result,{saved:200,warning:409,invalid:400,not_found:404,stay_closed:409,conflict:409,

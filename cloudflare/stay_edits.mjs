@@ -103,3 +103,25 @@ export async function editStay(db,id,form,actor) {
   const [changed]=await db.batch(statements);
   return changed.meta.changes===1 ? {status:'saved',id} : {status:'conflict'};
 }
+
+// Update only the examination, including after checkout. Pricing, consent,
+// belongings and unrelated intake metadata are not part of this write.
+export async function saveStayExam(db,id,form,actor){
+  const fields=intakeGroups.find(g=>g.fields.some(([, ,kind])=>kind==='exam')).fields.map(([key])=>key);
+  const exam=normalizeIntake(form.exam);
+  if(!form.exam||!exam||Object.keys(form.exam).some(k=>!fields.includes(k))||
+    !(form.revision===null||typeof form.revision==='string'&&form.revision.length<=36))return {status:'invalid'};
+  const row=await db.prepare(`SELECT intake FROM stays WHERE id=? AND cloud_revision IS ?
+    AND cancelled_at IS NULL AND status IN ('checked_in','completed') AND ${authorizedStaff}`)
+    .bind(id,form.revision,actor.id,actor.email).first();
+  if(!row)return {status:'conflict'};
+  let intake;
+  try{intake=JSON.parse(row.intake||'{}')??{};}catch{return {status:'conflict'};}
+  if(typeof intake!=='object'||Array.isArray(intake))return {status:'conflict'};
+  for(const key of fields)delete intake[key];
+  const result=await db.prepare(`UPDATE stays SET intake=?,cloud_revision=?
+    WHERE id=? AND cloud_revision IS ? AND intake IS ? AND cancelled_at IS NULL
+      AND status IN ('checked_in','completed') AND ${authorizedStaff}`)
+    .bind(JSON.stringify({...intake,...exam}),crypto.randomUUID(),id,form.revision,row.intake,actor.id,actor.email).run();
+  return {status:result.meta.changes===1?'saved':'conflict'};
+}
