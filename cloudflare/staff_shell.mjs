@@ -130,12 +130,11 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .upcoming-dog-heading .dog-avatar{display:inline-grid;width:64px;height:64px;box-sizing:border-box;overflow:hidden;border-radius:14px;flex:none}
   .staff-app .upcoming-dog-heading .dog-avatar>img{display:block;width:100%;height:100%;object-fit:cover}
   .staff-app .boarding-list .current-dog-identity .dog-avatar{margin:0;flex:none}
-  .staff-app .boarding-list .boarding-duration{font-size:12px}
-  .staff-app .boarding-list .boarding-period{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:14px 0}
-  .staff-app .boarding-list .boarding-period>small{flex:1 1 220px;min-width:0;line-height:1.65;color:#705540}
-  .staff-app .boarding-list .boarding-period>.boarding-duration{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;white-space:nowrap;gap:6px;padding:6px 14px;border:1px solid #DAB78F;border-radius:999px;background:#F4E5D1;color:#4A2915;font-size:14px;font-weight:700;line-height:1.5}
-
-  .staff-app .upcoming-dates{display:grid;gap:8px;flex:1 1 230px;min-width:0}.staff-app .upcoming-dates>div{display:grid;gap:3px}.staff-app .upcoming-dates small{font-size:12px;color:#79634f}.staff-app .upcoming-dates strong{font-size:14px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}
+  .staff-app .boarding-list .overview-family{display:flex;align-items:center;gap:3px 10px;flex-wrap:wrap;min-width:0}
+  .staff-app .boarding-list .overview-family small{font-size:13px;color:#795b44}
+  .staff-app .boarding-list .current-stay-dates{margin-block:6px;min-width:0}
+  .staff-app .boarding-list .care-latest{display:block;font-weight:400;margin-top:3px}
+  .staff-app .boarding-list:not(.current-boarding){grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
   .staff-app .boarding-list article .upcoming-dog-heading{margin-bottom:12px;grid-template-columns:minmax(64px,1fr) auto}
   .staff-app .upcoming-portraits{display:flex;flex-wrap:wrap;align-items:start;gap:12px;min-width:0}
   .staff-app .upcoming-portraits>div{display:grid;justify-items:center;gap:5px;min-width:64px;max-width:100%;overflow-wrap:anywhere}

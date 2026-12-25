@@ -2,7 +2,7 @@ import {reportEditor,saveCareSummary,checkinPreferences} from './staff_care_repo
 import {staffInbox,dismissNotices} from './staff_notifications.mjs';
 import {optimizeVideo} from './video_renditions.mjs';
 import videoCompressor from './video_compress_generated.mjs';
-import {pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
+import {arrivalDaySql,arrivalTimeSql,pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
 import {googleEnabled,googleSession,createGoogleChallenge,finishGoogleLogin,logoutGoogle,isGoogleCookie} from './staff_google_auth.mjs';
 import {staffGooglePrivacy,staffGooglePage} from './staff_google_pages.mjs';
 import {googleUserAdmin} from './staff_google_admin.mjs';
@@ -867,9 +867,7 @@ export default {
           ? "s.status='checked_in' AND COALESCE(substr(s.actual_checkin_at,1,10),s.checkin)<=date('now','+7 hours')"
           : `s.payment_tracking=1 AND s.status!='cancelled' AND ${stayBalance}>0`;
         const statement = await env.DB.prepare(`SELECT s.id,s.stay_number,s.status,s.checkin,
-            ${current ? `COALESCE(date(s.actual_checkin_at,'+7 hours'),s.checkin) AS arrival_day,
-              COALESCE(CASE WHEN length(s.actual_checkin_at)>=16 THEN strftime('%H:%M',s.actual_checkin_at,'+7 hours') END,
-                CASE WHEN json_valid(s.intake) THEN json_extract(s.intake,'$.arrival_time') END) AS arrival_time,` : ""}
+            ${current ? `${arrivalDaySql} AS arrival_day, ${arrivalTimeSql} AS arrival_time,` : ""}
             ${pickupDaySql} AS checkout,${current ? pickupTimeSql : "NULL"} AS pickup_time,${stayCardDogs} AS dog_photos,
             c.name AS customer,
             (SELECT group_concat(d.name, ', ') FROM stay_dogs sd JOIN dogs d ON d.id=sd.dog_id

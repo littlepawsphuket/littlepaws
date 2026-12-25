@@ -1,4 +1,4 @@
-export function dashboardScreen({mountSectionTabs,translateLabel,node,results,baht,dateLabel,monthLabel,today,openStay,openCustomer,openTimeline,
+export function dashboardScreen({stayDates,mountSectionTabs,translateLabel,node,results,baht,dateLabel,monthLabel,today,openStay,openCustomer,openTimeline,
   checkInBooking,viewBooking,checkout,discussionView,markDiscussionRead,setMode,activityIcon,onCareChange,onRendered}) {
   const colors = {"ค่าฝากเลี้ยง":"#24796b","อาหารและขนม":"#a54a4b","อุปกรณ์":"#3b6dab",
     "ทำความสะอาด":"#43804a","ค่าน้ำไฟ":"#a86818","การตลาด":"#8255a0","ค่ารักษาพยาบาล":"#a94d7b","เอกสาร":"#546779","อื่นๆ":"#846343"};
@@ -42,6 +42,10 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     badge.dataset.urgency=days===0?"today":days===1||days===2?"soon":"later";
     return badge;
   }
+  function petCount(count){
+    const lang=document.documentElement.lang;
+    return lang==='en'?count+(count===1?' dog':' dogs'):'สุนัข '+count+' ตัว';
+  }
   function currentDogs(rows) {
     const view = section("น้องที่พักวันนี้",rows.length,"ดูรายการฝากเลี้ยง",() => setMode("current"));
     if (!rows.length) { view.append(Object.assign(node("p","ขณะนี้ไม่มีสุนัขที่อยู่ในสถานะเข้าพัก"),{className:"muted"})); return view; }
@@ -52,7 +56,7 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(dog);
     }
-    function petPanel(dog,first) {
+    function petPanel(dog,first,count) {
       const panel=Object.assign(node('div'),{className:'lp-pet-panel'});
       const heading = Object.assign(node("div"),{className:"boarding-dog-heading current-dog-heading"});
       const identity = Object.assign(node("div"),{className:"current-dog-identity"});
@@ -64,15 +68,15 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
         const row=Object.assign(node("div"),{className:"stay-countdown-row"});
         const due = dog.checkout === today();
         row.append(name,countdownBadge(due ? "กลับบ้านวันนี้" : "เหลือ "+dog.days_left+" วัน",due ? 0 : dog.days_left || null));
-        details.append(row,owner,node("small",dog.contact || "ยังไม่มีช่องทางติดต่อ"));
+        const family=Object.assign(node('div'),{className:'overview-family'});
+        family.append(owner,node('small',petCount(count)));
+        details.append(row,family,node("small",dog.contact || "ยังไม่มีช่องทางติดต่อ"));
       }else details.append(name);
       const open=button('',()=>openTimeline(dog.stay_id,{...dog,id:dog.dog_id,name:dog.dog},'record'),true);
       open.className='care-pet-portrait';open.setAttribute('aria-label',translateLabel('บันทึกกิจกรรม')+' · '+dog.dog);open.append(photo(dog));
-      const pickup = Object.assign(node("div"),{className:"current-dog-pickup"});
       identity.append(open,details);
-      pickup.append(node("small","วันรับกลับ "+dateLabel(dog.checkout,true)+(dog.pickup_time ? " · "+dog.pickup_time : "")));
       heading.append(identity);
-      if(first)heading.append(pickup);
+      if(first)heading.append(stayDates(dog.arrival_day||dog.checkin,dog.arrival_time,dog.checkout,dog.pickup_time));
       const care = Object.assign(node("details"),{className:"dog-care today-details"});
       const summary = node("summary","การดูแลวันนี้ · "+dog.care_count);
       if (dog.latest_care) {
@@ -140,7 +144,7 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       const [dog]=family;
       const article=Object.assign(node('article'),{className:'lp-family-stay'});
       article.dataset.lookup=[dog.owner,...family.map(p=>p.dog)].join(' ');
-      family.forEach((pet,i)=>article.append(petPanel(pet,i===0)));
+      family.forEach((pet,i)=>article.append(petPanel(pet,i===0,family.length)));
       const actions = Object.assign(node("div"),{className:"boarding-checkout-actions"});
       const checkOut = button("เช็กเอาต์",() => checkout(dog.stay_id,checkOut),true,"logout");
       checkOut.classList.add("stay-checkout-button");
@@ -175,13 +179,11 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
         portraits.append(portrait);
       }
       heading.append(portraits,countdownBadge(countdown,dog.days_until));
-      const period = Object.assign(node("div"),{className:"boarding-period"});
       const en=document.documentElement.lang==='en';
-      const dates=Object.assign(node("div"),{className:"upcoming-dates"});
-      for(const [label,day,time] of [[en?'Check-in':'เข้าพัก',dog.checkin,dog.checkin_time],[en?'Pickup':'รับกลับ',dog.checkout,dog.checkout_time]]){
-        const row=node("div");row.append(node("small",label),node("strong",dateLabel(day,true)+" · "+(time|| (en?'Time not set':'ยังไม่ระบุเวลา'))));dates.append(row);
-      }
-      period.append(dates,Object.assign(node("strong",dog.charged_nights+" "+(dog.service_type === "monthly" ? "เดือน" : "วัน")),{className:"boarding-duration"}));
+      const period=stayDates(dog.checkin,dog.checkin_time,dog.checkout,dog.checkout_time);
+      const family=Object.assign(node('div'),{className:'overview-family'});
+      const duration=dog.charged_nights+" "+(dog.service_type === "monthly" ? "เดือน" : "วัน");
+      family.append(node('strong',dog.owner),node('small',petCount(dogs.length)+' · '+duration));
       const price=Object.assign(node("div"),{className:"upcoming-price"});
       const paid=dog.paid_cents??0;
       const amounts=[[en?'Booking total':'ยอดรวมการจอง',dog.total_cents],
@@ -197,7 +199,7 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       const actions = Object.assign(node("div"),{className:"boarding-checkout-actions"});
       actions.append(button("ดูการจอง",() => dog.source === "booking" ? viewBooking(dog.id) : openStay(dog.id),true,"calendar"),
         button("เช็กอิน",() => dog.source === "booking" ? checkInBooking(dog.id) : openStay(dog.id),false,"enter"));
-      article.append(heading,node('strong',dog.owner));
+      article.append(heading,family);
       if (dog.contact) article.append(node("small",dog.contact));
       article.append(period,price,actions);
       list.append(article);

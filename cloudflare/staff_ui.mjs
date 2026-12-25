@@ -3777,6 +3777,21 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       onError:()=>{message.textContent=translateLabel('เช็กเอาต์ไม่สำเร็จ กรุณาตรวจสถานะแล้วลองใหม่');toast(message.textContent,true);}});
   }
 
+  function stayDates(arrival,arrivalTime,pickup,pickupTime) {
+    const lang=document.documentElement.lang;
+    const period=Object.assign(node('div'),{className:'current-stay-dates'});
+    const fmt=new Intl.DateTimeFormat(lang==='en'?'en-GB':'th-TH',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'});
+    function schedule(label,day,time){
+      const block=node('div');
+      block.append(node('small',label),node('strong',day?fmt.format(new Date(day)):'—'),
+        node('span',time?String(time).slice(0,5):(lang==='en'?'Time not set':'ยังไม่ระบุเวลา')));
+      return block;
+    }
+    period.append(schedule(lang==='en'?'Check-in':'เข้าพัก',arrival,arrivalTime),
+      schedule(lang==='en'?'Pickup':'รับกลับ',pickup,pickupTime));
+    return period;
+  }
+
   function currentStayContent(article,stay,pets) {
     const lang=document.documentElement.lang;
     const arrival=stay.arrival_day || stay.checkin;
@@ -3799,16 +3814,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     else badge.textContent=lang==='en'?duration+' left':'เหลือ '+duration;
     badge.dataset.urgency=left<0?'overdue':left===0?'today':left<=2?'soon':'later';
     heading.append(info,badge);
-    const period=Object.assign(node('div'),{className:'current-stay-dates'});
-    const fmt=new Intl.DateTimeFormat(lang==='en'?'en-GB':'th-TH',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'});
-    function schedule(label,day,time){
-      const block=node('div');
-      block.append(node('small',label),node('strong',fmt.format(new Date(day))),
-        node('span',time?String(time).slice(0,5):(lang==='en'?'Time not set':'ยังไม่ระบุเวลา')));
-      return block;
-    }
-    period.append(schedule(lang==='en'?'Check-in':'เข้าพัก',arrival,stay.arrival_time),
-      schedule(lang==='en'?'Pickup':'รับกลับ',stay.checkout,stay.pickup_time));
+    const period=stayDates(arrival,stay.arrival_time,stay.checkout,stay.pickup_time);
     article.append(heading,period);
     if(!pets.length&&stay.dogs)article.append(node('strong',stay.dogs));
     for(const dog of pets){
@@ -3943,7 +3949,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   const reports = reportScreen({translateLabel,node,results,message,today:() => parts.format(new Date()),
     reload:() => load(true),isActive:() => selected === "reports",canExport,back:() => setMode("settings"),
     openRecord:({type,id}) => ({stay:showStay,booking:showBooking,customer:showCustomer,transaction:ledger.open})[type](id)});
-  const dashboard = dashboardScreen({mountSectionTabs,translateLabel,node,results,baht,today:() => parts.format(new Date()),
+  const dashboard = dashboardScreen({stayDates,mountSectionTabs,translateLabel,node,results,baht,today:() => parts.format(new Date()),
     dateLabel:(day,weekday) => displayDate(day,weekday),
     monthLabel:(month) => calendarMonth.format(new Date(month+"-01T00:00:00Z")),
     openStay:showStay,openCustomer:showCustomer,openTimeline:showCareTimeline,discussionView:careDiscussion,markDiscussionRead,viewBooking:showBooking,setMode,activityIcon:careIcon,onCareChange:()=>load(true),onRendered:()=>desk.dashboard(results),

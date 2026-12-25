@@ -1,5 +1,5 @@
 import {bookingExtrasSql,stayExtrasSql} from './booking_extras.mjs';
-import {pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
+import {arrivalDaySql,arrivalTimeSql,pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
 import {stayCashAdjustment} from './stay_payments.mjs';
 import {bookingDepositedSql,quotePending,bookingForecast,bookingForecastMonths} from './bookings.mjs';
 import {dashboardFinance} from "./dashboard_finance.mjs";
@@ -23,6 +23,7 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
   function overviewRows(db,start,end,contact){
    return db.batch([
     db.prepare(`SELECT s.id AS stay_id,d.id AS dog_id,d.name AS dog,c.id AS customer_id,c.name AS owner,${contact} AS contact,
+         ${arrivalDaySql} AS arrival_day,${arrivalTimeSql} AS arrival_time,
          ${pickupDaySql} AS checkout,dp.object_key,${pickupTimeSql} AS pickup_time,
         MAX(0,CAST(julianday(${pickupDaySql})-julianday(date('now','+7 hours')) AS INTEGER)) AS days_left,
         (SELECT COUNT(*) FROM care_events e WHERE e.stay_id=s.id AND e.dog_id=d.id
@@ -48,10 +49,10 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
       JOIN appointment_dogs ad ON ad.appointment_id=a.id JOIN dogs d ON d.id=ad.dog_id
       LEFT JOIN dog_photos dp ON dp.dog_id=d.id WHERE a.status='pending' AND a.stay_id IS NULL
       UNION ALL
-      SELECT s.id,'stay',s.customer_id,s.checkin,s.checkout,s.charged_nights,
+      SELECT s.id,'stay',s.customer_id,s.checkin,${pickupDaySql},s.charged_nights,
         json_extract(CASE WHEN json_valid(s.intake) THEN s.intake ELSE '{}' END,'$.service_type'),
         COALESCE(json_extract(bc.details,'$.checkin_time'),json_extract(CASE WHEN json_valid(s.intake) THEN s.intake ELSE '{}' END,'$.arrival_time')),
-        COALESCE(json_extract(bc.details,'$.checkout_time'),${pickupTimeSql}),
+        COALESCE(${pickupTimeSql},json_extract(bc.details,'$.checkout_time')),
         ROUND(s.agreed_total*100)+${stayExtrasSql()},
         COALESCE((SELECT SUM(ROUND(t.amount*100)) FROM transactions t WHERE t.stay_id=s.id AND t.payment_type!=''),0)+${stayCashAdjustment},
         (SELECT COUNT(*) FROM stay_dogs WHERE stay_id=s.id),
