@@ -55,19 +55,21 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
     function petPanel(dog,first) {
       const panel=Object.assign(node('div'),{className:'lp-pet-panel'});
       const heading = Object.assign(node("div"),{className:"boarding-dog-heading current-dog-heading"});
-      const identity = Object.assign(node("div"),{className:"current-dog-identity stay-countdown-row"});
+      const identity = Object.assign(node("div"),{className:"current-dog-identity"});
       const details = node("div");
       const owner = button(dog.owner,() => openCustomer(dog.customer_id),true);
       owner.className = "text-button";
-      details.append(node("strong",dog.dog));
-      if(first)details.append(owner,node("small",dog.contact || "ยังไม่มีช่องทางติดต่อ"));
+      const name = node("strong",dog.dog);
+      if(first){
+        const row=Object.assign(node("div"),{className:"stay-countdown-row"});
+        const due = dog.checkout === today();
+        row.append(name,countdownBadge(due ? "กลับบ้านวันนี้" : "เหลือ "+dog.days_left+" วัน",due ? 0 : dog.days_left || null));
+        details.append(row,owner,node("small",dog.contact || "ยังไม่มีช่องทางติดต่อ"));
+      }else details.append(name);
       const open=button('',()=>openTimeline(dog.stay_id,{...dog,id:dog.dog_id,name:dog.dog},'record'),true);
       open.className='care-pet-portrait';open.setAttribute('aria-label',translateLabel('บันทึกกิจกรรม')+' · '+dog.dog);open.append(photo(dog));
       const pickup = Object.assign(node("div"),{className:"current-dog-pickup"});
-      const due = dog.checkout === today();
-      identity.append(open);
-      if(first)identity.append(countdownBadge(due ? "กลับบ้านวันนี้" : "เหลือ "+dog.days_left+" วัน",due ? 0 : dog.days_left || null));
-      identity.append(details);
+      identity.append(open,details);
       pickup.append(node("small","วันรับกลับ "+dateLabel(dog.checkout,true)+(dog.pickup_time ? " · "+dog.pickup_time : "")));
       heading.append(identity);
       if(first)heading.append(pickup);
@@ -163,16 +165,16 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       const [dog]=dogs;
       const article=node('article');
       article.dataset.lookup=[dog.owner,...dogs.map(p=>p.dog)].join(' ');
-      const heading=Object.assign(node('div'),{className:'upcoming-dog-heading'});
+      const heading=Object.assign(node('div'),{className:'upcoming-dog-heading stay-countdown-row'});
+      const portraits=Object.assign(node('div'),{className:'upcoming-portraits'});
       const countdown = dog.days_until>0 ? "อีก "+dog.days_until+" วันจะเข้าพัก" :
         dog.days_until === 0 ? "เข้าพักวันนี้" : "เลยวันเข้าพัก "+(-dog.days_until)+" วัน";
       for(const pet of dogs){
         const portrait=node('div');
         portrait.append(photo(pet,true),node('strong',pet.dog));
-        heading.append(portrait);
+        portraits.append(portrait);
       }
-      const owner=Object.assign(node('div'),{className:'stay-countdown-row'});
-      owner.append(node('strong',dog.owner),countdownBadge(countdown,dog.days_until));
+      heading.append(portraits,countdownBadge(countdown,dog.days_until));
       const period = Object.assign(node("div"),{className:"boarding-period"});
       const en=document.documentElement.lang==='en';
       const dates=Object.assign(node("div"),{className:"upcoming-dates"});
@@ -195,7 +197,7 @@ export function dashboardScreen({mountSectionTabs,translateLabel,node,results,ba
       const actions = Object.assign(node("div"),{className:"boarding-checkout-actions"});
       actions.append(button("ดูการจอง",() => dog.source === "booking" ? viewBooking(dog.id) : openStay(dog.id),true,"calendar"),
         button("เช็กอิน",() => dog.source === "booking" ? checkInBooking(dog.id) : openStay(dog.id),false,"enter"));
-      article.append(heading,owner);
+      article.append(heading,node('strong',dog.owner));
       if (dog.contact) article.append(node("small",dog.contact));
       article.append(period,price,actions);
       list.append(article);

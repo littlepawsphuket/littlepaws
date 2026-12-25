@@ -107,9 +107,10 @@ body.staff-app[data-theme] #stays .card:has(>.boarding-list){padding:14px}
 body.staff-app[data-theme] #stays .card:has(>.boarding-list)>.heading{display:flex;align-items:center;gap:6px;justify-content:space-between;flex-wrap:wrap;margin:0 0 12px}
 body.staff-app[data-theme] #stays .card:has(>.boarding-list)>.heading h2{margin:0;font-size:17px}
 body.staff-app[data-theme] #stays .card:has(>.boarding-list)>.heading button{margin:0;min-height:44px;padding:6px 9px;font-size:13px}
-body.staff-app[data-theme] .boarding-list>.lp-family-stay .current-dog-identity>div{grid-column:2;grid-row:1/3;align-self:center;gap:2px}
-body.staff-app[data-theme] .boarding-list>.lp-family-stay .current-dog-identity .stay-countdown{grid-row:2;grid-column:1;justify-self:start;max-width:106px;font-size:12px!important;padding:3px 7px}
-body.staff-app[data-theme] .lp-family-stay .current-dog-identity{gap:6px 12px;align-items:center!important}
+body.staff-app[data-theme] .boarding-list>.lp-family-stay .current-dog-identity>div{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+body.staff-app[data-theme] .boarding-list>.lp-family-stay .current-dog-identity .stay-countdown{font-size:12px!important;padding:3px 7px}
+body.staff-app[data-theme] .lp-family-stay .current-dog-identity{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
+body.staff-app[data-theme] .lp-family-stay .lp-pet-panel:first-child .current-dog-identity{align-items:start}
 body.staff-app[data-theme] .lp-family-stay .current-dog-heading{gap:6px;margin:0}
 body.staff-app[data-theme] .lp-family-stay button.care-pet-portrait{background:transparent!important;border:0;box-shadow:none;justify-self:start;padding:0}
 body.staff-app[data-theme] .lp-family-stay .current-dog-pickup{justify-items:start;text-align:left}
@@ -142,8 +143,6 @@ body.staff-app[data-theme] .lp-unsent button{background:#fff0dc!important;border
 }
 @media(max-width:760px){
  body.staff-app[data-theme] #stays .boarding-list:has(>article>.upcoming-dog-heading){grid-template-columns:minmax(0,1fr)}
- body.staff-app[data-theme] #stays .upcoming-dog-heading+.stay-countdown-row{display:flex!important;flex-wrap:wrap;justify-content:space-between}
- body.staff-app[data-theme] #stays .upcoming-dog-heading+.stay-countdown-row>.stay-countdown{flex:none;overflow-wrap:normal}
  body.staff-app[data-theme]{padding-bottom:calc(85px + env(safe-area-inset-bottom))}
  body.staff-app[data-theme] header.app-header{margin:8px 10px 10px;padding:10px 12px;gap:8px;border-radius:18px}
  body.staff-app[data-theme] header.app-header .brand>img{width:105px}

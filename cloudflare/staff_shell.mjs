@@ -122,8 +122,7 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .boarding-list article{margin:0;padding:13px;display:grid;align-content:start;box-shadow:0 4px 12px #27463813}
   .staff-app .current-boarding{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
   .staff-app .boarding-list article .current-dog-heading{display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px}
-  .staff-app .boarding-list article .stay-countdown-row{display:grid!important;grid-template-columns:auto minmax(0,1fr);align-items:start!important;gap:8px 12px;width:100%;min-width:0}
-  .staff-app .boarding-list article .stay-countdown-row>div{grid-column:1/-1}
+  .staff-app .boarding-list article .stay-countdown-row{display:grid;grid-template-columns:minmax(0,1fr) fit-content(55%);align-items:start;gap:8px;width:100%;min-width:0}
   .staff-app .boarding-list article .stay-countdown{justify-self:end;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.45;font-size:13px!important;padding:6px 11px;border:1px solid #d8b993;border-radius:18px;color:#603918!important}
   .staff-app .boarding-list article .stay-countdown[data-urgency=soon]{background:#ffe2a2;border-color:#e4b962;color:#56300c!important}
   .staff-app .boarding-list article .stay-countdown[data-urgency=today]{background:#804524;border-color:#804524;color:#fff!important}
@@ -137,8 +136,9 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .boarding-list .boarding-period>.boarding-duration{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;white-space:nowrap;gap:6px;padding:6px 14px;border:1px solid #DAB78F;border-radius:999px;background:#F4E5D1;color:#4A2915;font-size:14px;font-weight:700;line-height:1.5}
 
   .staff-app .upcoming-dates{display:grid;gap:8px;flex:1 1 230px;min-width:0}.staff-app .upcoming-dates>div{display:grid;gap:3px}.staff-app .upcoming-dates small{font-size:12px;color:#79634f}.staff-app .upcoming-dates strong{font-size:14px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}
-  .staff-app .upcoming-dog-heading{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
-  .staff-app .upcoming-dog-heading>div{display:grid;justify-items:center;gap:5px;min-width:64px;max-width:100%;overflow-wrap:anywhere}
+  .staff-app .boarding-list article .upcoming-dog-heading{margin-bottom:12px;grid-template-columns:minmax(64px,1fr) auto}
+  .staff-app .upcoming-portraits{display:flex;flex-wrap:wrap;align-items:start;gap:12px;min-width:0}
+  .staff-app .upcoming-portraits>div{display:grid;justify-items:center;gap:5px;min-width:64px;max-width:100%;overflow-wrap:anywhere}
   .staff-app .upcoming-price{display:grid;gap:7px;margin:0 0 16px;padding:12px 14px;border:1px solid #e0c6a7;border-radius:14px;background:#f7ecd9;color:#543922;font-size:14px}
   .staff-app .upcoming-price>div{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 12px}
   .staff-app .upcoming-price strong{font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
