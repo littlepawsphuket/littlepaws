@@ -1,0 +1,32 @@
+// Newest first. Keep entries free of customer data and internal references.
+export const releases = [
+  {
+    version:'1.1.0',
+    features:[
+      ['แตะเลขเวอร์ชันท้ายหน้าเพื่อดูประวัติการอัปเดต แยกตามเวอร์ชัน','Tap the version at the bottom of the page to see what changed in each release.']
+    ]
+  },
+  {
+    version:'1.0.0',
+    features:[
+      ['ผู้ดูแลระบบเลือกได้ว่าจะเก็บมัดจำ บันทึกยอดที่โอนคืนแล้ว หรือเก็บเป็นเครดิตลูกค้าเมื่อยกเลิกการจองปกติก่อนเช็กอิน','When cancelling a standard booking before check-in, admins can keep the deposit, record a refund already sent or convert the deposit to customer credit.'],
+      ['แสดงเลขเวอร์ชันแบบตัวเลขที่ท้ายหน้า','The footer now shows a numeric version.']
+    ],
+    fixes:[
+      ['ยกเลิกการจองปกติที่รับมัดจำแล้วได้โดยไม่ต้องลบรายการรับเงินเดิม','Standard bookings with deposits can now be cancelled without deleting the original payment.']
+    ]
+  }
+];
+
+export function releaseHistory(language,revision){
+  const en=language==='en', title=en?'Update history':'ประวัติการอัปเดต';
+  const groups=[['features',en?'New features':'ฟีเจอร์ใหม่'],['fixes',en?'Fixes':'แก้ไขปัญหา']];
+  const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  const label=en?'Version':'เวอร์ชัน';
+  return `<button type="button" class="staff-build-version" aria-haspopup="dialog" aria-controls="staff-history">${label} ${escape(revision || (en?'local build':'สำหรับทดสอบในเครื่อง'))} · ${title}</button>
+    <dialog id="staff-history" aria-labelledby="history-title">
+      <div class="history-head"><h2 id="history-title">${title}</h2><form method="dialog"><button autofocus>${en?'Close':'ปิด'}</button></form></div>
+      ${releases.map(item=>`<section><h3>${label} ${item.version} ${item.version===revision?`<small>${en?'Current':'ปัจจุบัน'}</small>`:''}</h3>
+        ${groups.map(([key,name])=>item[key]?.length?`<h4>${name}</h4><ul>${item[key].map(pair=>`<li>${escape(pair[en?1:0])}</li>`).join('')}</ul>`:'').join('')}</section>`).join('')}
+    </dialog>`;
+}

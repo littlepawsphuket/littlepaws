@@ -1,3 +1,4 @@
+import {releases} from './staff_releases.mjs';
 // Copies only deployable source into a fresh directory, replacing embedded brand
 // bytes with private-R2 reads. Does not upload, migrate, or read credentials/data.
 import {mkdir,readdir,copyFile,writeFile,readFile,lstat,symlink} from 'node:fs/promises';
@@ -23,6 +24,8 @@ if(!modified && tags.length>1)throw Error('Multiple staff release tags point at 
 if(process.env.STAFF_PRODUCTION==='1' && (modified || !tags[0]?.startsWith('staff-v')))
   throw Error('Staff production requires a clean checkout tagged staff-vMAJOR.MINOR.PATCH');
 const version=modified?revision+'-modified':tags[0]?.replace(/^staff-v/,'')||revision;
+if(process.env.STAFF_PRODUCTION==='1' && releases[0]?.version!==version)
+  throw Error('Add matching staff release notes before deploying');
 async function bundledPng(name){
  const bytes=await readFile(resolve(source,'../app/static',name));
  const [etag,,size,hash]=uiAssetManifest[name];

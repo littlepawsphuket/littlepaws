@@ -1,3 +1,4 @@
+import {releaseHistory} from './staff_releases.mjs';
 import {staffRevision} from './staff_build.mjs';
 import {staffDepthCss} from './staff_depth.mjs';
 import {languageSwitch,languageSwitchCss} from './language_switch.mjs';
@@ -68,7 +69,7 @@ export function staffHeader(theme,isAdmin,displayName,language='th',rewards=fals
 export const staffFooter = (language) => `<footer class="site-footer"><div class="site-slogan">
   <strong lang="en">🐾 Little Paws, Big Love.</strong>
   <p lang="th">เพราะทุกอุ้งเท้าเล็ก ๆ สมควรได้รับความรักที่ยิ่งใหญ่ ❤️</p>
-  </div><small>Little Paws Homestay Phuket · Cloudflare<br><span class="staff-build-version">${language==='en'?'Version':'เวอร์ชัน'} ${staffRevision || (language==='en'?'local build':'สำหรับทดสอบในเครื่อง')}</span></small></footer>`;
+  </div><small>Little Paws Homestay Phuket · Cloudflare<br></small><br>${releaseHistory(language,staffRevision)}</footer>`;
 
 
 const accountMenuCss=`
@@ -187,6 +188,15 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .intake-details,.staff-app .checkin-terms{background:#fff;border-color:#eddfce}
   .staff-app .intake-choice label{min-height:44px}
   .staff-app .site-footer{font-size:14px;text-align:center}
+  .staff-app button.staff-build-version{background:transparent;color:#305d49;text-decoration:underline;text-underline-offset:4px;border:0;box-shadow:none;min-height:44px;width:auto;font-size:14px}
+  #staff-history{width:min(92vw,520px);max-height:80vh;overflow:auto;overscroll-behavior:contain;text-align:left;background:#fffaf2;color:#482f20;border:1px solid #decbb4;border-radius:20px;padding:0;font-size:16px;line-height:1.6}
+  #staff-history .history-head{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;padding:12px 18px;background:#fffaf2;border-bottom:1px solid #decbb4}
+  #staff-history h2,#staff-history h3,#staff-history form{margin:0;font-size:19px}
+  #staff-history section{padding:18px}
+  #staff-history section+section{border-top:1px solid #decbb4}
+  #staff-history small{background:#e2efe5;color:#285640;padding:4px 10px;border-radius:20px;font-size:13px}
+  #staff-history h4{color:#305d49;margin:10px 0 4px}
+  #staff-history ul{padding-left:20px;margin:0}
   .staff-app .site-footer p{margin-top:.5rem}
   .staff-app .account-menu-panel p{font-size:12px;padding:0 .65rem;color:#718077}
   .staff-app .account-menu-panel a{color:var(--brand-teal)}
@@ -226,6 +236,12 @@ export function applyStaffTheme(theme) {
 
 // Keep the selected tab visible inside the mobile rail without moving the page.
 export function installStaffNavigation(){
+ const historyButton=document.querySelector('.staff-build-version');
+ if(historyButton)historyButton.onclick=()=>{
+   const panel=document.getElementById('staff-history');
+   panel.showModal();
+   panel.scrollTop=0;
+ };
  const account=document.querySelector('.account-menu');
  if(account&&!account.dataset.dismissReady){account.dataset.dismissReady='1';document.addEventListener('click',event=>{if(account.open&&!account.contains(event.target))account.open=false;});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&account.open){account.open=false;account.querySelector('summary')?.focus();}});}
  const nav=document.querySelector('.app-header .primary-nav');if(!nav||nav.dataset.railReady)return;nav.dataset.railReady='1';

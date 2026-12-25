@@ -9,3 +9,4 @@ The owner requires GitHub synchronization for every program change. Apply this t
 
 ## Staff versioning
 For every staff production release, use a new immutable lightweight Git tag of the form `staff-vMAJOR.MINOR.PATCH` on the exact tested main commit. Start at 1.0.0. Check remote tags first. Increment PATCH for fixes or cosmetic changes, MINOR for new compatible features, MAJOR for breaking changes. Reset lower components to zero. Build with `STAFF_PRODUCTION=1 node build_release.mjs <absolute-output-directory>` from a clean checkout with that tag. Verify the displayed numeric version in staff_build.mjs. Push and verify both main and the tag before deployment. Include version and full SHA in the Cloudflare release message. Never move an existing tag.
+For each staff release, prepend Thai and English feature and fix notes to cloudflare/staff_releases.mjs before tagging. Keep earlier entries intact.
