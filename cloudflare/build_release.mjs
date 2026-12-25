@@ -18,9 +18,11 @@ const revision=execFileSync('git',['rev-parse','--short=12','HEAD'],{cwd:source,
 const modified=execFileSync('git',['status','--porcelain','--untracked-files=normal'],{cwd:source,encoding:'utf8'}).trim();
 // Only an exact release tag on a clean source tree identifies a tagged build.
 const tags=execFileSync('git',['tag','--points-at','HEAD','--list','staff-*'],{cwd:source,encoding:'utf8'})
-  .trim().split('\n').filter(tag=>/^staff-\d{4}\.\d{2}\.\d{2}\.[1-9]\d*$/.test(tag));
+  .trim().split('\n').filter(tag=>/^staff-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag)||/^staff-\d{4}\.\d{2}\.\d{2}\.[1-9]\d*$/.test(tag));
 if(!modified && tags.length>1)throw Error('Multiple staff release tags point at HEAD');
-const version=modified?revision+'-modified':tags[0]||revision;
+if(process.env.STAFF_PRODUCTION==='1' && (modified || !tags[0]?.startsWith('staff-v')))
+  throw Error('Staff production requires a clean checkout tagged staff-vMAJOR.MINOR.PATCH');
+const version=modified?revision+'-modified':tags[0]?.replace(/^staff-v/,'')||revision;
 async function bundledPng(name){
  const bytes=await readFile(resolve(source,'../app/static',name));
  const [etag,,size,hash]=uiAssetManifest[name];
