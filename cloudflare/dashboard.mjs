@@ -35,7 +35,8 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
       WHERE s.status='checked_in' AND s.cancelled_at IS NULL
         AND COALESCE(substr(s.actual_checkin_at,1,10),s.checkin)<=date('now','+7 hours')
       ORDER BY ${pickupDaySql},d.name,d.id`).bind(),
-    db.prepare(`SELECT a.id,'booking' AS source,a.customer_id,a.checkin,a.checkout,a.charged_nights,a.service_type,
+    db.prepare(`SELECT * FROM (
+      SELECT a.id,'booking' AS source,a.customer_id,a.checkin,a.checkout,a.charged_nights,a.service_type,
         json_extract(bc.details,'$.checkin_time') AS checkin_time,json_extract(bc.details,'$.checkout_time') AS checkout_time,
         CASE WHEN NOT ${quotePending} THEN ROUND(a.agreed_total*100)+${bookingExtrasSql()} END AS total_cents,
         ${bookingDepositedSql} AS paid_cents,
@@ -59,7 +60,8 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
       FROM stays s JOIN customers c ON c.id=s.customer_id JOIN stay_dogs sd ON sd.stay_id=s.id
       LEFT JOIN boarding_charges bc ON bc.stay_id=s.id
       JOIN dogs d ON d.id=sd.dog_id LEFT JOIN dog_photos dp ON dp.dog_id=d.id
-      WHERE s.status='booked' AND s.cancelled_at IS NULL ORDER BY checkin,owner,dog`).bind(),
+      WHERE s.status='booked' AND s.cancelled_at IS NULL
+    ) ORDER BY checkin, time(checkin_time) ASC NULLS LAST, owner, source, id, dog, dog_id`).bind(),
     ...(showFinance ? [db.prepare(`SELECT category,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents FROM transactions
       WHERE kind='expense' AND occurred_on>=? AND occurred_on<? GROUP BY category ORDER BY cents DESC,category`).bind(start,end),
     db.prepare(`SELECT COUNT(*) AS stays,COALESCE(SUM(s.charged_nights),0) AS nights,
