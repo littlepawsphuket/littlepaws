@@ -50,9 +50,14 @@ try{
     b.checkout=day(2);
     window.directFixture(b,{checkin:day(0),checkout:b.checkout,checkinTime:'09:00',checkoutTime:'09:00',quantity100:200,service:'overnight',customerId:1,dogs:[{id:1,rate:40000}],discountCents:0});
   },due);
-  const pin=(await page.locator('.lp-handoff strong').innerText()).slice(-4);
+  assert.doesNotMatch(await page.locator('.lp-handoff').innerText(),/รหัส|return code|\d{4}/i);
   await page.locator('.lp-handoff button').click();
   const modal=page.locator('.lp-guest'),next=modal.locator('.guest-foot button:last-child');
+  await modal.locator('.guest-foot button').first().click();
+  assert.equal(await modal.count(),0);
+  assert.ok(await page.locator('.checkin-form-actions button:last-child').isHidden());
+  assert.equal(posted,undefined);
+  await page.locator('.lp-handoff button').click();
   await page.keyboard.press('Escape');
   for(let i=0;i<4;i++){
     assert.equal(await modal.locator('[aria-current=step] b').textContent(),String(i+1));
@@ -111,9 +116,9 @@ try{
     }
     await next.click();
   }
-  const lock=modal.locator('.guest-lock input');
-  await lock.fill('0000');await lock.press('Enter');assert.ok(await lock.isVisible());
-  await lock.fill(pin);await lock.press('Enter');
+  assert.equal(await modal.count(),0);
+  assert.equal(posted,undefined);
+  assert.ok(await page.locator('.lp-staff-review').isVisible());
   assert.equal(qr,due?1:0);
   assert.equal(await page.locator('.lp-staff-review input[type=number]').inputValue(),'0.00');
   if(width===390)await page.locator('.lp-staff-review>button').click();

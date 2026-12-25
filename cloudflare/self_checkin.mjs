@@ -7,27 +7,22 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
   const button=(label,action,cls='')=>Object.assign(make('button',label,cls),{type:'button',onclick:action});
   items.addEventListener('input',()=>{accept.checked=false;clearSignature();});
   const panel=make('section','','lp-handoff');
-  const code=make('strong'),hint=make('p'),summary=make('p');
+  const hint=make('p'),summary=make('p');
   const start=button(t('เริ่มเช็กอินให้ลูกค้า','Start guest check-in'),open);
   const finish=make('section','','lp-staff-review'),inventory=make('div');
   const paid=button(t('ยืนยันว่ารับครบแล้ว','Confirm full payment received'),()=>{
     amount.value=(snapshot().due/100).toFixed(2);
     amount.dispatchEvent(new Event('input'));now();
   },'secondary');
-  panel.append(make('h4',t('เตรียมส่ง iPad ให้ผู้ปกครอง','Prepare the iPad for the guardian')),hint,code,start);
+  panel.append(make('h4',t('เตรียมส่ง iPad ให้ผู้ปกครอง','Prepare the iPad for the guardian')),hint,start);
   finish.append(inventory,summary,make('p',t('ตรวจเงินเข้าก่อนบันทึก หากยังไม่รับเงินให้คงยอด 0 บาทไว้','Verify the transfer before saving. Leave the amount at zero if unpaid.')),paid,payments,review);
   footer.before(panel,finish);
-  let dlg,confirmed=null,pin;
-  function newPin(){
-    pin=String(1000+crypto.getRandomValues(new Uint32Array(1))[0]%9000);
-    code.textContent=t('รหัสรับเครื่องคืน · ','Return code · ')+pin;
-  }
+  let dlg,confirmed=null;
   function reset(){
     confirmed=null;
-    newPin();
     start.textContent=t('เริ่มเช็กอินให้ลูกค้า','Start guest check-in');
-    hint.textContent=t('ตรวจวันเวลาและยอดเงินด้านบน จดจำรหัสก่อนกดเริ่ม ใช้รหัสนี้เมื่อรับเครื่องคืน','Review dates and charges. Remember this code to return to staff mode.');
-    code.hidden=false;finish.hidden=submit.hidden=true;
+    hint.textContent=t('ตรวจวันเวลาและยอดเงินด้านบน แล้วกดเริ่มก่อนส่ง iPad ให้ผู้ปกครอง','Review dates and charges, then start check-in before handing over the iPad.');
+    finish.hidden=submit.hidden=true;
     amount.value='0.00';
     accept.checked=false;clearSignature();
   }
@@ -58,10 +53,10 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
     const steps=labels.map((label,i)=>{
       const li=make('li');li.append(make('b',String(i+1)),make('span',label));nav.append(li);return li;
     });
-    const unlock=button(t('สำหรับพนักงาน','Staff access'),()=>gate(false),'secondary');
+    const staffButton=button(t('สำหรับพนักงาน','Staff access'),()=>returnToStaff(false),'secondary');
     const prev=button(t('← ย้อนกลับ','← Back'),()=>show(step-1),'secondary');
     const next=button('',advance);
-    brand.append(progress);head.append(brand,nav);foot.append(unlock,prev,next);
+    brand.append(progress);head.append(brand,nav);foot.append(staffButton,prev,next);
     shell.append(head,main,msg,foot);modal.append(shell);
     const pages=labels.map(()=>make('section'));
     const title=(i,text,sub)=>{
@@ -111,7 +106,7 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
     title(3,data.due?t('สแกน QR เพื่อชำระเงิน','Scan to pay'):t('ไม่มียอดที่ต้องชำระ','No payment due'),
       data.due?t('กรอกยอดคงเหลือในแอปธนาคาร ตรวจสอบยอดก่อนโอน แล้วแสดงสลิปให้พนักงาน','Enter the outstanding amount in your banking app. Check the amount and show the receipt to staff.'):t('กรุณาส่ง iPad คืนให้พนักงานเพื่อยืนยันเช็กอิน','Return the iPad to staff to complete check-in.'));
     const payment=make('div','','guest-payment');payment.append(bill());pages[3].append(payment);
-    let step=0,qrLoaded=false,attempts=0,lockedUntil=0;
+    let step=0,qrLoaded=false;
     function show(i){
       step=i;msg.textContent='';
       progress.textContent=i===3?t('ขั้นที่ 4 จาก 4 · ขั้นตอนสุดท้าย','Step 4 of 4 · Final step'):en?'Step '+(i+1)+' of 4 · '+(3-i)+' left':'ขั้นที่ '+(i+1)+' จาก 4 · เหลือ '+(3-i)+' ขั้น';
@@ -121,7 +116,7 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
         if(i===j)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current');
       });
       main.replaceChildren(pages[i]);main.scrollTop=0;
-      prev.hidden=i===0||i===3;unlock.hidden=i===3;
+      prev.hidden=i===0||i===3;staffButton.hidden=i===3;
       next.textContent=[t('ยืนยันวันและเวลา →','Confirm dates →'),t('ถัดไป →','Next →'),t('ยืนยันและไปต่อ →','Confirm & continue →'),t('ส่งเครื่องคืนพนักงาน','Return to staff')][i];
       if(i===3&&data.due&&!qrLoaded){
         qrLoaded=true;
@@ -136,7 +131,7 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
       pages[i].firstChild.focus({preventScroll:true});
     }
     function advance(){
-      if(step===3)return gate(true);
+      if(step===3)return returnToStaff(true);
       if(step===2){
         if(!ready())msg.textContent=t('กรุณารอข้อตกลงหรือโหลดอีกครั้ง','Please wait for the terms or retry.');
         else if(!accept.checked)msg.textContent=t('กรุณายอมรับข้อตกลง','Please accept the terms.');
@@ -147,32 +142,18 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
       }
       show(step+1);
     }
-    function gate(done){
-      const lock=make('div','','guest-lock');
-      const input=Object.assign(make('input'),{type:'password',inputMode:'numeric',maxLength:4,autocomplete:'off'});
-      const label=make('label',t('รหัสรับเครื่องคืน 4 หลัก','4-digit return code'));label.append(input);
-      const error=make('p');error.setAttribute('role','alert');
-      const ok=button(t('กลับสู่หน้าพนักงาน','Return to staff'),()=>{
-        if(Date.now()<lockedUntil){error.textContent=t('กรุณารอ 30 วินาทีแล้วลองใหม่','Try again in 30 seconds.');return;}
-        if(input.value!==pin){
-          if(++attempts%5===0)lockedUntil=Date.now()+30000;
-          input.value='';error.textContent=t('รหัสไม่ถูกต้อง','Incorrect code');input.focus();return;}
-        close();
-        if(!done){reset();return;}
-        confirmed=JSON.stringify(data);
-        newPin();finish.hidden=submit.hidden=false;paid.hidden=!data.due;
-        const packedItems=packed();
-        inventory.replaceChildren(...(packedItems?[packedItems]:[]));
-        hint.textContent=t('ลูกค้าลงนามแล้ว · ตรวจการชำระเงินและกดยืนยันเช็กอิน','Signed · Verify payment and confirm check-in.');
-        summary.textContent=t('ยอดที่ต้องตรวจสอบ ','Amount to verify ')+money(data.due);
-        start.textContent=t('เปิดให้ลูกค้าตรวจอีกครั้ง','Review with guest again');
-        amount.value='0.00';now();amount.dispatchEvent(new Event('input'));
-        finish.scrollIntoView({block:'start'});
-      });
-      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click();}};
-      lock.append(make('h2',t('กรุณาส่ง iPad คืนพนักงาน','Please return the iPad to staff')),label,error,ok,
-        button(t('ย้อนกลับ','Back'),()=>{lock.remove();shell.hidden=false;next.focus();},'secondary'));
-      shell.hidden=true;modal.append(lock);input.focus();
+    function returnToStaff(done){
+      close();
+      if(!done){reset();return;}
+      confirmed=JSON.stringify(data);
+      finish.hidden=submit.hidden=false;paid.hidden=!data.due;
+      const packedItems=packed();
+      inventory.replaceChildren(...(packedItems?[packedItems]:[]));
+      hint.textContent=t('ลูกค้าลงนามแล้ว · ตรวจการชำระเงินและกดยืนยันเช็กอิน','Signed · Verify payment and confirm check-in.');
+      summary.textContent=t('ยอดที่ต้องตรวจสอบ ','Amount to verify ')+money(data.due);
+      start.textContent=t('เปิดให้ลูกค้าตรวจอีกครั้ง','Review with guest again');
+      amount.value='0.00';now();amount.dispatchEvent(new Event('input'));
+      finish.scrollIntoView({block:'start'});
     }
     const warn=e=>{e.preventDefault();e.returnValue='';};
     const here=location.href,state=history.state;
@@ -198,7 +179,6 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
 
 export const guestCss=`
 body.staff-app .lp-handoff,body.staff-app .lp-staff-review{grid-column:1/-1;padding:18px;border:1px solid #dfc6a7;background:#fff9f0;border-radius:20px}
-.lp-handoff strong{display:block;color:#325f4a;font-size:21px;padding-bottom:12px}
 body.staff-app :is(.lp-handoff,.lp-staff-review,.checkin-form-actions,.lp-guest) [hidden],body.staff-app .lp-staff-review[hidden]{display:none!important}
 body.staff-app:has(.lp-guest[open]){overflow:hidden}
 body.staff-app dialog.lp-guest[open]{position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;width:100%;max-width:none;height:100vh;height:100dvh;max-height:100%;min-height:0;overflow-y:auto;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at top left,#f8e6cf,transparent 60%),#faf4eb;color:#482e21;font-size:18px;line-height:1.55}
@@ -250,9 +230,6 @@ body.staff-app .lp-guest .checkin-terms details{max-height:none;overflow:visible
  .lp-guest .guest-welcome{margin-top:16px}.lp-guest .guest-welcome img{width:140px}
 }
 .lp-guest .guest-bill>div:last-child{color:#2e5d44;font-size:22px;font-weight:bold}
-.lp-guest .guest-lock{width:min(92%,460px);padding:24px;background:#fffaf1;border-radius:22px;max-height:95dvh;overflow:auto}
-.lp-guest .guest-lock :is(label,button){display:block;width:100%;margin-top:14px}
-.lp-guest .guest-lock input{text-align:center;letter-spacing:1em}
 body.staff-app .lp-exam .intake-choice{display:flex;flex-wrap:wrap;gap:10px}
 body.staff-app .lp-exam .intake-choice label{display:flex;align-items:center;min-height:46px;gap:6px}
 body.staff-app .lp-exam .intake-choice input{width:22px;height:22px;min-height:0}
