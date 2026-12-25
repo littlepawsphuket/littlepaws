@@ -90,10 +90,17 @@ assert.equal(legacyEdit.status,'saved');
 assert.equal(sqlite.prepare('SELECT agreed_total FROM appointments WHERE id=101').get().agreed_total,777);
 assert.equal((await savedBoardingPrice(db,'booking',101)).grandfathered,true);
 // Direct check-in calculates from the current submitted timing, with full backend recalculation.
-const directDraft={...base,checkin:'2026-02-01',checkout:'2026-02-03'};
-const direct=await checkInDirect(db,{...consent,pricingVersion:1,arrivalDay:directDraft.checkin,arrivalTime:'14:00',pickupDay:directDraft.checkout,pickupTime:'17:00',quantity100:200,
- amountCents:112500,expectedBalance:112500,key:'4'.repeat(32),draft:directDraft},actor);
-assert.equal(direct.status,'created');assert.equal((await savedBoardingPrice(db,'stay',direct.stayId)).fee_cents,12500);
+for(const [month,amountCents,key] of [['02',112500,'4'],['04',12345,'5'],['05',0,'6']]){
+ const draft={...base,checkin:'2026-'+month+'-01',checkout:'2026-'+month+'-03'};
+ const request={...consent,pricingVersion:1,arrivalDay:draft.checkin,arrivalTime:'14:00',pickupDay:draft.checkout,pickupTime:'17:00',quantity100:200,
+   amountCents,expectedBalance:112500,key:key.repeat(32),draft};
+ const direct=await checkInDirect(db,request,actor);
+ assert.equal(direct.status,'created');
+ assert.equal((await savedBoardingPrice(db,'stay',direct.stayId)).fee_cents,12500);
+ assert.equal((await checkInDirect(db,request,actor)).stayId,direct.stayId);
+ const receipts=sqlite.prepare('SELECT amount FROM transactions WHERE stay_id=?').all(direct.stayId);
+ assert.deepEqual(receipts.map(row=>Math.round(row.amount*100)),amountCents?[amountCents]:[]);
+}
 for(const format of ['pdf','png'])for(const lang of ['th','en']){
  const html=documentHtml({...fixture,format,lang,pricing:overnightPricing(base),kind:'booking'});
  assert.ok(html.includes('17:00'));assert.ok(html.includes('125.00'));assert.ok(html.includes('25%'));assert.ok(html.includes(lang==='th'?'รับกลับล่าช้า':format==='png'?'How late pickup is charged':'Late check-out'));

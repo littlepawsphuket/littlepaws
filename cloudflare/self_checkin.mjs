@@ -1,7 +1,7 @@
 // Runs inside the staff page. Only explicitly selected controls enter the
 // supervised handoff dialog. Payment and final submission stay with staff.
 export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signature,strokes,clearSignature,
-  prepare,pets:readPets,ready,snapshot,submit,footer,payments,amount,review,now,formatDate,money,status}){
+  prepare,pets:readPets,ready,snapshot,submit,footer,payments,amount,review,resetWarning,now,formatDate,money,status}){
   const en=document.documentElement.lang==='en',t=(th,english)=>en?english:th;
   const make=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
   const button=(label,action,cls='')=>Object.assign(make('button',label,cls),{type:'button',onclick:action});
@@ -10,16 +10,74 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
   const hint=make('p'),summary=make('p');
   const start=button(t('เริ่มเช็กอินให้ลูกค้า','Start guest check-in'),open);
   const finish=make('section','','lp-staff-review'),inventory=make('div');
-  const paid=button(t('ยืนยันว่ารับครบแล้ว','Confirm full payment received'),()=>{
-    amount.value=(snapshot().due/100).toFixed(2);
-    amount.dispatchEvent(new Event('input'));now();
-  },'secondary');
+  const choices=make('div','','lp-payment-choices');
+  const full=button('',()=>choose('full'),'lp-full');
+  const partial=button(t('รับชำระบางส่วน','Record partial payment'),()=>choose('partial'),'lp-partial');
+  const unpaid=button(t('เช็กอินและตั้งยอดค้างชำระ','Check in with balance due'),()=>choose('unpaid'),'secondary');
+  const change=button(t('เปลี่ยนวิธีรับชำระ','Change payment choice'),()=>choose(null),'secondary');
+  const fields=Array.from(payments.querySelectorAll('input'));
+  choices.append(make('p',t('ตรวจสอบเงินเข้าก่อนกดรับชำระ การสแกน QR ไม่ได้ยืนยันยอดโอน','Verify the funds before recording payment. Scanning the QR does not confirm receipt.')),full,partial,unpaid);
   panel.append(make('h4',t('เตรียมส่ง iPad ให้ผู้ปกครอง','Prepare the iPad for the guardian')),hint,start);
-  finish.append(inventory,summary,make('p',t('ตรวจเงินเข้าก่อนบันทึก หากยังไม่รับเงินให้คงยอด 0 บาทไว้','Verify the transfer before saving. Leave the amount at zero if unpaid.')),paid,payments,review);
+  finish.append(summary,choices,payments,change,review,inventory);
   footer.before(panel,finish);
-  let dlg,confirmed=null;
+  let dlg,confirmed=null,mode=null,warning=false;
+  function showFields(editable){
+    payments.hidden=!editable;
+    for(const field of fields)field.disabled=!editable;
+  }
+  function choose(next){
+    if(start.disabled||!confirmed)return;
+    const due=snapshot().due;
+    mode=next;
+    warning=false;
+    resetWarning();
+    status.textContent='';
+    const split=mode==='partial';
+    choices.hidden=!!mode;
+    change.hidden=!split;
+    showFields(split);
+    submit.hidden=!split&&mode!=='settled';
+    review.hidden=!mode;
+    summary.textContent=due?t('ยอดที่ต้องตรวจสอบ ','Amount to verify ')+money(due):t('ไม่มียอดค้างชำระ','No balance due');
+    full.textContent=t('รับชำระครบและยืนยันเช็กอิน · ','Confirm full payment and check in · ')+money(due);
+    partial.disabled=due<2;
+    amount.min=split?'0.01':'0';
+    amount.max=((due-(split?1:0))/100).toFixed(2);
+    amount.value=split?'':mode==='full'?amount.max:'0.00';
+    now();
+    amount.dispatchEvent(new Event('input'));
+    if(split){
+      submit.textContent=t('ยืนยันรับบางส่วนและเช็กอิน','Confirm partial payment and check in');
+      amount.focus();
+    }else if(mode==='full'||mode==='unpaid'){
+      // Use the same consent, pricing, warning and duplicate-submit checks as other check-ins.
+      submit.click();
+      if(!start.disabled)busy(false);
+    }
+  }
+  function busy(saving){
+    start.disabled=saving;
+    change.disabled=saving;
+    if(mode==='partial'&&!warning)for(const field of fields)field.disabled=saving;
+    if(!saving&&!warning&&(mode==='full'||mode==='unpaid')){
+      mode=null;
+      amount.value='0.00';
+      choices.hidden=false;
+      review.hidden=true;
+    }
+  }
+  function onWarning(){
+    warning=true;
+    submit.hidden=false;
+    change.hidden=!snapshot().due;
+    showFields(false);
+    footer.scrollIntoView({block:'end'});
+  }
   function reset(){
-    confirmed=null;
+    confirmed=null;mode=null;
+    warning=false;
+    resetWarning();
+    showFields(false);
     start.textContent=t('เริ่มเช็กอินให้ลูกค้า','Start guest check-in');
     hint.textContent=t('ตรวจวันเวลาและยอดเงินด้านบน แล้วกดเริ่มก่อนส่ง iPad ให้ผู้ปกครอง','Review dates and charges, then start check-in before handing over the iPad.');
     finish.hidden=submit.hidden=true;
@@ -29,16 +87,20 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
   reset();
   function invalidate(){if(confirmed)reset();}
   function valid(){
-    return !dlg&&confirmed!==null&&confirmed===JSON.stringify(snapshot())&&accept.checked&&ready();
+    const data=snapshot(),cents=Math.round(amount.valueAsNumber*100);
+    if(dlg||confirmed===null||confirmed!==JSON.stringify(data)||!accept.checked||!ready())return false;
+    if(mode==='settled')return data.due===0&&cents===0;
+    if(data.due<=0)return false;
+    if(mode==='partial')return cents>0&&cents<data.due&&amount.validity.valid;
+    return (mode==='full'&&cents===data.due)||(mode==='unpaid'&&cents===0);
   }
   function open(){
-    if(dlg||!prepare())return;
+    if(dlg)return;
     if(confirmed){
       if(!window.confirm(t('เปิดให้ลงนามใหม่และล้างยอดรับที่ยังไม่ได้บันทึกใช่ไหม หากโอนแล้วอย่าโอนซ้ำ','Restart signing and clear the unsaved payment amount? Do not transfer again if already paid.')))return;
-      confirmed=null;
-      accept.checked=false;clearSignature();amount.value='0.00';
-      finish.hidden=submit.hidden=true;
+      reset();
     }
+    if(!prepare())return;
     const data=snapshot();
     if(!Number.isSafeInteger(data.due)||data.due<0)return;
     status.textContent='';
@@ -146,13 +208,12 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
       close();
       if(!done){reset();return;}
       confirmed=JSON.stringify(data);
-      finish.hidden=submit.hidden=false;paid.hidden=!data.due;
+      finish.hidden=false;
       const packedItems=packed();
       inventory.replaceChildren(...(packedItems?[packedItems]:[]));
       hint.textContent=t('ลูกค้าลงนามแล้ว · ตรวจการชำระเงินและกดยืนยันเช็กอิน','Signed · Verify payment and confirm check-in.');
-      summary.textContent=t('ยอดที่ต้องตรวจสอบ ','Amount to verify ')+money(data.due);
+      choose(data.due?null:'settled');
       start.textContent=t('เปิดให้ลูกค้าตรวจอีกครั้ง','Review with guest again');
-      amount.value='0.00';now();amount.dispatchEvent(new Event('input'));
       finish.scrollIntoView({block:'start'});
     }
     const warn=e=>{e.preventDefault();e.returnValue='';};
@@ -174,12 +235,19 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
     modal.addEventListener('keydown',e=>e.stopPropagation());
     document.body.append(modal);modal.showModal();show(0);
   }
-  return {valid,invalidate};
+  return {valid,invalidate,busy,onWarning};
 }
 
 export const guestCss=`
 body.staff-app .lp-handoff,body.staff-app .lp-staff-review{grid-column:1/-1;padding:18px;border:1px solid #dfc6a7;background:#fff9f0;border-radius:20px}
 body.staff-app :is(.lp-handoff,.lp-staff-review,.checkin-form-actions,.lp-guest) [hidden],body.staff-app .lp-staff-review[hidden]{display:none!important}
+body.staff-app .lp-staff-review{display:grid;gap:14px;min-width:0}
+body.staff-app .lp-staff-review>p{font-size:20px;font-weight:700;margin:0}
+body.staff-app .lp-payment-choices{display:grid;gap:12px}
+body.staff-app .lp-payment-choices p{margin:0}
+body.staff-app .lp-payment-choices button{width:100%;min-height:54px;white-space:normal;font-size:17px;line-height:1.5;margin:0}
+body.staff-app .lp-payment-choices .lp-full{background:#305d46!important;color:white!important;border-color:#305d46}
+body.staff-app .lp-payment-choices .lp-partial{background:#ffe4ac!important;color:#613b18!important;border-color:#d0a25e}
 body.staff-app:has(.lp-guest[open]){overflow:hidden}
 body.staff-app dialog.lp-guest[open]{position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;width:100%;max-width:none;height:100vh;height:100dvh;max-height:100%;min-height:0;overflow-y:auto;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at top left,#f8e6cf,transparent 60%),#faf4eb;color:#482e21;font-size:18px;line-height:1.55}
 .lp-guest::backdrop{background:#faf4eb}

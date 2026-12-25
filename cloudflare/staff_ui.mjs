@@ -1984,7 +1984,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     function renderSigningBill(){
       if(passContract){
        const received=Math.max(0,Math.round(Number(amount.value||0)*100));
-       signingBill.replaceChildren(node('h4',passText('ตรวจสอบค่าใช้จ่ายก่อนลงนาม','Review charges before signing')),node('p','Stay Pass '+passContract.pass_number+' · '+(passContract.credit_units/4)+' '+passText('วัน','days')),
+       signingBill.replaceChildren(node('h4',passText('สรุปค่าใช้จ่าย','Charge summary')),node('p','Stay Pass '+passContract.pass_number+' · '+(passContract.credit_units/4)+' '+passText('วัน','days')),
         recordAmounts([[passText('ค่าบริการส่วนที่ชำระเป็นเงิน','Cash-covered service total'),booking.total_cents],[passText('รับมัดจำแล้ว','Deposits received'),booking.paid_cents||0],[passText('รับชำระครั้งนี้','Payment now'),received],[passText('ยอดค้างชำระหลังเช็กอิน','Balance after check-in'),Math.max(0,booking.balance_cents-received)]]));
        if(passContract.cancellation_cash_fees_cents)signingBill.append(node('p',passText('ค่าบริการยกเลิกที่รวมมาจากการจอง: ','Cancellation fees carried from the booking: ')+money(passContract.cancellation_cash_fees_cents)));
        if(passContract.settlement?.late_units>0)signingBill.append(node('p',passText('รับกลับล่าช้ารวม: ','Total late pickup: ')+(passContract.settlement.late_units/4)+' '+passText('วัน · หัก Pass: ','days · Covered by Pass: ')+(passContract.settlement.rows.reduce((n,r)=>n+(r.late_covered_units||0),0)/4)+' '+passText('วัน','days')+(Number.isSafeInteger(passContract.settlement.late_cash_cents)?' · '+passText('ค่ารับกลับช้าส่วนที่เป็นเงิน: ','Late pickup cash: ')+money(passContract.settlement.late_cash_cents):'')));
@@ -1994,7 +1994,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       const balance=coupon?.balance_cents ?? booking.balance_cents;
       const received=Math.max(0,Math.round(Number(amount.value || 0)*100));
       const originalDiscount=booking.discount_cents ?? draft?.discountCents ?? 0;
-      signingBill.replaceChildren(node("h4","ตรวจสอบค่าใช้จ่ายก่อนลงนาม"),recordAmounts([
+      signingBill.replaceChildren(node("h4","สรุปค่าใช้จ่าย"),recordAmounts([
         ["ค่าบริการรวม",booking.total_cents+originalDiscount+(booking.rounding_cents || 0)],
         ["ส่วนลดเดิม",originalDiscount],["ส่วนลดคูปอง",coupon?.discount_cents || 0],
         ["ยอดสุทธิ",total],["รับมัดจำแล้ว",booking.paid_cents || 0],["รับชำระครั้งนี้",received],
@@ -2128,7 +2128,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     const footer = Object.assign(node("div"),{className:"actions checkin-form-actions"});
     back.classList.add("secondary");
     footer.append(back,submit);
-    form.append(warnings,footer,status);
+    form.append(footer,status);
     (page?(draft?page.admission:page.form):bookingContent).replaceChildren(node("h3","เช็กอิน · " + booking.customer),totalLine,form);
 
     const strokes = [];
@@ -2240,7 +2240,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     let saving = false;
     const handoff=selfCheckin({
       signal:controller.signal,items:intakeForm.panel,packed:()=>showIntake(intakeForm.values()),terms:termsBox,acceptLabel,accept,signature:signatureArea,
-      strokes,clearSignature,submit,footer,payments,amount,review:signingBill,money,status,formatDate:displayDate,
+      strokes,clearSignature,submit,footer,payments,amount,review:signingBill,resetWarning,money,status,formatDate:displayDate,
       now:()=>{paymentDay.value=paymentDay.max=parts.format(new Date());paymentTime.value=bangkokTime.format(new Date());},
       prepare:()=>{
         if(saving||page?.savingAdmission||!form.reportValidity())return false;
@@ -2257,6 +2257,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       snapshot:()=>({...timingData(),customer:booking.customer,total:coupon?.total_cents??booking.total_cents,
         paid:booking.paid_cents||0,due:coupon?.balance_cents??booking.balance_cents,pass:passContract?.credit_units/4||0,code:coupon?.code})
     });
+    footer.before(warnings);
     for(const input of [arrival,arrivalTime,pickupDate,returnTime,chargeQuantity,couponInput])input.addEventListener('input',handoff.invalidate);
     for(const action of [resetCoupon,applyCoupon])action.addEventListener('click',handoff.invalidate);
     form.addEventListener("submit",async (event) => {
@@ -2270,7 +2271,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       }
       if (!strokes.some((stroke) => stroke.length > 1)) { status.textContent = "กรุณาให้ลูกค้าเซ็นลายเซ็น"; return; }
       saving = true;if(page)page.savingAdmission=true;
-      submit.disabled = true;
+      submit.disabled = true;handoff.busy(true);
       const body = {language:picker.value,version:termsVersion,accepted:accept.checked,signature:strokes,
         revision:booking.cloud_revision,passQuoteHash:passContract?.quote_hash,...timingData(),
         expectedBalance:coupon?.balance_cents ?? booking.balance_cents,couponCode:coupon?.code,amountCents:Math.round(Number(amount.value)*100),
@@ -2285,6 +2286,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           warnings.hidden = false;
           warningToken = result.token;
           submit.textContent = "ยืนยันเช็กอินตามคำเตือน";
+          handoff.onWarning();
           status.textContent = "ตรวจคำเตือน แล้วเลือกแก้รายละเอียดหรือยืนยัน";
           return;
         }
@@ -2307,7 +2309,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         status.textContent = "ยังยืนยันผลไม่ได้ กรุณาตรวจรายการหรือส่งข้อมูลเดิมอีกครั้ง";
       } finally {
         saving = false;if(page)page.savingAdmission=false;
-        submit.disabled = !termsVersion;
+        submit.disabled = !termsVersion;handoff.busy(false);
       }
     });
   }

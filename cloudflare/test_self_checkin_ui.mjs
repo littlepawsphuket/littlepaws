@@ -11,7 +11,7 @@ try{
   const page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
   page.setDefaultTimeout(3500);
   const html=(await outstandingPage(true,true,'classic','Staff',language).text()).replace('desk.install(setMode);','window.directFixture=(b,d)=>{bookingDialog.showModal();bookingCheckIn(b,d)};window.openStayFixture=showStay;window.startFixture=beginBookedCheckIn;desk.install(setMode);');
-  let posted,qr=0,exam={};
+  let posted,posts=0,qr=0,exam={};
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
@@ -28,7 +28,10 @@ try{
     }
     if(url.pathname.endsWith('/check-in')){
       if(req.method()==='GET')return send(checkInTerms(url.searchParams.get('lang')));
-      posted=req.postDataJSON();return route.fulfill({status:409,json:{status:'conflict'}});
+      posted=req.postDataJSON();posts++;
+      if(width===810&&!posted.warningToken)return send({status:'warning',warnings:['Test warning'],token:'review'});
+      if(width===1024||width===390)return send({status:'saved',stayId:51});
+      return route.fulfill({status:409,json:{status:'conflict'}});
     }
     if(url.pathname==='/api/payment-qr.jpg'&&req.method()==='GET'){
       qr++;
@@ -121,11 +124,57 @@ try{
   assert.ok(await page.locator('.lp-staff-review').isVisible());
   assert.equal(qr,due?1:0);
   assert.equal(await page.locator('.lp-staff-review input[type=number]').inputValue(),'0.00');
-  if(width===390)await page.locator('.lp-staff-review>button').click();
-  await Promise.all([page.waitForResponse(r=>r.url().includes('/check-in')&&r.request().method()==='POST'),page.locator('.checkin-form-actions button:last-child').click()]);
+  const choices=page.locator('.lp-payment-choices button'),submit=page.locator('.checkin-form-actions button:last-child');
+  const amount=page.locator('.lp-staff-review input[type=number]');
+  const post=button=>Promise.all([page.waitForResponse(r=>r.url().includes('/check-in')&&r.request().method()==='POST'),button.tap()]);
+  assert.equal(await page.locator('.lp-payment-choices button:visible').count(),due?3:0);
+  assert.equal(await submit.isHidden(),!!due);
+  assert.ok(await amount.isHidden());
+  if(due){
+    assert.match(await choices.first().innerText(),new RegExp(String(due/100)));
+    assert.ok(await choices.first().evaluate(b=>b.parentElement.scrollWidth<=b.parentElement.clientWidth+1));
+    await submit.evaluate(b=>b.click());
+    assert.equal(posts,0);
+  }
+  if(width===820){
+    await choices.nth(1).tap();
+    assert.ok(await amount.isVisible());
+    for(const value of ['','-1','0','600','601','1.005']){
+      await amount.fill(value);
+      assert.ok(!await amount.evaluate(el=>el.checkValidity()));
+      await submit.click();
+      assert.equal(posts,0);
+    }
+    await amount.fill('123.45');
+    assert.match(await page.locator('.checkin-signing-bill').innerText(),/476[.]55/);
+    await post(submit);
+  }else if(width===390){
+    await choices.nth(1).tap();
+    await amount.fill('5');
+    await page.locator('.lp-staff-review>button').tap();
+    assert.equal(posts,0);
+    await post(choices.last());
+  }else if(width===1024){
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/check-in')&&r.request().method()==='POST'),
+      choices.first().evaluate(b=>{b.click();b.click();})]);
+  }else await post(due?choices.first():submit);
+  assert.equal(posts,1);
   assert.deepEqual(posted?.intake,{food_packed:'1',food:'two bags'});
-  assert.equal(posted.amountCents,width===390?due:0);assert.equal(posted.expectedBalance,due);
+  assert.equal(posted.amountCents,width===390?0:width===820?12345:due);
+  assert.equal(posted.expectedBalance,due);
+  if(width===810){
+    await page.locator('.booking-warnings:visible').waitFor();
+    assert.ok(await choices.first().isHidden());
+    const first=posted;
+    await post(submit);
+    assert.equal(posts,2);
+    assert.deepEqual(posted,{...first,warningToken:'review'});
+  }
   if(width===1024)assert.equal(posted.draft.customerId,1);
+  if(width===1024||width===390){
+    await page.locator('.lp-exam').waitFor();
+    assert.equal(posts,1);
+  }
   if(width===820){
     const pickup=page.locator('.checkin-timing-grid input[type=time]').last();
     await pickup.fill((await pickup.inputValue())==='16:45'?'16:46':'16:45');
