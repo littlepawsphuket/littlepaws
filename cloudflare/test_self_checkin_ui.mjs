@@ -1,13 +1,14 @@
-// Run with Playwright and Chromium. All requests are intercepted locally.
+// Run with Playwright and Chromium or ENGINE=webkit. All requests are intercepted locally.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {outstandingPage} from './staff_ui.mjs';
 import {checkInTerms} from './check_in.mjs';
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
+const engine=process.env.ENGINE||'chromium';
+const pw=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const browser=await pw[engine].launch(engine==='chromium'?{executablePath:process.env.CHROME_BIN}:{});
 try{
- for(const [language,width,height,due] of [['th',820,1180,60000],['en',1180,820,0],['th',390,844,60000],['th',1024,768,80000]]){
-  const page=await browser.newPage({viewport:{width,height},hasTouch:true});
+ for(const [language,width,height,due] of [['th',810,625,60000],['th',820,1180,60000],['en',1180,820,0],['th',390,844,60000],['th',1024,768,80000]]){
+  const page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
   page.setDefaultTimeout(3500);
   const html=(await outstandingPage(true,true,'classic','Staff',language).text()).replace('desk.install(setMode);','window.directFixture=(b,d)=>{bookingDialog.showModal();bookingCheckIn(b,d)};window.openStayFixture=showStay;window.startFixture=beginBookedCheckIn;desk.install(setMode);');
   let posted,qr=0,exam={};
@@ -63,14 +64,43 @@ try{
       await modal.locator('input[type=text]').first().fill('two bags');
     }
     if(i===2){
+      const scroller=modal.locator('.guest-body');
+      assert.ok(await scroller.evaluate(el=>el.clientHeight>0&&el.scrollHeight>el.clientHeight));
+      const terms=modal.locator('.checkin-terms details');
+      await terms.waitFor();
+      assert.ok(await terms.evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+      if(engine==='chromium'&&width===810){
+        const touch=await page.context().newCDPSession(page);
+        const {x,y,width:w,height:h}=await scroller.boundingBox();
+        const swipe=(type,offset)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:x+w/2,y:y+h-offset}]});
+        await swipe('touchStart',40);
+        for(let distance=60;distance<=240;distance+=20)await swipe('touchMove',distance);
+        await swipe('touchEnd');
+        await page.waitForFunction(()=>document.querySelector('.guest-body').scrollTop>0);
+        await touch.detach();
+      }
+      await modal.locator('.guest-bill+button').tap();
+      assert.ok(await scroller.evaluate(el=>el.scrollTop>0));
+      assert.ok(await next.evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight));
       await modal.locator('.guest-foot button').nth(1).click();
       assert.equal(await modal.locator('input[type=text]').first().inputValue(),'two bags');
       await next.click();
       await next.click();assert.ok(await modal.locator('.guest-alert').innerText());
-      await modal.locator('.checkin-acknowledgement input').check();
+      const check=modal.locator('.checkin-acknowledgement input');
+      const rect=await check.boundingBox(),bodyBox=await scroller.boundingBox();
+      assert.ok(rect.y>=bodyBox.y&&rect.y+rect.height<=bodyBox.y+bodyBox.height);
+      await page.touchscreen.tap(rect.x+rect.width/2,rect.y+rect.height/2);
+      assert.ok(await check.isChecked());
+      assert.ok(await modal.locator('canvas').evaluate(canvas=>{
+        const box=canvas.getBoundingClientRect(),body=canvas.closest('.guest-body').getBoundingClientRect();
+        return box.top>=body.top-1&&box.bottom<=body.bottom+1;
+      }));
       await next.click();assert.ok(await modal.locator('.guest-alert').innerText());
       const canvas=modal.locator('canvas');
-      await canvas.scrollIntoViewIfNeeded();
+      const visible=await scroller.boundingBox();
+      const frame=await canvas.boundingBox();
+      assert.ok(frame.y>=visible.y-1 && frame.y+frame.height<=visible.y+visible.height+1,'signature visible without forced scroll');
+      assert.ok(await next.evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight));
       const box=await canvas.boundingBox();
       await page.mouse.move(box.x+15,box.y+20);await page.mouse.down();
       await page.mouse.move(box.x+90,box.y+50,{steps:6});await page.mouse.up();

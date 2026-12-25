@@ -95,7 +95,19 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
       }
       return block;
     }
-    pages[2].append(bill(),terms,acceptLabel,signature);
+    // Keep the scroll inside this dialog, including on iPad Safari.
+    const reveal=target=>{
+      const box=main.getBoundingClientRect(),dest=target.getBoundingClientRect();
+      main.scrollTop+=dest.top-box.top-Math.max(8,(box.height-dest.height)/2);
+    };
+    const canvas=signature.querySelector('canvas');
+    const jump=button(t('ไปที่ช่องยอมรับและเซ็นชื่อ ↓','Go to agreement and signature ↓'),()=>reveal(acceptLabel),'secondary');
+    const onAccept=()=>{
+      msg.textContent='';
+      if(accept.checked)reveal(canvas);
+    };
+    accept.addEventListener('change',onAccept);
+    pages[2].append(bill(),jump,terms,acceptLabel,signature);
     title(3,data.due?t('สแกน QR เพื่อชำระเงิน','Scan to pay'):t('ไม่มียอดที่ต้องชำระ','No payment due'),
       data.due?t('กรอกยอดคงเหลือในแอปธนาคาร ตรวจสอบยอดก่อนโอน แล้วแสดงสลิปให้พนักงาน','Enter the outstanding amount in your banking app. Check the amount and show the receipt to staff.'):t('กรุณาส่ง iPad คืนให้พนักงานเพื่อยืนยันเช็กอิน','Return the iPad to staff to complete check-in.'));
     const payment=make('div','','guest-payment');payment.append(bill());pages[3].append(payment);
@@ -130,6 +142,7 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
         else if(!accept.checked)msg.textContent=t('กรุณายอมรับข้อตกลง','Please accept the terms.');
         else if(!strokes.some(s=>s.some(([x,y])=>(x-s[0][0])**2+(y-s[0][1])**2>=64)))msg.textContent=t('กรุณาเซ็นชื่อในกรอบ','Please sign in the box.');
         else return show(3);
+        reveal(!ready()?terms:accept.checked?canvas:acceptLabel);
         return;
       }
       show(step+1);
@@ -165,6 +178,7 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
     const here=location.href,state=history.state;
     const guard=e=>{e.stopImmediatePropagation();if(location.href!==here)history.pushState(state,'',here);};
     function close(){
+      accept.removeEventListener('change',onAccept);
       window.removeEventListener('beforeunload',warn);
       window.removeEventListener('popstate',guard,true);
       window.removeEventListener('hashchange',guard,true);
@@ -187,10 +201,10 @@ body.staff-app .lp-handoff,body.staff-app .lp-staff-review{grid-column:1/-1;padd
 .lp-handoff strong{display:block;color:#325f4a;font-size:21px;padding-bottom:12px}
 body.staff-app :is(.lp-handoff,.lp-staff-review,.checkin-form-actions,.lp-guest) [hidden],body.staff-app .lp-staff-review[hidden]{display:none!important}
 body.staff-app:has(.lp-guest[open]){overflow:hidden}
-body.staff-app dialog.lp-guest[open]{position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;width:100%;max-width:none;height:100%;height:100dvh;max-height:none;overflow:hidden;display:grid;place-items:center;background:radial-gradient(ellipse at top left,#f8e6cf,transparent 60%),#faf4eb;color:#482e21;font-size:18px;line-height:1.55}
+body.staff-app dialog.lp-guest[open]{position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;width:100%;max-width:none;height:100vh;height:100dvh;max-height:100%;min-height:0;overflow-y:auto;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at top left,#f8e6cf,transparent 60%),#faf4eb;color:#482e21;font-size:18px;line-height:1.55}
 .lp-guest::backdrop{background:#faf4eb}
 .lp-guest *{box-sizing:border-box;min-width:0}
-.lp-guest .guest-shell{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;width:min(100%,950px);height:100%;padding:max(16px,env(safe-area-inset-top)) clamp(12px,4vw,42px) max(14px,env(safe-area-inset-bottom))}
+.lp-guest .guest-shell{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;width:min(100%,950px);min-height:0;height:100vh;height:100dvh;max-height:100%;padding:max(16px,env(safe-area-inset-top)) clamp(12px,4vw,42px) max(14px,env(safe-area-inset-bottom))}
 .lp-guest .guest-brand,.lp-guest .guest-foot,.lp-guest .guest-bill>div{display:flex;justify-content:space-between;gap:12px;align-items:center}
 .lp-guest .guest-brand{font:bold 28px Georgia,serif}
 .lp-guest .guest-brand span{font:600 16px/1.5 system-ui;color:#325d48}
@@ -199,7 +213,7 @@ body.staff-app dialog.lp-guest[open]{position:fixed;inset:0;margin:0;padding:0;b
 .lp-guest ol b{border-radius:100%;background:#fff9ee;color:#523320;flex:none;width:29px;line-height:29px}
 .lp-guest ol li.done{color:#28553e;background:#deebdf}
 .lp-guest ol li[aria-current]{background:#55321f;color:white;font-weight:bold}
-.lp-guest .guest-body{background:#fffcf6;padding:clamp(18px,4vw,40px);border-radius:26px;border:1px solid #ead6be;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.lp-guest .guest-body{background:#fffcf6;padding:clamp(18px,4vw,40px);border-radius:26px;border:1px solid #ead6be;min-height:0;overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;-webkit-overflow-scrolling:touch}
 .lp-guest h2{font-size:clamp(23px,3.6vw,34px);line-height:1.35;margin:0;color:#492b19;outline:0}
 .lp-guest .guest-intro{margin:8px 0 24px;color:#745744}
 .lp-guest .guest-welcome{margin:clamp(18px,6vh,72px) auto 0;display:grid;justify-items:center;gap:8px;color:#825739;font:italic 20px Georgia,serif}
@@ -223,7 +237,9 @@ body.staff-app .lp-guest label:has(input:checked){background:#e1eddf}
 body.staff-app .lp-guest input[type=checkbox]{width:25px;height:25px;flex:none;accent-color:#305d46}
 body.staff-app .lp-guest :is(input:not([type=checkbox]),textarea){width:100%;font-size:18px;min-height:50px}
 .lp-guest .checkin-terms{max-height:none;overflow:visible}
-.lp-guest .checkin-terms details{max-height:32dvh;overflow:auto;padding:16px;border:1px solid #dac6b0;border-radius:16px;margin:12px 0;font-size:17px}
+body.staff-app .lp-guest .guest-bill+button{margin:12px 0}
+body.staff-app .lp-guest .checkin-signature{touch-action:auto}
+body.staff-app .lp-guest .checkin-terms details{max-height:none;overflow:visible;padding:16px;border:1px solid #dac6b0;border-radius:16px;margin:12px 0;font-size:17px}
 .lp-guest .checkin-signature canvas{background:white;width:100%;height:auto;aspect-ratio:3/1;border:2px dashed #b39274;border-radius:16px;touch-action:none;display:block;margin:8px 0}
 .lp-guest .guest-payment{display:grid;justify-items:center;gap:16px}
 .lp-guest .guest-payment img{width:min(100%,340px);max-height:420px;object-fit:contain}
@@ -242,6 +258,12 @@ body.staff-app .lp-exam .intake-choice label{display:flex;align-items:center;min
 body.staff-app .lp-exam .intake-choice input{width:22px;height:22px;min-height:0}
 @media(max-width:840px){
  .lp-guest ol li{flex-direction:column;padding:8px 3px;font-size:14px}
+}
+@media(orientation:landscape) and (max-height:760px){
+ .lp-guest ol{margin:8px 0}
+ .lp-guest ol li{flex-direction:row;font-size:14px;padding:6px 3px}
+ .lp-guest .guest-body{padding:18px}
+ .lp-guest .guest-foot{padding-top:8px}
 }
 @media(max-width:560px),(max-height:620px){
  .lp-guest .guest-brand{font-size:20px}.lp-guest .guest-brand span{font-size:13px}
