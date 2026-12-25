@@ -1,3 +1,4 @@
+import {cancelBooking} from './booking_cancel.mjs';
 import {reportEditor,saveCareSummary,checkinPreferences} from './staff_care_reports.mjs';
 import {staffInbox,dismissNotices} from './staff_notifications.mjs';
 import {optimizeVideo} from './video_renditions.mjs';
@@ -255,6 +256,7 @@ export default {
     const stayChangeMatch = /^\/api\/stays\/(\d+)\/(cancel|refund|payments\/(\d+))$/.exec(url.pathname);
     const ledgerMatch = /^\/api\/transactions(?:\/(new|\d+))?$/.exec(url.pathname);
     const assetMatch = /^\/static\/([a-zA-Z0-9._-]+)$/.exec(url.pathname);
+    const cancellation=/^\/api\/bookings\/(\d+)\/cancel$/.exec(url.pathname);
     const advanceRoute=/^\/api\/customer-advances\/\d+(?:\/(?:targets|quote|commit|cancelled\/\d+))?$/.test(url.pathname);
     const overview = url.pathname === "/api/dashboard";
     const reportMatch = /^\/api\/reports\/(occupancy|reservations|retention|quality|engagement|packages|loyalty|workload|seasons|alerts|monthly|overview|services|advances|expenses|forecast|families|benefits|closing|finance|balances|boarding|coupons|customers)(?:\.(html|pdf|png|xlsx))?$/.exec(url.pathname);
@@ -263,7 +265,7 @@ export default {
     const reopenMatch = /^\/api\/stays\/(\d+)\/recheck-in$/.exec(url.pathname);
     const backupRoute=['/api/backup/optimize-video','/api/backup/snapshot','/api/backup/media'].includes(url.pathname);
     const manualMatch=/^\/api\/manual\/(?:(usage|backup)\.html|images\/([a-z]+)\.webp)$/.exec(url.pathname);
-    if (!googleUsers && !advanceRoute && !dailyCare && !batchTargetsRoute && !extraMatch && !familyExperienceRoute && !requestRoute && !breedsRoute && !isRewardsRoute(url.pathname) && !isStayPassRoute(url.pathname) && !videoReadMatch && !videoWriteMatch && !careNotificationRoute && !backupRoute && !manualMatch && !userMatch && !accountMatch && !reopenMatch && !match && !stayChangeMatch && !depositMatch && !dogMatch && !customerMatch && !bookingMatch && !checkInMatch && !couponMatch && !documentMatch && !directCheckIn && !directPreview && !couponPreview && !pickupEstimateMatch && !extensionMatch && !staySummaryMatch && !timelineMatch && !careMediaMatch && !careExportMatch && !isFile && !settings && !holidayMatch && !history && !ledgerMatch && !assetMatch && !overview && !reportMatch && !["/", "/api/account", "/api/dashboard/finance", "/api/customers", "/api/bookings", "/api/bookings/rates", "/api/bookings/calendar", "/api/bookings/pending", "/api/stays/outstanding", "/api/stays/current"].includes(url.pathname)) return json({error: "not_found"}, 404);
+    if (!googleUsers && !cancellation && !advanceRoute && !dailyCare && !batchTargetsRoute && !extraMatch && !familyExperienceRoute && !requestRoute && !breedsRoute && !isRewardsRoute(url.pathname) && !isStayPassRoute(url.pathname) && !videoReadMatch && !videoWriteMatch && !careNotificationRoute && !backupRoute && !manualMatch && !userMatch && !accountMatch && !reopenMatch && !match && !stayChangeMatch && !depositMatch && !dogMatch && !customerMatch && !bookingMatch && !checkInMatch && !couponMatch && !documentMatch && !directCheckIn && !directPreview && !couponPreview && !pickupEstimateMatch && !extensionMatch && !staySummaryMatch && !timelineMatch && !careMediaMatch && !careExportMatch && !isFile && !settings && !holidayMatch && !history && !ledgerMatch && !assetMatch && !overview && !reportMatch && !["/", "/api/account", "/api/dashboard/finance", "/api/customers", "/api/bookings", "/api/bookings/rates", "/api/bookings/calendar", "/api/bookings/pending", "/api/stays/outstanding", "/api/stays/current"].includes(url.pathname)) return json({error: "not_found"}, 404);
     try {
       const user = await authorizedUser(env, ctx, request);
       if (!user){if((googleEnabled(env,request)||url.origin===env.STAFF_LOGIN_ORIGIN)&&request.method==='GET'&&url.pathname==='/')return new Response(null,{status:303,headers:{Location:'/login','Cache-Control':'no-store'}});return json({error:'access_required'},googleEnabled(env,request)?401:403);}
@@ -271,6 +273,15 @@ export default {
       if(googleUsers){if(!user.is_admin)return json({status:'forbidden'},403);if(request.method==='GET')return json({...await googleUserAdmin(env.DB,user),configured:env.STAFF_GOOGLE_LOGIN==='1'&&/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(env.STAFF_GOOGLE_CLIENT_ID||'')});if(request.method!=='POST')return json({status:'method_not_allowed'},405);if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);const input=await smallJson(request,8192);if(!input)return json({status:'invalid'},400);const result=await googleUserAdmin(env.DB,user,input);return json(result,result.status==='saved'?200:result.status==='forbidden'?403:409);}
       if (user.needs_password && !accountMatch && !assetMatch && url.pathname!=='/') return json({error:'password_change_required'},403);
       if(extraMatch){if(request.method!=='POST')return json({status:'method_not_allowed'},405);if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({status:'invalid'},415);const form=await smallJson(request,160000);if(!form)return json({status:'invalid'},400);const result=await (extraMatch[1]==='stays'?(form.action==='add'?addStayExtra:correctStayExtra):writeBookingExtra)(env.DB,Number(extraMatch[2]),form,user);return json(result,{saved:200,invalid:400,not_found:404,conflict:409,booking_closed:409,payment_exceeds:409}[result.status]||409);}
+      if(cancellation){
+        if(request.method!=='POST')return json({},405);
+        if(!user.is_admin||request.headers.get('Origin')!==url.origin)return json({},403);
+        if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({},415);
+        const bookingId=Number(cancellation[1]);
+        const status=await cancelBooking(env.DB,bookingId,user,await request.json().catch(()=>null));
+        if(status===200)await queueServiceRewards(env,{bookingId},user,ctx);
+        return json({cancelled:status===200},status);
+      }
       if(advanceRoute)return customerAdvanceRoute(request,env,user,source=>queueServiceRewards(env,source,user,ctx));
       if(dailyCare)return dailyCareRoute(request,env,user);
       if(familyExperienceRoute)return staffFamilyExperience(request,env,user);
