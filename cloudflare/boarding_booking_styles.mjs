@@ -115,6 +115,36 @@ export const compactBoardingCss = `
 .staff-app .reservation-card .record-amounts{padding:10px 12px;margin:10px 0;gap:8px}
 .staff-app .reservation-card .record-actions{margin-top:10px;gap:8px}
 .staff-app .reservation-card .record-actions button{font-size:14px;padding:8px 12px}
+/* Current stays: one schedule and one set of checkout controls per family. */
+body.staff-app[data-theme] #stays>.current-stay-card{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:clamp(14px,4vw,22px);overflow-wrap:anywhere}
+.staff-app .current-stay-heading{display:grid;grid-template-columns:minmax(0,1fr) fit-content(48%);align-items:start;gap:10px}
+.staff-app .current-stay-heading h3{font-size:20px;line-height:1.35;margin:0 0 3px}
+.staff-app .current-stay-heading small{font-size:13px;color:#795b44;line-height:1.5}
+.staff-app .current-stay-heading .stay-countdown{border-radius:22px;text-align:center;font-size:13px;line-height:1.5;padding:6px 12px;background:#e0efe6;color:#285940;border:1px solid #bcd5c4}
+.staff-app .current-stay-heading [data-urgency=soon]{background:#ffe2a2;border-color:#e4b962;color:#56300c}
+.staff-app .current-stay-heading [data-urgency=today]{background:#804524;color:white;border-color:#804524}
+.staff-app .current-stay-heading [data-urgency=overdue]{background:#ffe1d9;color:#8a3026;border-color:#ebb3a5}
+.staff-app .current-stay-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:15px;overflow:hidden;border:1px solid #e7d7c1}
+.staff-app .current-stay-dates>div{background:#faf0e1;color:#57361f;display:grid;grid-template-rows:auto 1fr auto;gap:2px;padding:10px 12px;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
+.staff-app .current-stay-dates>div+div{background:#e7f0e8;color:#244f3c}
+.staff-app .current-stay-dates small{font-size:13px;color:inherit}
+.staff-app .current-stay-dates span{font-weight:650}
+.staff-app .current-stay-pet{display:grid;grid-template-columns:minmax(0,1fr) fit-content(46%);gap:10px;align-items:center}
+.staff-app .current-stay-pet+.current-stay-pet{border-top:1px solid #e7d7c1;padding-top:13px}
+body.staff-app[data-theme] .current-stay-pet button.text-button{display:flex;align-items:center;justify-content:start;gap:10px;min-width:0;text-align:left;white-space:normal;padding:0;margin:0;background:transparent!important;box-shadow:none;border:0}
+.staff-app .current-stay-pet .text-button img{width:56px;height:56px;flex:none;object-fit:cover;border-radius:15px}
+.staff-app .current-stay-pet .text-button span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;font-size:16px}
+.staff-app .current-stay-pet .text-button small{font-size:13px;color:#305d46}
+body.staff-app[data-theme] .current-stay-pet button[data-tool]{background:#305d46!important;color:white!important;border:1px solid #305d46;padding:8px 12px;min-height:44px;font-size:14px;white-space:normal;margin:0}
+body.staff-app[data-theme] .current-stay-card>.record-actions{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;margin:0}
+body.staff-app[data-theme] .current-stay-card>.record-actions button{min-width:0;white-space:normal;padding:8px 6px;min-height:44px}
+.staff-app .current-stay-card>.stay-due{margin:0;justify-self:start}
+.staff-app .current-stay-card>.record-payment-form{margin:0}
+@media(max-width:370px){
+ .staff-app .current-stay-dates>div{font-size:13px;padding:8px}
+ .staff-app .current-stay-pet .text-button img{width:44px;height:44px}
+ body.staff-app[data-theme] .current-stay-pet button[data-tool]{padding:8px;font-size:13px}
+}
 .staff-app .boarding-list .current-dog-heading{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
 .staff-app .current-dog-identity{width:100%;min-width:0}
 .staff-app .current-dog-identity>div{flex:1;min-width:0}

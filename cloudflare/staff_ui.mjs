@@ -101,7 +101,6 @@ const css = `
   .staff-app .care-family-tabs button[aria-pressed=false]{background:transparent;color:#54321c}
   .staff-app .care-family-link{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}
   .staff-app .care-family-link a{padding:10px 0;color:inherit}
-  .stay-pickup-period{display:grid;gap:4px;margin:12px 0;line-height:1.6;font-size:15px;text-wrap:pretty}
   .intake-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem;align-items:start}
   .intake-choice{display:flex;flex-wrap:wrap;gap:.35rem}
   .intake-choice label{display:flex;align-items:center;padding:.32rem .45rem;border-radius:.5rem;border:1px solid #c8ded4;cursor:pointer}
@@ -616,16 +615,21 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     }
   }
 
-  function cardDogPhotos(record) {
+  function cardDogs(record) {
     let dogs=record.dog_photos;
-    if(typeof dogs === "string"){try{dogs=JSON.parse(dogs);}catch{dogs=[];}}
+    if(typeof dogs === "string"){try{dogs=JSON.parse(dogs);}catch{return [];}}
+    return Array.isArray(dogs)?dogs:[];
+  }
+  function cardPetPhoto(dog) {
+    const photo=Object.assign(node("img"),{alt:dog.name,loading:"lazy",decoding:"async",width:76,height:76,
+      src:dog.has_photo ? "/api/customers/"+dog.customer_id+"/dogs/"+dog.id+"/photo" : "/static/little-paws-icon.png"});
+    photo.onerror=()=>{photo.onerror=null;photo.src="/static/little-paws-icon.png";};
+    return photo;
+  }
+  function cardDogPhotos(record) {
     const gallery=Object.assign(node("div"),{className:"record-dog-photos"});
-    if(!Array.isArray(dogs))return gallery;
-    for(const dog of dogs){
-      const figure=node("figure");
-      const photo=Object.assign(node("img"),{alt:dog.name,loading:"lazy",decoding:"async",width:76,height:76,
-        src:dog.has_photo ? "/api/customers/"+dog.customer_id+"/dogs/"+dog.id+"/photo" : "/static/little-paws-icon.png"});
-      photo.onerror=()=>{photo.onerror=null;photo.src="/static/little-paws-icon.png";};
+    for(const dog of cardDogs(record)){
+      const figure=node("figure"),photo=cardPetPhoto(dog);
       figure.append(photo,node("figcaption",dog.name));gallery.append(figure);
     }return gallery;
   }
@@ -3773,18 +3777,65 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       onError:()=>{message.textContent=translateLabel('เช็กเอาต์ไม่สำเร็จ กรุณาตรวจสถานะแล้วลองใหม่');toast(message.textContent,true);}});
   }
 
+  function currentStayContent(article,stay,pets) {
+    const lang=document.documentElement.lang;
+    const arrival=stay.arrival_day || stay.checkin;
+    // Compare calendar dates, including the latest scheduled pickup, in Bangkok.
+    const daysFrom=day=>(Date.parse(stay.checkout)-Date.parse(day))/86400000;
+    const left=daysFrom(parts.format(new Date()));
+    const nights=daysFrom(arrival);
+    const heading=Object.assign(node('div'),{className:'current-stay-heading'});
+    const info=node('div');
+    const meta=[stay.stay_number || '#'+stay.id];
+    if(pets.length)meta.push(lang==='en'?pets.length+(pets.length===1?' dog':' dogs'):'สุนัข '+pets.length+' ตัว');
+    if(nights>0)meta.push(lang==='en'?nights+(nights===1?' night':' nights'):nights+' คืน');
+    if(nights===0)meta.push(lang==='en'?'Same day':'รับกลับวันเดียวกัน');
+    info.append(node('h3',stay.customer),node('small',meta.join(' · ')));
+    const badge=Object.assign(node('strong'),{className:'stay-countdown'});
+    const days=Math.abs(left);
+    const duration=lang==='en'?days+(days===1?' day':' days'):days+' วัน';
+    if(left<0)badge.textContent=lang==='en'?'Overdue by '+duration:'เลยกำหนด '+duration;
+    else if(left===0)badge.textContent=lang==='en'?'Pickup today':'กลับบ้านวันนี้';
+    else badge.textContent=lang==='en'?duration+' left':'เหลือ '+duration;
+    badge.dataset.urgency=left<0?'overdue':left===0?'today':left<=2?'soon':'later';
+    heading.append(info,badge);
+    const period=Object.assign(node('div'),{className:'current-stay-dates'});
+    const fmt=new Intl.DateTimeFormat(lang==='en'?'en-GB':'th-TH',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'});
+    function schedule(label,day,time){
+      const block=node('div');
+      block.append(node('small',label),node('strong',fmt.format(new Date(day))),
+        node('span',time?String(time).slice(0,5):(lang==='en'?'Time not set':'ยังไม่ระบุเวลา')));
+      return block;
+    }
+    period.append(schedule(lang==='en'?'Check-in':'เข้าพัก',arrival,stay.arrival_time),
+      schedule(lang==='en'?'Pickup':'รับกลับ',stay.checkout,stay.pickup_time));
+    article.append(heading,period);
+    if(!pets.length&&stay.dogs)article.append(node('strong',stay.dogs));
+    for(const dog of pets){
+      const row=Object.assign(node('div'),{className:'current-stay-pet'});
+      const photo=cardPetPhoto(dog);
+      photo.alt='';
+      const profile=Object.assign(node('button'),{type:'button',className:'text-button'});
+      const caption=node('span');
+      caption.append(node('strong',dog.name),node('small',lang==='en'?'View timeline ›':'ดูไทม์ไลน์ ›'));
+      profile.append(photo,caption);
+      profile.onclick=()=>showCareTimeline(stay.id,dog);
+      const record=Object.assign(node('button','บันทึกกิจกรรม','edit'),{type:'button'});
+      record.setAttribute('aria-label',record.textContent+' · '+dog.name);
+      record.onclick=()=>showCareTimeline(stay.id,dog,'record');
+      row.append(profile,record);
+      article.append(row);
+    }
+  }
+
   function card(stay) {
     const article = Object.assign(node("article"),{className:"card reservation-card"});
-    article.append(compactCardHeader(stay,stay.status,statuses[stay.status] || stay.status,stay.stay_number));
-    if (selected === "current" && stay.checkin && stay.checkout) {
-      const en = document.documentElement.lang === "en";
-      const fmt = new Intl.DateTimeFormat(en?"en-GB":"th-TH",{weekday:"long",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
-      const period = Object.assign(node("div"),{className:"stay-pickup-period"});
-      const time = value => value ? String(value).slice(0,5) : (en?"Time not set":"ยังไม่ระบุเวลา");
-      period.append(node("div",(en?"Check-in":"เข้าพัก")+" · "+fmt.format(new Date((stay.arrival_day || stay.checkin)+"T00:00:00Z"))+" · "+time(stay.arrival_time)),
-        node("strong",(en?"Pick-up":"กลับบ้าน")+" · "+fmt.format(new Date(stay.checkout+"T00:00:00Z"))+" · "+time(stay.pickup_time)));
-      article.append(period);
-    } else if (stay.checkin && stay.checkout) {
+    const current=selected==="current"&&stay.status==="checked_in"&&stay.checkin&&stay.checkout;
+    if(current){
+      article.classList.add("current-stay-card");
+      currentStayContent(article,stay,cardDogs(stay));
+    }else article.append(compactCardHeader(stay,stay.status,statuses[stay.status] || stay.status,stay.stay_number));
+    if (!current && stay.checkin && stay.checkout) {
       const date = (value) => bookingDate.format(new Date(value+"T00:00:00Z"));
       article.append(Object.assign(node("p",date(stay.checkin) + " – " + date(stay.checkout)),{className:"reservation-period"}));
     }
@@ -3795,8 +3846,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     const actions=Object.assign(node("div"),{className:"record-actions"});
     actions.append(summary);article.append(actions);
     if (stay.status === "checked_in") {
-      let pets=[];try{pets=typeof stay.dog_photos==='string'?JSON.parse(stay.dog_photos):stay.dog_photos||[];}catch{}
-      for(const dog of pets){const record=Object.assign(node('button','บันทึกกิจกรรม · '+dog.name,'edit'),{type:'button'});record.onclick=()=>showCareTimeline(stay.id,dog,'record');actions.append(record);}
+      if(!current)for(const dog of cardDogs(stay)){const record=Object.assign(node('button','บันทึกกิจกรรม · '+dog.name,'edit'),{type:'button'});record.onclick=()=>showCareTimeline(stay.id,dog,'record');actions.append(record);}
       const checkout = node("button", "เช็กเอาต์",'logout');
       checkout.type = "button";
       checkout.addEventListener("click",()=>checkoutStay(stay.id,checkout));
