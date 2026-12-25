@@ -704,22 +704,31 @@ const replaced = await (await staffCall("/api/bookings/1", {}, context)).json();
 assert.equal(replaced.payments[1].id, lastDeposit.id);
 assert.equal(replaced.payments[1].payment_key, newDeposit.key);
 assert.equal(replaced.balance_cents, 60000);
-const bookingForm = {customerId:1,checkin:"2026-11-20",checkout:"2026-12-31",service:"monthly",quantity100:137,
+const bookingForm = {customerId:1,checkin:"2026-11-20",checkout:"2026-11-21",service:"overnight",quantity100:100,
   discountCents:1234,dogs:[{id:1,rate:100001},{id:2,rate:150002}],note:"Booking fixture",wholeBaht:true,
   key:"9".repeat(32)};
-assert.equal((await staffCall("/api/bookings", customerWrite("POST",bookingForm))).status,403);
-assert.equal((await staffCall("/api/bookings", customerWrite("POST",{...bookingForm,customerId:3}),context)).status,400);
-assert.equal((await staffCall("/api/bookings", customerWrite("POST",{...bookingForm,checkout:"2026-02-31"}),context)).status,400);
-const bookingCreates = await Promise.all([0,1].map(() => staffCall("/api/bookings", customerWrite("POST",bookingForm),context)));
+const monthlyForm = {...bookingForm,service:"monthly",checkout:"2026-12-20",pricingVersion:1,checkinTime:"09:00",checkoutTime:"09:00"};
+assert.equal((await staffCall("/api/bookings", customerWrite("POST",monthlyForm))).status,403);
+assert.equal((await staffCall("/api/bookings", customerWrite("POST",{...monthlyForm,customerId:3}),context)).status,400);
+assert.equal((await staffCall("/api/bookings", customerWrite("POST",{...monthlyForm,checkout:"2026-02-31"}),context)).status,400);
+// A promotional month is exactly 30 days. Reject partial periods and mismatched counts before writing.
+for(const [checkout,quantity100] of [["2026-11-20",0],["2026-12-31",137],["2026-12-20",200]]){
+  const invalid = {...monthlyForm,checkout,quantity100};
+  assert.equal((await staffCall("/api/bookings",customerWrite("POST",invalid),context)).status,400);
+}
+assert.equal(sqlite.prepare("SELECT count(*) AS n FROM appointments WHERE create_key=?").get(monthlyForm.key).n,0);
+const bookingCreates = await Promise.all([0,1].map(() => staffCall("/api/bookings", customerWrite("POST",monthlyForm),context)));
 assert.deepEqual(bookingCreates.map((response) => response.status).sort(), [200,201]);
 const [{id:createdBookingId},sameBooking] = await Promise.all(bookingCreates.map((response) => response.json()));
 assert.equal(createdBookingId,sameBooking.id);
 const createdBookingPath = "/api/bookings/" + createdBookingId;
 const createdBooking = await (await staffCall(createdBookingPath, {},context)).json();
 assert.match(createdBooking.booking_number,/^[A-Z0-9]{6}$/);
-assert.equal(createdBooking.total_cents,341200);
+assert.equal(createdBooking.service_type,"monthly");
+assert.equal(createdBooking.charged_nights,1);
+assert.equal(createdBooking.total_cents,248700); // (100001 + 150002 - 1234) satang, rounded down to whole baht.
 assert.equal(createdBooking.dogs.length,2);
-const editForm = {...bookingForm,revision:createdBooking.cloud_revision,dogs:[{id:1,rate:200000}]};
+const editForm = {...monthlyForm,revision:createdBooking.cloud_revision,dogs:[{id:1,rate:200000}]};
 assert.equal((await staffCall(createdBookingPath,customerWrite("PUT",editForm),context)).status,200);
 assert.equal((await staffCall(createdBookingPath,customerWrite("PUT",editForm),context)).status,409);
 const editedBooking = await (await staffCall(createdBookingPath,{},context)).json();
@@ -729,10 +738,10 @@ assert.equal((await staffCall("/api/bookings/1",customerWrite("DELETE"),context)
 const lowerTotal = {...bookingForm,revision:null,dogs:[{id:2,rate:100}],discountCents:0};
 assert.equal((await staffCall("/api/bookings/1",customerWrite("PUT",lowerTotal),context)).status,409);
 assert.equal((await staffCall(createdBookingPath,customerWrite("DELETE"),context)).status,200);
-assert.equal((await staffCall("/api/bookings",customerWrite("POST",bookingForm),context)).status,409);
+assert.equal((await staffCall("/api/bookings",customerWrite("POST",monthlyForm),context)).status,409);
 const removedBookingList = await (await staffCall(bookingPath + "?q=" + createdBooking.booking_number, {}, context)).json();
 assert.deepEqual(removedBookingList.bookings, []);
-const warningForm = {...bookingForm,key:"0".repeat(32),checkin:"2026-01-10",checkout:"2026-01-13",
+const warningForm = {...bookingForm,quantity100:300,key:"0".repeat(32),checkin:"2026-01-10",checkout:"2026-01-13",
   dogs:[{id:2,rate:100000}]};
 sqlite.exec("INSERT INTO system_settings(key,value) VALUES('capacity','1')");
 sqlite.exec("INSERT INTO shop_holidays(name,starts_on,ends_on) VALUES('Fixture holiday','2026-01-11','2026-01-11')");
@@ -769,7 +778,7 @@ assert.deepEqual(calendar.holidays.map(({name,starts_on,ends_on}) => [name,start
 const singleDay = await (await staffCall("/api/bookings/calendar?start=2026-01-12&end=2026-01-12",{},context)).json();
 assert.deepEqual(singleDay.bookings.map((booking) => booking.id),[1]);
 assert.equal(singleDay.holidays.length,1);
-const concurrentBooking = {...bookingForm,checkin:"2027-02-05",checkout:"2027-02-06",dogs:[{id:2,rate:100000}]};
+const concurrentBooking = {...monthlyForm,checkin:"2027-02-05",checkout:"2027-04-06",quantity100:200,dogs:[{id:2,rate:100000}]};
 const racingBookings = await Promise.all(["1","2"].map((digit) => staffCall("/api/bookings",
   customerWrite("POST",{...concurrentBooking,key:digit.repeat(32)}),context)));
 assert.deepEqual(racingBookings.map((result) => result.status).sort(),[201,409]);
@@ -1055,7 +1064,7 @@ assert.equal((await get(settingsPath)).status,404);
 assert.equal((await staffCall(settingsPath)).status,403);
 let settings = await readSettings();
 assert.equal(settings.rates.overnight.small,400);
-assert.equal(settings.rates.monthly.small,null);
+assert.deepEqual(settings.rates.monthly,{small:8400,medium:10500,large:12600,xl:16800});
 assert.equal(settings.careLinkHours,48);
 assert.equal((await writeSettings({section:"theme",theme:"japan",revisions:settings.revisions},
   "https://other.example.test")).status,403);
@@ -1069,7 +1078,7 @@ assert.equal(sqlite.prepare("SELECT nightly_rate_cents FROM appointment_dogs WHE
 const newRates = await (await staffCall("/api/bookings/rates",{},context)).json();
 assert.equal(newRates.overnight.small,425.50);
 assert.equal(newRates.monthly.medium,8500);
-assert.equal(newRates.monthly.small,null);
+assert.equal(newRates.monthly.small,8400);
 assert.equal((await writeSettings({section:"capacity",capacity:5,careLinkHours:0,revisions:settings.revisions})).status,200);
 assert.equal((await writeSettings({section:"capacity",capacity:7,careLinkHours:72,revisions:settings.revisions})).status,409);
 settings = await readSettings();
