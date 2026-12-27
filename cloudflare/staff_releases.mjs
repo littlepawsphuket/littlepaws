@@ -1,6 +1,12 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
   {
+    version:'1.2.0',
+    features:[
+      ['ดูสรุปการต่อพักและยอดคงเหลือจากหน้าสรุปการเข้าพัก แล้วคัดลอกไปส่งทาง LINE ได้','Preview stay extensions and outstanding balances, then copy the message for LINE.']
+    ]
+  },
+  {
     version:'1.1.2',
     fixes:[
       ['ใช้กรอบมุมมนสีครีมแบบเดียวกันกับรูปโปรไฟล์น้องในหน้าพนักงานและหน้าผู้ปกครอง','Dog portraits now share the same rounded cream frame across staff and family screens.']
