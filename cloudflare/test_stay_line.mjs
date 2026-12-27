@@ -7,8 +7,17 @@ const stay={customer:'คุณทดสอบ',dogs:[{name:'A'},{name:'B'}],che
 const text=stayLineText(stay);
 for(const part of ['A, B','28 ธ.ค. 2569 15:00','7 วัน','3 คืน × 400 บาท = 1,200 บาท','0.5 วัน = 200 บาท','ต้องชำระ 1,400 บาท'])assert.ok(text.includes(part),text);
 assert.doesNotMatch(text,/internal|คุณคุณ/);
-assert.equal(stayLineText({...stay,status:'cancelled'}),'');
-assert.equal(stayLineText({...stay,pricing:{}}),'');
+const cancelled=stayLineText({...stay,status:'cancelled'});
+assert.match(cancelled,/ยกเลิกการเข้าพัก/);
+assert.doesNotMatch(cancelled,/บาท|ชำระ|ต่อวันพัก/);
+const plain={...stay,pricing:null,service_type:'overnight',intake:{arrival_time:'09:00',pickup_time:'18:00'}};
+const basic=stayLineText(plain);
+assert.match(basic,/ฝากค้างคืน[\s\S]*09:00[\s\S]*18:00[\s\S]*ยอดรวมทั้งหมด 1,400 บาท/);
+assert.doesNotMatch(basic,/เดิม|ต่อพัก|ต่อวันพัก|undefined/);
+assert.match(stayLineText({...plain,service_type:'monthly',charged_nights:1}),/1 เดือน/);
+assert.match(stayLineText({...plain,service_type:'daycare',due_cents:0,paid_cents:140000},true),/Day care[\s\S]*No outstanding balance/);
+assert.doesNotMatch(stayLineText({...plain,due_cents:null}),/ค้างชำระ|ต้องชำระ/);
+assert.match(stayLineText({...stay,pricing:{...pricing,extensions:[]}}),/Stay Pass รวม 7 วัน/);
 const partial={...stay,total_cents:150000,paid_cents:100000,due_cents:50000,extra_charges:[{amount_cents:10000},{amount_cents:60000,voided_at:'x'}]};
 assert.match(stayLineText(partial),/อื่น ๆ 100 บาท[\s\S]*ชำระแล้ว 1,000 บาท\nยอดคงเหลือที่ต้องชำระ 500 บาท/);
 const regular={...stay,pricing:{...pricing,stay_pass:null,extensions:[{...entry,added_cents:100000},{...entry,added_cents:40000}]}};
@@ -27,12 +36,12 @@ if(process.env.PLAYWRIGHT_MODULE){
     await page.evaluate(text=>{
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>window.copied=value}});
       document.body.append(window.linePreview((tag,value)=>Object.assign(document.createElement(tag),{textContent:value}),text,false));
-    },text);
+    },basic);
     await page.click('summary');await page.click('button');
-    assert.equal(await page.evaluate(()=>window.copied),text);
+    assert.equal(await page.evaluate(()=>window.copied),basic);
     await page.evaluate(()=>navigator.clipboard.writeText=()=>Promise.reject(Error()));
     await page.click('button');
-    assert.equal(await page.locator('textarea').evaluate(el=>el.selectionEnd-el.selectionStart),text.length);
+    assert.equal(await page.locator('textarea').evaluate(el=>el.selectionEnd-el.selectionStart),basic.length);
     console.log('WebKit copy and fallback passed');
   }finally{await browser.close();}
 }

@@ -1,6 +1,12 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
   {
+    version:'1.3.0',
+    features:[
+      ['คัดลอกสรุปส่ง LINE ได้ทุกการเข้าพัก รวมถึงรายการที่ไม่ได้ต่อวันพัก','Copy a summary for LINE for any stay, including stays without extensions.']
+    ]
+  },
+  {
     version:'1.2.0',
     features:[
       ['ดูสรุปการต่อพักและยอดคงเหลือจากหน้าสรุปการเข้าพัก แล้วคัดลอกไปส่งทาง LINE ได้','Preview stay extensions and outstanding balances, then copy the message for LINE.']

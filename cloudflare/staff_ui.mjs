@@ -3469,11 +3469,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         recordFacts(stay,service,unit),
         recordAmounts([["ยอดสุทธิ",stay.total_cents],["รับชำระแล้ว",stay.paid_cents ?? stay.payments.reduce((sum,payment)=>sum+payment.amount_cents,0)],
           ["ยอดคงเหลือ",stay.status === "cancelled" ? null : Math.max(0,stay.due_cents)]]));
-      if(stay.pricing?.extensions?.length && stay.status!=='cancelled'){
-        const en=document.documentElement.lang==='en';
-        const text=stayLineText(stay,en);
-        if(text)bookingContent.append(linePreview(node,text,en));
-      }
+      const lineEnglish=document.documentElement.lang==='en';
+      bookingContent.append(linePreview(node,stayLineText(stay,lineEnglish),lineEnglish));
       if(stay.can_add_extra)bookingContent.append(bookingExtraPanel({node,record:stay,money,stayOnly:true,en:document.documentElement.lang==='en',
         reload:async message=>{toast(message);if(!controller.signal.aborted)await Promise.all([showStay(id),load(true)]);}}));
       if(stay.status==='checked_in'){const advance=Object.assign(node('button',document.documentElement.lang==='en'?'Use customer deposit':'ใช้เงินรับล่วงหน้าของลูกค้า'),{type:'button'});advance.dataset.customerAdvance=String(stay.customer_id);advance.dataset.advanceTarget='stay';advance.dataset.advanceId=String(id);bookingContent.append(advance);}
