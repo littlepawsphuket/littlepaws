@@ -1,6 +1,12 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
   {
+    version:'1.1.1',
+    fixes:[
+      ['ปรับรูปน้องหมาในหน้าภาพรวมให้มีกรอบมุมมนทั้งรายการที่กำลังพักและที่รอเข้าพัก','Rounded dog profile photos on the overview for current and upcoming stays.']
+    ]
+  },
+  {
     version:'1.1.0',
     features:[
       ['แตะเลขเวอร์ชันท้ายหน้าเพื่อดูประวัติการอัปเดต แยกตามเวอร์ชัน','Tap the version at the bottom of the page to see what changed in each release.']
