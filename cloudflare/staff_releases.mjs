@@ -1,6 +1,12 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
   {
+    version:'1.1.2',
+    fixes:[
+      ['ใช้กรอบมุมมนสีครีมแบบเดียวกันกับรูปโปรไฟล์น้องในหน้าพนักงานและหน้าผู้ปกครอง','Dog portraits now share the same rounded cream frame across staff and family screens.']
+    ]
+  },
+  {
     version:'1.1.1',
     fixes:[
       ['ปรับรูปน้องหมาในหน้าภาพรวมให้มีกรอบมุมมนทั้งรายการที่กำลังพักและที่รอเข้าพัก','Rounded dog profile photos on the overview for current and upcoming stays.']

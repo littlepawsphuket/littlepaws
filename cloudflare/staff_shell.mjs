@@ -1,3 +1,4 @@
+import {petFrame,staffPetFrames} from './pet_frame.mjs';
 import {releaseHistory} from './staff_releases.mjs';
 import {staffRevision} from './staff_build.mjs';
 import {staffDepthCss} from './staff_depth.mjs';
@@ -127,11 +128,11 @@ export const macStyleBridge = `${languageSwitchCss}
   .staff-app .boarding-list article .stay-countdown{justify-self:end;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.45;font-size:13px!important;padding:6px 11px;border:1px solid #d8b993;border-radius:18px;color:#603918!important}
   .staff-app .boarding-list article .stay-countdown[data-urgency=soon]{background:#ffe2a2;border-color:#e4b962;color:#56300c!important}
   .staff-app .boarding-list article .stay-countdown[data-urgency=today]{background:#804524;border-color:#804524;color:#fff!important}
+  ${staffPetFrames}
   /* Clip only the photo so the VIP crown and keyboard focus remain visible. */
   .staff-app :is(.upcoming-dog-heading,.current-dog-identity) .dog-avatar{
     display:inline-grid;place-items:center;box-sizing:border-box;width:64px;height:64px;flex:none;
-    overflow:hidden;border-radius:19px;background:#f7ebdb;border:2px solid #fffaf1;
-    box-shadow:0 0 0 1px #80563230,0 3px 7px #58361718
+    overflow:hidden;background:#f7ebdb;${petFrame}
   }
   .staff-app :is(.upcoming-dog-heading,.current-dog-identity) .dog-avatar>img{
     display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;border-radius:17px
