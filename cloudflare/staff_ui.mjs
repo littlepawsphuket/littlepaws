@@ -3698,6 +3698,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       const money = (cents) => baht.format(cents / 100);
       bookingContent.replaceChildren(recordHeading("รายละเอียดการจอง",data.customer,state,data.stay_id ? "checked_in" : data.status),
         recordFacts(data,service,unit),recordAmounts([["ยอดรวม",data.total_cents],["รับชำระแล้ว",data.paid_cents],["ยอดคงเหลือ",data.balance_cents]]));
+      const lineEnglish=document.documentElement.lang==='en';
+      bookingContent.append(linePreview(node,stayLineText(data,lineEnglish,true),lineEnglish,true));
       if(data.contact)bookingContent.append(Object.assign(node("p",data.contact),{className:"record-contact"}));
       if(data.pricing||data.stay_pass)bookingContent.append(pricingBreakdown(data));
       if (!data.stay_id && data.status === "pending") bookingContent.append(bookingActions(data));

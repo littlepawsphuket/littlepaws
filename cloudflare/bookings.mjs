@@ -67,6 +67,9 @@ export async function bookingDetails(db, id) {
   const [details, dogs, payments] = await db.batch([
     db.prepare(`SELECT a.id,a.customer_id,a.cloud_revision,a.booking_number,a.booked_at,a.checkin,
       COALESCE(s.checkout,a.checkout) AS checkout,
+      s.status AS linked_status,
+      CASE WHEN json_valid(s.intake) THEN json_extract(s.intake,'$.scheduled_pickup.day') END AS scheduled_day,
+      CASE WHEN json_valid(s.intake) THEN json_extract(s.intake,'$.scheduled_pickup.time') END AS scheduled_time,
       COALESCE(s.charged_nights,a.charged_nights) AS charged_nights,a.service_type,
       CASE WHEN a.stay_id IS NOT NULL THEN (SELECT details FROM boarding_charges WHERE stay_id=a.stay_id)
         ELSE (SELECT details FROM boarding_charges WHERE appointment_id=a.id) END AS price_snapshot,

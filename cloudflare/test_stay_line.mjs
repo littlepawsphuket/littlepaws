@@ -26,6 +26,17 @@ assert.match(stayLineText({...regular,intake:{scheduled_pickup:{day:'2026-12-27'
 const credited=stayLineText({...stay,total_cents:0,due_cents:0,pricing:{...pricing,extension_credits:[{covered_cents:140000}]}});
 assert.doesNotMatch(credited,/1,400/);
 assert.match(credited,/ไม่มียอดค้างชำระ/);
+const booking={...plain,booking_number:'TEST01',note:'internal',contact:'private',paid_cents:50000,balance_cents:90000,current_total_cents:0};
+const message=stayLineText(booking,false,true);
+assert.match(message,/สรุปข้อมูลการจอง · A, B[\s\S]*TEST01[\s\S]*ยอดรวมทั้งหมด 1,400 บาท\nรับมัดจำแล้ว 500 บาท\nยอดคงเหลือที่ต้องชำระ 900 บาท/);
+assert.doesNotMatch(message,/internal|private|ต่อพัก/);
+assert.match(stayLineText({...booking,stay_pass:{credit_units:28}},true,true),/Stay Pass reserved 7 days/);
+const pendingPrice=stayLineText({...booking,balance_cents:null},false,true);
+assert.match(pendingPrice,/รอยืนยันราคา/);
+assert.doesNotMatch(pendingPrice,/1,400|ยอดคงเหลือ|ไม่มี/);
+const checked=stayLineText({...booking,stay_id:3,scheduled_day:'2026-12-27',scheduled_time:'17:00',pickup_tracked:1,current_total_cents:50000,balance_cents:0},true,true);
+assert.match(checked,/Booking reference TEST01[\s\S]*27 Dec 2026 17:00[\s\S]*Total 500 THB[\s\S]*No outstanding balance/);
+assert.doesNotMatch(checked,/Deposit received/);
 console.log(text);
 if(process.env.PLAYWRIGHT_MODULE){
   const {webkit}=await import(process.env.PLAYWRIGHT_MODULE);
@@ -33,15 +44,18 @@ if(process.env.PLAYWRIGHT_MODULE){
   try{
     const page=await browser.newPage({viewport:{width:375,height:700}});
     await page.addScriptTag({content:linePreview.toString()});
-    await page.evaluate(text=>{
-      Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>window.copied=value}});
-      document.body.append(window.linePreview((tag,value)=>Object.assign(document.createElement(tag),{textContent:value}),text,false));
-    },basic);
+    for(const [value,bookingMode] of [[basic,false],[message,true]]){
+    await page.evaluate(([text,mode])=>{
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>window.copied=value}});
+      document.body.replaceChildren(window.linePreview((tag,value)=>Object.assign(document.createElement(tag),{textContent:value}),text,false,mode));
+    },[value,bookingMode]);
+    if(bookingMode)assert.equal(await page.locator("summary").innerText(),"สรุปการจองสำหรับส่ง LINE");
     await page.click('summary');await page.click('button');
-    assert.equal(await page.evaluate(()=>window.copied),basic);
+    assert.equal(await page.evaluate(()=>window.copied),value);
     await page.evaluate(()=>navigator.clipboard.writeText=()=>Promise.reject(Error()));
     await page.click('button');
-    assert.equal(await page.locator('textarea').evaluate(el=>el.selectionEnd-el.selectionStart),basic.length);
+    assert.equal(await page.locator('textarea').evaluate(el=>el.selectionEnd-el.selectionStart),value.length);
+    }
     console.log('WebKit copy and fallback passed');
   }finally{await browser.close();}
 }

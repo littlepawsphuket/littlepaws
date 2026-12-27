@@ -1,9 +1,10 @@
 // Serialized into the staff page. Only include fields intended for the family.
-export function stayLineText(stay,en=false){
+export function stayLineText(stay,en=false,booking=false){
   const p=stay.pricing||{}, history=p.extensions||[], pass=p?.stay_pass, s=pass?.settlement;
-  const pickup=stay.intake?.scheduled_pickup;
-  const total=stay.current_total_cents??stay.total_cents,due=stay.due_cents;
-  const cancelled=stay.status==='cancelled'||!!stay.cancelled_at;
+  const pickup=booking&&stay.scheduled_day?{day:stay.scheduled_day,time:stay.scheduled_time}:stay.intake?.scheduled_pickup;
+  const due=booking?stay.balance_cents:stay.due_cents;
+  const total=booking&&!stay.pickup_tracked?stay.total_cents:(stay.current_total_cents??stay.total_cents);
+  const cancelled=stay.linked_status==='cancelled'||stay.status==='cancelled'||!!stay.cancelled_at;
   const t=(th,english)=>en?english:th;
   const money=c=>(c/100).toLocaleString('en-US',{maximumFractionDigits:2})+t(' บาท',' THB');
   const date=(day,time)=>new Intl.DateTimeFormat(en?'en-GB':'th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
@@ -15,10 +16,12 @@ export function stayLineText(stay,en=false){
   const before=history[0]?.before;
   const extended=!cancelled&&validDay(before?.checkout);
   const heading=cancelled?t('Little Paws ขอยืนยันการยกเลิกการเข้าพัก','Little Paws · Stay cancelled'):
+    booking?t('Little Paws ขอสรุปข้อมูลการจอง','Little Paws booking summary'):
     extended?t('Little Paws ขอแจ้งรายละเอียดการต่อวันพัก','Little Paws stay extension'):
     t('Little Paws ขอสรุปข้อมูลการเข้าพัก','Little Paws stay summary');
   const lines=[t('สวัสดี'+(name&&!name.startsWith('คุณ')?'คุณ':'')+name+'ครับ 😊','Hello '+name+' 😊'),
     heading+(pets?' · '+pets:''),''];
+  if(booking&&stay.booking_number)lines.push(t('เลขที่การจอง ','Booking reference ')+stay.booking_number);
   const service={overnight:t('ฝากค้างคืน','Overnight'),daycare:t('ฝากระหว่างวัน','Day care'),monthly:t('ฝากรายเดือน','Monthly stay')}[stay.service_type];
   if(service)lines.push(t('บริการ ','Service ')+service);
   if(validDay(stay.checkin))lines.push(t('🏡 วันเข้าพัก ','🏡 Check-in ')+date(stay.checkin,p.checkin_time||stay.intake?.arrival_time));
@@ -28,7 +31,14 @@ export function stayLineText(stay,en=false){
   const signOff=['',t('ขอบคุณที่ไว้วางใจให้เราดูแลน้องนะครับ 🤎','Thank you for trusting us with your pets 🤎'),'Little Paws, Big Love. 🐾'];
   if(cancelled)return [...lines,'','Little Paws, Big Love. 🐾'].join('\n');
   if(stay.charged_nights>0&&end===stay.checkout)lines.push(t('รวมระยะเวลาพัก ','Total stay ')+stay.charged_nights+' '+unit);
-  if(pass&&Number.isInteger(pass.credit_units))lines.push('',t('🎫 ใช้ Stay Pass รวม ','🎫 Stay Pass used ')+pass.credit_units/4+t(' วัน',' days'));
+  const creditsUsed=pass?.credit_units??stay.stay_pass?.credit_units;
+  const pending=booking&&!stay.stay_id;
+  if(Number.isInteger(creditsUsed))lines.push('',(pending?t('🎫 กันสิทธิ์ Stay Pass ','🎫 Stay Pass reserved '):t('🎫 ใช้ Stay Pass รวม ','🎫 Stay Pass used '))+creditsUsed/4+t(' วัน',' days'));
+  if(booking&&!Number.isSafeInteger(due)){
+    lines.push('',t('รอยืนยันราคาค่าบริการ','Price pending confirmation'));
+    if(stay.paid_cents>0)lines.push(t('รับชำระแล้ว ','Paid ')+money(stay.paid_cents));
+    return [...lines,...signOff].join('\n');
+  }
   if(!Number.isSafeInteger(total))return [...lines,...signOff].join('\n');
   const extras=(stay.extra_charges||[]).filter(x=>!x.voided_at).reduce((n,x)=>n+x.amount_cents,0);
   const boarding=total-extras;
@@ -64,15 +74,16 @@ export function stayLineText(stay,en=false){
   if(extras>0)lines.push(t('ค่าบริการอื่น ๆ ','Other services ')+money(extras));
   if(!extended||extras||before.total_cents||total!==added)lines.push('',t('ยอดรวมทั้งหมด ','Total ')+money(total));
   const paid=stay.paid_cents??(stay.payments||[]).reduce((n,x)=>n+x.amount_cents,0);
-  if(paid>0)lines.push(t('ชำระแล้ว ','Paid ')+money(paid));
+  const deposit=pending&&!stay.payments?.some(x=>x.payment_method==='advance');
+  if(paid>0||pending)lines.push((deposit?t('รับมัดจำแล้ว ','Deposit received '):t('ชำระแล้ว ','Paid '))+money(paid));
   if(Number.isSafeInteger(due))lines.push(due>0?t('ยอดคงเหลือที่ต้องชำระ ','Balance due ')+money(due):t('ไม่มียอดค้างชำระ','No outstanding balance'));
   lines.push(...signOff);
   return lines.join('\n');
 }
 
-export function linePreview(node,text,en){
+export function linePreview(node,text,en,booking=false){
   const panel=node('details');
-  const label=en?'Stay summary for LINE':'สรุปการเข้าพักสำหรับส่ง LINE';
+  const label=booking?(en?'Booking summary for LINE':'สรุปการจองสำหรับส่ง LINE'):en?'Stay summary for LINE':'สรุปการเข้าพักสำหรับส่ง LINE';
   const toggle=node('summary',label);
   toggle.style.cssText='cursor:pointer;padding:12px 14px;border-radius:14px;background:#305d49;color:white;font-weight:600';
   const preview=node('textarea');
