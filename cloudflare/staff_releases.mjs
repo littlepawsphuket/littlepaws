@@ -1,6 +1,12 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
   {
+    version:'1.4.1',
+    fixes:[
+      ['เลือกเวลารับกลับที่เร็วขึ้นในหน้าต่อวันพัก Stay Pass แล้วตรวจยอดและโควตาก่อนยืนยันได้','Review an earlier pickup directly from the Stay Pass extension form before confirming charges and credits.']
+    ]
+  },
+  {
     version:'1.4.0',
     features:[
       ['ดูและคัดลอกสรุปการจองพร้อมวันนัดและยอดคงเหลือเพื่อส่งทาง LINE จากหน้ารายละเอียดการจอง','Preview and copy booking dates and balances for LINE from booking details.']

@@ -1,4 +1,4 @@
-export function passExtensionUi({root,node,api,money,en,writes,stay,applyToBalance=false,onSaved,onBack}){
+export function passExtensionUi({root,node,api,money,en,writes,stay,applyToBalance=false,onEarlier,onSaved,onBack}){
  const t=(th,eng)=>en?eng:th,days=value=>(value/4).toLocaleString(en?'en-GB':'th-TH',{maximumFractionDigits:2});
  const existing=!!stay.pricing?.stay_pass;
  const form=Object.assign(node('form'),{className:'stay-extension-form sp-extension'});
@@ -7,13 +7,13 @@ export function passExtensionUi({root,node,api,money,en,writes,stay,applyToBalan
  const button=(th,eng)=>Object.assign(node('button',t(th,eng)),{type:'button'});
  const result=wide('section'),status=node('p'),cards=wide('section');
  status.setAttribute('role','status');result.setAttribute('aria-live','polite');
- form.append(node('h3',applyToBalance?t('ใช้พาสกับยอดค้าง','Apply pass to balance'):t('ต่อวันเข้าพัก · Stay Pass','Extend stay · Stay Pass')),
-  node('p',applyToBalance?t('ใช้โควตาแทนค่าพักส่วนที่ต่อเพิ่มและยังค้างชำระเท่านั้น วันรับกลับและยอดที่รับเงินแล้วจะคงเดิม','Use credits only for unpaid extension time. Pickup and past payments stay unchanged.'):t('คงยอดเดิม ใช้โควตาที่เลือกเฉพาะช่วงที่ต่อเพิ่ม ส่วนที่เกินคิดตามราคาปกติของน้องแต่ละตัว','Keep the original total. Selected credits cover only the extension. Extra time is billed at each dog’s saved regular rate.')));
+ form.append(node('h3',applyToBalance?t('ใช้พาสกับยอดค้าง','Apply pass to balance'):existing&&onEarlier?t('ปรับวันและเวลารับกลับ · Stay Pass','Change pickup · Stay Pass'):t('ต่อวันเข้าพัก · Stay Pass','Extend stay · Stay Pass')),
+  node('p',applyToBalance?t('ใช้โควตาแทนค่าพักส่วนที่ต่อเพิ่มและยังค้างชำระเท่านั้น วันรับกลับและยอดที่รับเงินแล้วจะคงเดิม','Use credits only for unpaid extension time. Pickup and past payments stay unchanged.'):existing&&onEarlier?t('เลือกเวลาที่เร็วขึ้นหรือช้าลง แล้วตรวจยอดก่อนยืนยัน ใช้บัตรเพิ่มเฉพาะกรณีต่อเวลา','Choose an earlier or later pickup and review before saving. Extra passes only apply to extensions.'):t('คงยอดเดิม ใช้โควตาที่เลือกเฉพาะช่วงที่ต่อเพิ่ม ส่วนที่เกินคิดตามราคาปกติของน้องแต่ละตัว','Keep the original total. Selected credits cover only the extension. Extra time is billed at each dog’s saved regular rate.')));
  function field(label,props,tag='input'){
   const wrap=node('label',label),element=Object.assign(node(tag),props);
   wrap.append(element);fields.append(wrap);return element;
  }
- const date=field(t('วันรับกลับใหม่','New pickup date'),{type:'date',required:true,min:stay.checkout,value:stay.checkout});
+ const date=field(t('วันรับกลับใหม่','New pickup date'),{type:'date',required:true,min:existing&&onEarlier&&!applyToBalance?stay.checkin:stay.checkout,value:stay.checkout});
  const time=field(t('เวลารับกลับใหม่','New pickup time'),{type:'time',required:true,value:stay.pricing?.checkout_time||stay.intake?.pickup_time||''});
  cards.classList.add('sp-pass-choices');
  if(applyToBalance){
@@ -33,7 +33,7 @@ export function passExtensionUi({root,node,api,money,en,writes,stay,applyToBalan
  amount.parentElement.className='extension-wide';
  const day=field(t('วันที่ชำระ','Payment date'),{type:'date'}),clock=field(t('เวลาชำระ','Payment time'),{type:'time'});
  summary.className='extension-wide sp-amount-summary';summary.setAttribute('aria-live','polite');fields.append(summary);
- const reason=field(applyToBalance?t('เหตุผล','Reason'):t('เหตุผลการต่อวันพัก','Reason for extension'),{required:true,maxLength:500,rows:2},'textarea');
+ const reason=field(applyToBalance?t('เหตุผล','Reason'):t('เหตุผลที่ปรับวันหรือเวลา','Reason for change'),{required:true,maxLength:500,rows:2},'textarea');
  reason.parentElement.className='extension-wide';
  if(applyToBalance)reason.value=t('ใช้พาสแทนค่าพักส่วนที่ต่อเพิ่ม','Apply pass to unpaid extension');
  const actions=Object.assign(node('div'),{className:'record-actions extension-wide'});
@@ -155,6 +155,13 @@ export function passExtensionUi({root,node,api,money,en,writes,stay,applyToBalan
   if(loading||pending)return;
   const extra=allocation;
   invalidate();
+  if(existing&&onEarlier&&!applyToBalance&&date.reportValidity()&&time.reportValidity()){
+   const original=stay.pricing?.checkout_time||stay.intake?.pickup_time;
+   const chosen=date.value+'T'+time.value.slice(0,5);
+   const planned=stay.checkout+'T'+(original||'').slice(0,5);
+   if(chosen<planned)return onEarlier({checkout:date.value,checkoutTime:time.value.slice(0,5),reason:reason.value});
+   if(chosen===planned){status.textContent=t('กรุณาเลือกวันหรือเวลาที่ต่างจากนัดเดิม','Choose a different pickup date or time.');return;}
+  }
   if(![date,time,...choices.map(v=>v.cap)].every(el=>el.reportValidity()))return;
   // An omitted selection would automatically use the linked pass again.
   const input={stayId:stay.id,checkout:date.value,checkoutTime:time.value,passSelections:selectedCards()};

@@ -27,3 +27,22 @@ const cashRows=sqlite.prepare('SELECT COUNT(*) n FROM transactions').get().n;quo
 assert.equal(sqlite.prepare('PRAGMA foreign_key_check').all().length,0);
 console.log('Shortening passed: read-only quote, exact original-lot restoration, active stay retained, immutable original, rollback/replay, extension after shortening and repeated adjustment sequence, no double return at actual checkout, mixed cash refund review without money movement.');
 export {fixture,clock};
+
+// Exhausted pass with a cash extension. Move pickup on the day itself.
+const sameDay=await fixture({quantity:15,startDay:'2027-08-02',startTime:'08:00'});
+const later={stayId:sameDay.stayId,checkout:'2027-08-20',checkoutTime:'15:00',passSelections:[]};
+const plan=await quotePassExtension(db,later,actor,new Date("2027-08-02T02:00:00Z"));
+assert.equal((await confirmPassExtension(db,{...later,key:key(),quoteHash:plan.quote_hash,reason:'Extend without top-up'},actor,new Date("2027-08-02T02:00:00Z"))).status,'saved');
+const atNoon=new Date('2027-08-20T12:23:00+07:00');
+const earlier={stayId:later.stayId,checkout:later.checkout,checkoutTime:'14:00'};
+const review=await quotePassShortening(db,earlier,actor,atNoon);
+assert.equal(review.old_checkout_time,'15:00');
+assert.equal(review.old_total_cents,140000);assert.equal(review.total_cents,130000);
+assert.equal(review.review.settlement.restored_units,0);
+const adjusted=await confirmPassShortening(db,{...earlier,key:key(),quoteHash:review.quote_hash,reason:'Earlier pickup',confirmed:true},actor,atNoon);
+assert.equal(adjusted.status,'saved');
+const current=sqlite.prepare("SELECT status,json_extract(intake,'$.pickup_time') pickup,agreed_total FROM stays WHERE id=?").get(earlier.stayId);
+assert.equal(current.status,'checked_in');
+assert.equal(current.pickup,'14:00');
+assert.equal(current.agreed_total*100,review.total_cents);
+console.log('Same-day pickup passed',review.old_total_cents,review.total_cents);
