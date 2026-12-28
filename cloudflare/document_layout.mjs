@@ -1,3 +1,4 @@
+import {contactHtml,parseSocial,socialMark} from './customer_social.mjs';
 import {customerAgreementText} from './customer_agreement.mjs';
 import {customerColors} from './customer_palette.mjs';
 import {customerDocumentCss} from './customer_document_theme.mjs';
@@ -201,13 +202,13 @@ export function documentHtml(doc) {
     footer{text-align:center;font-size:11px;margin-top:16px;color:var(--accent)}footer strong{display:block;font-size:13px}
     @page{size:A4;margin:11mm}@media print{body{background:#fff}main{padding:0}section.payments{break-inside:auto}}
     @media(max-width:470px){main{padding:12px}header{padding:13px}.address{font-size:9px}header h1{font-size:23px}}
-    ${format === "png" ? customerImageCss : ""}${customerDocumentCss}</style></head><body><main><header class="document-header"><div class="brand">${picture(doc.logo,"Little Paws","logo")}${doc.logo ? "" : "<span>Little Paws Homestay Phuket</span>"}</div>
+    ${format === "png" ? customerImageCss : ""}${customerDocumentCss}.contact-mark{vertical-align:-.28em}</style></head><body><main><header class="document-header"><div class="brand">${picture(doc.logo,"Little Paws","logo")}${doc.logo ? "" : "<span>Little Paws Homestay Phuket</span>"}</div>
     <div class="document-heading"><h1>${escape(advanceTitle||t[kind])}</h1></div><div class="document-meta">${state ? `<p class="status">${escape(state)}</p>` : ""}<div class="address">
     ${picture(doc.mascot,"","mascot")}<p>${escape(t.address1)}<br>${escape(t.address2)}<br>${escape(t.phone)}</p></div></div></header>
     <section class="facts agenda">${linked}${cell(t.checkin,day(doc.checkin)+(pricing?.checkin_time ? " · "+pricing.checkin_time : ""))}${cell(t.checkout,day(doc.checkout)+(pricing?.checkout_time ? " · "+pricing.checkout_time : ""))}
     ${cell(t.service,t[doc.service_type] || doc.service_type)}${cell(lang === "th" && doc.service_type === "monthly" ? "จำนวนเดือน" : t.duration,doc.charged_nights+" "+unit)}
     ${doc.actual_checkin_at ? cell(t.actualIn,stamp(doc.actual_checkin_at)) : ""}${doc.actual_checkout_at ? cell(t.actualOut,stamp(doc.actual_checkout_at)) : ""}
-    ${cell(t.customer,doc.customer)}${doc.contact ? cell(t.contact,doc.contact) : ""}</section>
+    ${cell(t.customer,doc.customer)}${doc.contact ? `<div class="fact"><small>${escape(t.contact)}</small><strong>${contactHtml(doc.contact,parseSocial,socialMark)}</strong></div>` : ""}</section>
     <section><h2>${escape(t.dogs)}</h2><ul class="dog-list">${dogRows}</ul></section>
     ${doc.note ? `<section><h2>${escape(t.note)}</h2><p class="memo">${escape(doc.note)}</p></section>` : ""}
     ${passBlock}${checkoutBlock}${priceBlock}${extensionBlock}${extraBlock}${totals}${paymentBlock}${kind === "stay" ? intakeSection(doc.intake,t,lang) : ""}

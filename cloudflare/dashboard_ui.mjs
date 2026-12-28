@@ -1,4 +1,4 @@
-export function dashboardScreen({stayDates,mountSectionTabs,translateLabel,node,results,baht,dateLabel,monthLabel,today,openStay,openCustomer,openTimeline,
+export function dashboardScreen({contactNode,stayDates,mountSectionTabs,translateLabel,node,results,baht,dateLabel,monthLabel,today,openStay,openCustomer,openTimeline,
   checkInBooking,viewBooking,checkout,discussionView,markDiscussionRead,setMode,activityIcon,onCareChange,onRendered}) {
   const colors = {"ค่าฝากเลี้ยง":"#24796b","อาหารและขนม":"#a54a4b","อุปกรณ์":"#3b6dab",
     "ทำความสะอาด":"#43804a","ค่าน้ำไฟ":"#a86818","การตลาด":"#8255a0","ค่ารักษาพยาบาล":"#a94d7b","เอกสาร":"#546779","อื่นๆ":"#846343"};
@@ -70,7 +70,7 @@ export function dashboardScreen({stayDates,mountSectionTabs,translateLabel,node,
         row.append(name,countdownBadge(due ? "กลับบ้านวันนี้" : "เหลือ "+dog.days_left+" วัน",due ? 0 : dog.days_left || null));
         const family=Object.assign(node('div'),{className:'overview-family'});
         family.append(owner,node('small',petCount(count)));
-        details.append(row,family,node("small",dog.contact || "ยังไม่มีช่องทางติดต่อ"));
+        details.append(row,family,contactNode("small",dog.contact || "ยังไม่มีช่องทางติดต่อ"));
       }else details.append(name);
       const open=button('',()=>openTimeline(dog.stay_id,{...dog,id:dog.dog_id,name:dog.dog},'record'),true);
       open.className='care-pet-portrait';open.setAttribute('aria-label',translateLabel('บันทึกกิจกรรม')+' · '+dog.dog);open.append(photo(dog));
@@ -200,7 +200,7 @@ export function dashboardScreen({stayDates,mountSectionTabs,translateLabel,node,
       actions.append(button("ดูการจอง",() => dog.source === "booking" ? viewBooking(dog.id) : openStay(dog.id),true,"calendar"),
         button("เช็กอิน",() => dog.source === "booking" ? checkInBooking(dog.id) : openStay(dog.id),false,"enter"));
       article.append(heading,family);
-      if (dog.contact) article.append(node("small",dog.contact));
+      if (dog.contact) article.append(contactNode("small",dog.contact));
       article.append(period,price,actions);
       list.append(article);
     }

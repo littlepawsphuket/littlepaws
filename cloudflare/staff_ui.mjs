@@ -1,4 +1,4 @@
-import {socialCss,parseSocial,socialPicker} from './customer_social.mjs';
+import {contactHtml,socialMark,socialCss,parseSocial,socialPicker} from './customer_social.mjs';
 import {stayLineText,linePreview} from './stay_line.mjs';
 import {cancellationButton} from './booking_cancel_ui.mjs';
 import {selfCheckin,guestCss} from './self_checkin.mjs';
@@ -532,6 +532,17 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   addCustomer.addEventListener("click", () => customerEditor());
 
   let pendingCustomer;
+  function contactNode(tag,value){
+    const el=node(tag);
+    el.innerHTML=contactHtml(value,parseSocial,socialMark);
+    return el;
+  }
+  function ownerContact(el,customer,includeName){
+    el.replaceChildren();
+    for(const part of [includeName&&customer.name,customer.owner_phone,customer.line_id&&contactNode('span',customer.line_id),!includeName&&customer.emergency_address]){
+      if(part)el.append(el.hasChildNodes()?' · ':'',part);
+    }
+  }
   function customerEditor(customer,onSaved = null) {
     const editing = Boolean(customer);
     const attempt = editing ? null : pendingCustomer;
@@ -548,7 +559,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       Object.assign(input, {maxLength:limit, required:field === "name",
         value:customer?.[field] ?? attempt?.[field] ?? ""});
       if(field==='line_id'){
-        social=socialPicker(node,input,parseSocial,document.documentElement.lang==='en');
+        social=socialPicker(node,input,parseSocial,document.documentElement.lang==='en',socialMark);
         form.append(social.box);continue;
       }
       if (field === "owner_phone") input.type = "tel";
@@ -929,7 +940,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(request.access_request)for(const item of [...form.children].slice(2))item.remove();
       if(request.registration){
         form.prepend(node('p',request.access_request?t('ขอลิงก์จองส่วนตัว · ไม่สร้างบัญชีใหม่','Private-link request · no new account'):t('ลูกค้าใหม่ · ข้อมูลรอตรวจสอบ','New family · information pending review')));
-        form.append(node('p','LINE · '+(request.line_id||'—')));
+        form.append(contactNode('p',request.line_id||'—'));
         for(const pet of request.pets||[]){const card=node('article');card.append(node('h4',pet.name+' · '+pet.size.toUpperCase()));if(pet.has_photo){const image=Object.assign(node('img'),{src:'/api/booking-requests/'+id+'/photo/'+pet.key,alt:pet.name,loading:'lazy'});image.style.cssText='width:110px;height:110px;object-fit:cover;border-radius:14px';card.append(image);}for(const [k,label] of [['vaccinated',t('วัคซีนพื้นฐาน','Core vaccines')],['rabies',t('วัคซีนพิษสุนัขบ้า','Rabies vaccine')],['flea_tick',t('ป้องกันเห็บหมัด','Flea & tick prevention')]])card.append(node('p',label+' · '+({yes:t('ได้รับแล้ว','Received'),no:t('ยังไม่ได้รับ','Not received'),unknown:t('ไม่แน่ใจ','Unknown')})[pet.profile.health_declarations?.[k]||'unknown']));card.append(node('small',t('ข้อมูลที่ผู้ปกครองแจ้ง กรุณาตรวจสอบก่อนรับเข้าพัก','Guardian-reported information. Review before accepting the stay.')));form.append(card);}
         contactVerified=Object.assign(node('input'),{type:'checkbox'});const label=node('label',t('ตรวจข้อมูลและติดต่อยืนยันผู้ปกครองแล้ว','I reviewed the details and verified the guardian through their contact channel'));label.prepend(contactVerified);form.append(label);
       }
@@ -1028,10 +1039,10 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           }
 
           const facts=Object.assign(node("dl"),{className:"record-facts"});
-          const social=parseSocial(customer.line_id);
-          for (const [label,value] of [["โทร",customer.owner_phone], [social.channel||"Line ID / Facebook",social.name],
+          const social=customer.line_id?contactNode("dd",customer.line_id):null;
+          for (const [label,value] of [["โทร",customer.owner_phone], [document.documentElement.lang==='en'?'Contact channel':'ช่องทางติดต่อ',social],
             ["ที่อยู่ฉุกเฉิน",customer.emergency_address], ["หมายเหตุ",customer.note]]) {
-            if(value){const fact=node("div");fact.append(node("dt",label),node("dd",value));facts.append(fact);}
+            if(value){const fact=node("div");fact.append(node("dt",label),value===social?social:node("dd",value));facts.append(fact);}
           }
           if(facts.childElementCount)customerContent.append(facts);
           const addDog = Object.assign(node("button", "เพิ่มสุนัข",'plus'), {type:"button"});
@@ -1559,7 +1570,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
           const data=await response.json();
           if (controller.signal.aborted || call !== dogRequestId) return;
           available=data.dogs;
-          ownerFacts.textContent=[data.customer.owner_phone,data.customer.line_id,data.customer.emergency_address].filter(Boolean).join(" · ");
+          ownerContact(ownerFacts,data.customer,false);
         }
         else if (!booking || response.status !== 404) throw Error();
       } catch {
@@ -1979,7 +1990,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     reportTools.checkin(dogInfo,booking.customer_id||draft?.customerId,controller.signal);
     fetch("/api/customers/"+(booking.customer_id || draft.customerId),{signal:controller.signal}).then(response=>response.ok?response.json():null).then(data=>{
       if(data && !controller.signal.aborted){
-        ownerInfo.textContent=[data.customer.name,data.customer.owner_phone,data.customer.line_id].filter(Boolean).join(" · ");
+        ownerContact(ownerInfo,data.customer,true);
         for(const row of dogInfo.children){const dog=data.dogs.find(dog=>String(dog.id)===row.dataset.dogId);if(dog){row.querySelector("strong").textContent=dog.name;row.querySelector("img").alt=dog.name;}}
       }
     }).catch(()=>{});
@@ -3712,7 +3723,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         recordFacts(data,service,unit),recordAmounts([["ยอดรวม",data.total_cents],["รับชำระแล้ว",data.paid_cents],["ยอดคงเหลือ",data.balance_cents]]));
       const lineEnglish=document.documentElement.lang==='en';
       bookingContent.append(linePreview(node,stayLineText(data,lineEnglish,true),lineEnglish,true));
-      if(data.contact)bookingContent.append(Object.assign(node("p",data.contact),{className:"record-contact"}));
+      if(data.contact)bookingContent.append(Object.assign(contactNode("p",data.contact),{className:"record-contact"}));
       if(data.pricing||data.stay_pass)bookingContent.append(pricingBreakdown(data));
       if (!data.stay_id && data.status === "pending") bookingContent.append(bookingActions(data));
       if (data.stay_id) {
@@ -3971,7 +3982,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   const reports = reportScreen({translateLabel,node,results,message,today:() => parts.format(new Date()),
     reload:() => load(true),isActive:() => selected === "reports",canExport,back:() => setMode("settings"),
     openRecord:({type,id}) => ({stay:showStay,booking:showBooking,customer:showCustomer,transaction:ledger.open})[type](id)});
-  const dashboard = dashboardScreen({stayDates,mountSectionTabs,translateLabel,node,results,baht,today:() => parts.format(new Date()),
+  const dashboard = dashboardScreen({contactNode,stayDates,mountSectionTabs,translateLabel,node,results,baht,today:() => parts.format(new Date()),
     dateLabel:(day,weekday) => displayDate(day,weekday),
     monthLabel:(month) => calendarMonth.format(new Date(month+"-01T00:00:00Z")),
     openStay:showStay,openCustomer:showCustomer,openTimeline:showCareTimeline,discussionView:careDiscussion,markDiscussionRead,viewBooking:showBooking,setMode,activityIcon:careIcon,onCareChange:()=>load(true),onRendered:()=>desk.dashboard(results),
@@ -4304,7 +4315,7 @@ export function outstandingPage(isAdmin = false,canExport = false,theme = "class
     </dialog>
     ${staffFooter(language)}
     <style nonce="${nonce}">${bookingExtraCss}${settingsRecordsCss}.extension-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.extension-fields>label{min-width:0;max-width:100%}.extension-fields input,.extension-fields textarea{box-sizing:border-box;max-width:100%;min-width:0;width:100%}.extension-fields input[type=checkbox]{width:24px;height:24px;margin-right:10px}.extension-wide{grid-column:1/-1}.stay-extension-form{min-width:0;overflow-wrap:anywhere}.sp-pass-metrics{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;background:var(--card,#FFF8EF);border:1px solid var(--border,#E6C6A0);border-radius:16px}.sp-pass-metrics dt{font-size:.875rem;color:var(--text,#4A2915);min-width:0}.sp-pass-metrics dd{margin:0;text-align:right;font-weight:650;min-width:0;overflow-wrap:anywhere}.sp-pass-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin:16px 0}.sp-pass-choices>h4,.sp-pass-choices>p,.sp-pass-choices>button{grid-column:1/-1}.sp-pass-choices article.card{margin:0;padding:16px;border:1px solid var(--border,#E6C6A0);border-radius:18px;background:var(--card,#FFF8EF);box-shadow:0 4px 12px #4a29150b}.sp-pass-choice,.sp-pass-choices article>label:first-child{display:flex;align-items:center;gap:10px;font-weight:650}.sp-pass-choices input[type=checkbox]{width:22px!important;height:22px;flex:0 0 22px;accent-color:#80502D}.sp-pass-choices article>label+label{display:grid;gap:6px;margin-top:12px;font-size:.875rem}.sp-pass-choices input[type=number]{width:100%;box-sizing:border-box;min-height:44px}${careReportCss}${staffReportCss}${staffDeskCss}${guestCss}</style>
-    <script nonce="${nonce}">const parseSocial=${parseSocial.toString()},socialPicker=${socialPicker.toString()};const stayLineText=${stayLineText.toString()};const linePreview=${linePreview.toString()};const cancellationButton=${cancellationButton.toString()};const selfCheckin=${selfCheckin.toString()};const reportDateText=${reportDateText.toString()};const displayDate=(${createDisplayDate.toString()})(document.documentElement.lang);(${installStaffNavigation.toString()})();(${installCustomerDirectory.toString()})();(${uiFunction("main",main,language)})(${JSON.stringify(uiValues(intakeGroups,language))},${uiFunction("couponScreen",couponScreen,language)},${uiFunction("settingsScreen",settingsScreen,language)},${uiFunction("ledgerScreen",ledgerScreen,language)},${uiFunction("dashboardScreen",dashboardScreen,language)},${uiFunction("reportScreen",reportScreen,language)},${applyStaffTheme.toString()},${JSON.stringify(uiValues(themes,language))},${JSON.stringify(uiValues(ledgerKinds,language))},${JSON.stringify(ledgerCategories)},${canExport},${installCarePhotoViewer.toString()},${uiFunction("accountScreen",accountScreen,language)},${uiFunction("backupScreen",backupScreen,language)},${storedArchive.toString()},${JSON.stringify(language==="en" ? fixedUiLabels : {})},${overnightPricing.toString()},${prepareActivityVideo.toString()},${uploadActivityFile.toString()},${staffCheckoutAction.toString()},
+    <script nonce="${nonce}">const contactHtml=${contactHtml.toString()},socialMark=${socialMark.toString()},parseSocial=${parseSocial.toString()},socialPicker=${socialPicker.toString()};const stayLineText=${stayLineText.toString()};const linePreview=${linePreview.toString()};const cancellationButton=${cancellationButton.toString()};const selfCheckin=${selfCheckin.toString()};const reportDateText=${reportDateText.toString()};const displayDate=(${createDisplayDate.toString()})(document.documentElement.lang);(${installStaffNavigation.toString()})();(${installCustomerDirectory.toString()})();(${uiFunction("main",main,language)})(${JSON.stringify(uiValues(intakeGroups,language))},${uiFunction("couponScreen",couponScreen,language)},${uiFunction("settingsScreen",settingsScreen,language)},${uiFunction("ledgerScreen",ledgerScreen,language)},${uiFunction("dashboardScreen",dashboardScreen,language)},${uiFunction("reportScreen",reportScreen,language)},${applyStaffTheme.toString()},${JSON.stringify(uiValues(themes,language))},${JSON.stringify(uiValues(ledgerKinds,language))},${JSON.stringify(ledgerCategories)},${canExport},${installCarePhotoViewer.toString()},${uiFunction("accountScreen",accountScreen,language)},${uiFunction("backupScreen",backupScreen,language)},${storedArchive.toString()},${JSON.stringify(language==="en" ? fixedUiLabels : {})},${overnightPricing.toString()},${prepareActivityVideo.toString()},${uploadActivityFile.toString()},${staffCheckoutAction.toString()},
     ${stayPassPreview && isAdmin ? passCheckoutUi.toString() : "null"},${stayPassPreview && isAdmin && passCheckoutWrites},
     ${stayPassPreview && isAdmin ? passExtensionUi.toString() : "null"},${stayPassPreview && isAdmin && passExtensionWrites},${renderFamilySummary.toString()},${mountSectionTabs.toString()},${bookingExtraPanel.toString()},${linkExpiryDisplay.toString()},${stayPassPreview && isAdmin ? bookingPassControls.toString() : "null"},${stayPassPreview && isAdmin && passBookingWrites},${stayPassPreview && isAdmin ? passShorteningUi.toString() : "null"},${stayPassPreview && isAdmin ? pendingPassChangeUi.toString() : "null"},${isAdmin ? familyLinkControls.toString() : "null"},${deliverCareBatch.toString()},(${staffCareReports.toString()})(${careReportCard.toString()}),(${staffDesk.toString()})())</script><script nonce="${nonce}">(${installStaffGoogleAdmin.toString()})();(${installCustomerAdvances.toString()})();(${staffFamilyExperienceUi.toString()})();(${installDailyCare.toString()})(${mountDailyPlanEditor.toString()},${mountDailyCareBoard.toString()});(${installCareCopyAssistant.toString()})();</script>${requiredFieldsMarkup(nonce)}</body></html>`,language), {
     headers: {

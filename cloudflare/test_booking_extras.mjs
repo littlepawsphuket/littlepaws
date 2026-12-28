@@ -75,8 +75,9 @@ const extensions=[
  {before:{checkout:today,time:'14:00'},after:{checkout:tomorrow,time:'15:00'},added_cents:50000}
 ];
 for(const lang of ['th','en'])for(const format of ['png','html']){
- const output=documentHtml({...active,kind:'booking',format,lang,theme:'classic',dogs:[],contact:'',
+ const output=documentHtml({...active,kind:'booking',format,lang,theme:'classic',dogs:[],contact:'0800000000 / A & B (Facebook)',
    pricing:{...active.pricing,checkout_time:'18:00',extensions}});
+ assert(output.includes('aria-label="Facebook"') && output.includes('A &amp; B') && !output.includes('(Facebook)'));
  assert(!output.includes('07:13'));
  assert(output.includes('14:00') && !output.includes('15:00'));
  assert(output.split('18:00').length>=3);

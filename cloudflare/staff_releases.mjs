@@ -1,6 +1,12 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
   {
+    version:'1.5.1',
+    fixes:[
+      ['แสดงไอคอน LINE และ Facebook หน้าชื่อบัญชีในหน้าพนักงานและเอกสาร','Staff screens and documents now show LINE and Facebook icons before account names.']
+    ]
+  },
+  {
     version:'1.5.0',
     features:[
       ['แตะเลือก LINE หรือ Facebook ก่อนใส่ชื่อในข้อมูลลูกค้า ระบบเลือกช่องทางให้เมื่อข้อมูลเดิมระบุไว้','Choose LINE or Facebook before entering a customer contact. Existing channel labels are recognized automatically.']
