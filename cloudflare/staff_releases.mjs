@@ -1,6 +1,12 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
   {
+    version:'1.6.0',
+    features:[
+      ['แสดงประกาศความเป็นส่วนตัวก่อนเซ็นเช็กอิน พร้อมเก็บฉบับที่แสดงไว้กับข้อตกลง','Check-in now displays a privacy notice before signing and saves it with the agreement.']
+    ]
+  },
+  {
     version:'1.5.1',
     fixes:[
       ['แสดงไอคอน LINE และ Facebook หน้าชื่อบัญชีในหน้าพนักงานและเอกสาร','Staff screens and documents now show LINE and Facebook icons before account names.']

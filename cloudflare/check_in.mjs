@@ -3,7 +3,8 @@ import {bookingRewardRefunds,rewardRefundHandoff} from './rewards/precheckin_cas
 import {prepareServiceTerms,serviceTermsStatements,confirmVipQuote} from './rewards/service_terms.mjs';
 import {savedBoardingPrice,boardingPriceState,saveStayPrice,freezeLegacyPrice} from "./boarding_pricing.mjs";
 import {quoteCoupon, unchangedCoupon, couponCondition, saveCouponUse} from "./coupons.mjs";
-import terms, {intakeGroups} from "./stay_terms.mjs";
+import packets from './checkin_privacy.mjs';
+import {intakeGroups} from "./stay_terms.mjs";
 import {authorizedStaff, normalizePayment} from "./stay_payments.mjs";
 import {bookingValues, allDogsOwned} from "./booking_writes.mjs";
 import {bookingSnapshot, bookingWarnings} from "./booking_warnings.mjs";
@@ -53,7 +54,7 @@ export function normalizeIntake(value) {
 
 export function checkInTerms(language) {
   const lang = language === "en" ? "en" : "th";
-  return {language:lang, terms:terms[lang], version:terms.versions[lang]};
+  return packets[lang];
 }
 
 export function checkInValues(form, now = new Date()) {
@@ -61,7 +62,7 @@ export function checkInValues(form, now = new Date()) {
   const {language,version,signature,accepted,revision,arrivalDay,arrivalTime,pickupTime,
     amountCents,expectedBalance,paymentDate,receivedTime,key} = form;
   if (accepted !== true || (language !== "th" && language !== "en") ||
-      version !== terms.versions[language] || !hasSignature(signature)) return {status:"consent_required"};
+      version !== packets[language].version || !hasSignature(signature)) return {status:"consent_required"};
   if (!validDay(arrivalDay) || arrivalDay > signedAt.slice(0,10) || typeof arrivalTime !== "string" ||
       !timePattern.test(arrivalTime) || typeof pickupTime !== "string" || (pickupTime && !timePattern.test(pickupTime)) ||
       !Number.isSafeInteger(amountCents) || amountCents < 0 || !Number.isSafeInteger(expectedBalance) ||
@@ -80,8 +81,8 @@ export function checkInValues(form, now = new Date()) {
 export function consentInsert(db, marker, checkIn) {
   return db.prepare(`INSERT INTO stay_consents(stay_id,customer_id,customer_name,signed_at,terms,signature,signed_language,terms_en)
     SELECT s.id,s.customer_id,c.name,?,?,?,?,? FROM stays s JOIN customers c ON c.id=s.customer_id
-    WHERE s.create_key=?`).bind(checkIn.signedAt,JSON.stringify(terms.th),JSON.stringify(checkIn.signature),
-    checkIn.language,JSON.stringify(terms.en),marker);
+    WHERE s.create_key=?`).bind(checkIn.signedAt,JSON.stringify(packets.th.terms),JSON.stringify(checkIn.signature),
+    checkIn.language,JSON.stringify(packets.en.terms),marker);
 }
 
 export function paymentInsert(db, marker, checkIn) {

@@ -76,6 +76,17 @@ try{
       assert.ok(await scroller.evaluate(el=>el.clientHeight>0&&el.scrollHeight>el.clientHeight));
       const terms=modal.locator('.checkin-terms details');
       await terms.waitFor();
+      const privacy=modal.locator('.checkin-privacy');
+      if(language==='en'){
+        for(const lang of ['th','en']){
+          await modal.locator('.terms-language-switch button').nth(lang==='th'?0:1).click();
+          await privacy.waitFor();
+          assert.equal(await modal.locator('.checkin-acknowledgement').textContent(),checkInTerms(lang).terms.acknowledgement);
+        }
+      }
+      assert.match(await privacy.innerText(),/PDPA/);
+      assert.equal(await privacy.locator('li').count(),5);
+      assert.equal(await privacy.locator('input').count(),0);
       assert.ok(await terms.evaluate(el=>el.scrollHeight<=el.clientHeight+1));
       if(engine==='chromium'&&width===810){
         const touch=await page.context().newCDPSession(page);

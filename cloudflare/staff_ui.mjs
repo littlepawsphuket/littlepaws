@@ -2135,7 +2135,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     termsBox.append(languageLabel,languageButtons,termsContent);
 
     const accept = Object.assign(node("input"),{type:"checkbox",required:true});
-    const acknowledgement = node("span","ลูกค้ารับทราบและยอมรับข้อตกลง");
+    const acknowledgement = node("span");
     const acceptLabel = Object.assign(node("label"),{className:"care-share-opt-in checkin-acknowledgement"});
     acceptLabel.append(accept,acknowledgement);
     const signatureArea = node("section");
@@ -2234,8 +2234,6 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       termsVersion = null;
       accept.checked = false;
       clearSignature();
-      acknowledgement.textContent = lang === "en" ? "I have read and accept the boarding terms."
-        : "ลูกค้ารับทราบและยอมรับข้อตกลง";
       submit.disabled = true;
       termsContent.replaceChildren(node("p","กำลังโหลดข้อตกลง…"));
       try {
@@ -2243,16 +2241,20 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if (!response.ok) throw Error();
         const data = await response.json();
         if (request !== termsRequest || controller.signal.aborted) return;
+        if (!data.terms.acknowledgement) throw Error();
+        acknowledgement.textContent = data.terms.acknowledgement;
         termsVersion = data.version;
         const details = node("details");
         details.open = true;
         details.append(node("summary",data.terms.title),node("p",data.terms.business),node("p",data.terms.intro));
+        const privacy = node("section");
+        privacy.className = "checkin-privacy";
         for (const section of data.terms.sections) {
           const list = node("ul");
           for (const item of section.items) list.append(node("li",item));
-          details.append(node("h4",section.heading),list);
+          (section.privacyRevision ? privacy : details).append(node("h4",section.heading),list);
         }
-        termsContent.replaceChildren(details);
+        termsContent.replaceChildren(details,privacy);
         submit.disabled = Boolean(passContract&&passContract.status!=="ready");
       } catch {
         if (!controller.signal.aborted && request === termsRequest) {

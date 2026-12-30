@@ -158,7 +158,7 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
       main.scrollTop+=dest.top-box.top-Math.max(8,(box.height-dest.height)/2);
     };
     const canvas=signature.querySelector('canvas');
-    const jump=button(t('ไปที่ช่องยอมรับและเซ็นชื่อ ↓','Go to agreement and signature ↓'),()=>reveal(acceptLabel),'secondary');
+    const jump=button(t('ข้อมูลส่วนบุคคลและลายเซ็น ↓','Privacy and signature ↓'),()=>reveal(terms.querySelector('.checkin-privacy')||terms),'secondary');
     const onAccept=()=>{
       msg.textContent='';
       if(accept.checked)reveal(canvas);
