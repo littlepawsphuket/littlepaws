@@ -1,4 +1,3 @@
-import {petFrame} from './pet_frame.mjs';
 import {publishedReports,careReportCss,careReportCard} from './care_report_card.mjs';
 import {familyFeed,familyNavigation,familyCss,familyPath,stayFamilySql} from './family_timeline.mjs';
 import {mountMedals,medalCss} from './medal_ui.mjs';
@@ -238,7 +237,7 @@ async function timeline(env, token, url, printable = false, feed = null) {
     body{margin:0;background:#f2f7f3;color:#203c30;font:1rem/1.5 "Little Paws Sukhumvit","Sukhumvit Set",system-ui,sans-serif}
     main{max-width:52rem;margin:auto;padding:1.15rem}header,article{background:#fff;border:1px solid #c9ded2;border-radius:1rem;padding:1rem}
     .profile-heading{display:flex;align-items:center;gap:.85rem;margin-top:.65rem}
-    .profile{flex:none;width:5rem;height:5rem;object-fit:cover;border-radius:1rem}
+    .profile{flex:none;width:5rem;height:5rem;object-fit:cover;border-radius:50%}
     h1,h3{margin:.25rem 0;overflow-wrap:anywhere}nav{display:flex;gap:.4rem;overflow:auto;padding:.65rem 0}
     h1{font-size:clamp(1.5rem,5vw,2rem);line-height:1.25}.section-label{color:#155747}
     a{color:#155747}nav a{flex:none;padding:.45rem .75rem;border-radius:2rem;background:#fff;text-decoration:none}
@@ -255,7 +254,7 @@ async function timeline(env, token, url, printable = false, feed = null) {
       .photos img{width:auto;max-width:100%;height:auto;max-height:115mm}
     }
     ${printable ? "" : careGalleryCss+interactionCss+customerThemeCss(theme)+(rewards?rewardsTimelineCss:"")+compactTimelineCss+timelineHeaderCss+customerBrandCss+journalCss+timelineVideoCss+routeCss+medalCss}
-    ${feed?familyCss:""}${reports.length?careReportCss:""}body img.profile,body .family-switch img{${petFrame}}</style><body${printable?'':' data-journal data-customer-brand data-theme="'+theme+'"'}${rewards?.theme?' class="rewards-'+(rewards.tier==='vip'?'vip':'member')+'-timeline"':''}><main>${printable ? `<header><strong>Little Paws Homestay Phuket</strong><div class="profile-heading">${profile}<div><span class="section-label">${title}</span><h1>${escape(link.name)}</h1></div></div></header>` : timelineHeader({name:link.name,profile,route,pageRoute,petQuery,language:lang,day,pdf:pdf?`<a href="#journal-keepsake">${en?"Save memories":"เก็บความทรงจำ"}</a>`:"",familyEntry,pickupEntry,rewards,medalEntry:family?medalShortcut(lang,achievements[0]?.medals):''})+(feed?familyNavigation(feed,escape,en):"")+journal.reading+journal.review+timelineRewardsMarkup(rewards?{...rewards,badge:false,welcome:false}:null,lang)}${printable?"":journal.cover+journeyPanel(link,today,lang,achievements[0]?.medals)+journal.story}${controls}
+    ${feed?familyCss:""}${reports.length?careReportCss:""}</style><body${printable?'':' data-journal data-customer-brand data-theme="'+theme+'"'}${rewards?.theme?' class="rewards-'+(rewards.tier==='vip'?'vip':'member')+'-timeline"':''}><main>${printable ? `<header><strong>Little Paws Homestay Phuket</strong><div class="profile-heading">${profile}<div><span class="section-label">${title}</span><h1>${escape(link.name)}</h1></div></div></header>` : timelineHeader({name:link.name,profile,route,pageRoute,petQuery,language:lang,day,pdf:pdf?`<a href="#journal-keepsake">${en?"Save memories":"เก็บความทรงจำ"}</a>`:"",familyEntry,pickupEntry,rewards,medalEntry:family?medalShortcut(lang,achievements[0]?.medals):''})+(feed?familyNavigation(feed,escape,en):"")+journal.reading+journal.review+timelineRewardsMarkup(rewards?{...rewards,badge:false,welcome:false}:null,lang)}${printable?"":journal.cover+journeyPanel(link,today,lang,achievements[0]?.medals)+journal.story}${controls}
     ${cards}${printable?(cards?"":`<p>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`):`<p data-journal-empty${entries.some(e=>day==='all'||e.recorded_at.slice(0,10)===day)?' hidden':''}>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`}
     ${printable?"":journal.end.replace('<div class="journal-actions">','<div class="journal-actions">'+pdf)+journal.manifest}
     ${hours === 0 ? '' : `<footer>${linkExpiryDisplay(hours,en ? "en" : "th")}</footer>`}
