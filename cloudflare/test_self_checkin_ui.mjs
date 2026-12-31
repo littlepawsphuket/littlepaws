@@ -48,6 +48,11 @@ try{
     checkout:new Date(Date.now()+55*3600000).toISOString().slice(0,10),service_type:'overnight',charged_nights:2,
     total_cents:80000,paid_cents:80000-balance,balance_cents:balance,discount_cents:0,cloud_revision:null,
     stay_pass:balance?null:{status:'ready',quote_hash:'demo',credit_units:8,cash_cents:0,deposit_cents:0,balance_cents:0,pass_number:'DEMO'}};
+    if(balance===60000){
+      b.dogs[0].nightly_rate_cents=42000;
+      b.discount_cents=4000;
+      b.pricing={service:'overnight',base_days:2,base_cents:84000,fee_cents:0,extra_minutes:0,rewards:{tier:'vip',vip_discount_cents:4000}};
+    }
     if(balance!==80000)return window.startFixture(b);
     const day=offset=>new Date(Date.now()+(7+offset*24)*3600000).toISOString().slice(0,10);
     b.checkout=day(2);
@@ -66,6 +71,7 @@ try{
     assert.equal(await modal.locator('[aria-current=step] b').textContent(),String(i+1));
     assert.equal(await modal.locator('.intake-choice,.checkin-payment-grid,.lp-memory').count(),0);
     assert.ok(await modal.evaluate(m=>m.scrollWidth<=m.clientWidth+1&&m.querySelector('.guest-body').scrollWidth<=m.querySelector('.guest-body').clientWidth+1));
+    if(i>=2&&due===60000)assert.match(await modal.locator('.guest-bill').innerText(),/840.*VIP.*40.*800/s);
     if(process.env.PREVIEW&&width===820)await page.screenshot({path:process.env.PREVIEW+i+'.png'});
     if(i===1){
       await modal.locator('input[type=checkbox]').first().check();

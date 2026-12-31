@@ -37,6 +37,15 @@ assert.doesNotMatch(pendingPrice,/1,400|ยอดคงเหลือ|ไม่
 const checked=stayLineText({...booking,stay_id:3,scheduled_day:'2026-12-27',scheduled_time:'17:00',pickup_tracked:1,current_total_cents:50000,balance_cents:0},true,true);
 assert.match(checked,/Booking reference TEST01[\s\S]*27 Dec 2026 17:00[\s\S]*Total 500 THB[\s\S]*No outstanding balance/);
 assert.doesNotMatch(checked,/Deposit received/);
+const vipCase={...booking,pricing:{base_cents:40000,fee_cents:0,rewards:{tier:'vip',vip_discount_cents:2000}},paid_cents:0,total_cents:38000,current_total_cents:38000,due_cents:38000,balance_cents:38000,extra_charges:[]};
+for(const mode of [true,false]){
+  assert.match(stayLineText(vipCase,false,mode),/ค่าฝากก่อนส่วนลด 400 บาท.*\nส่วนลด Paws VIP .5%. −20 บาท\nค่าฝากหลังส่วนลด 380 บาท/s);
+  assert.doesNotMatch(stayLineText({...vipCase,pricing:{rewards:{tier:'vip',vip_discount_cents:0}}},true,mode),/VIP/);
+  const mixed={...vipCase,pricing:{...vipCase.pricing,fee_cents:10000},extra_charges:[{amount_cents:5000}],total_cents:53000,current_total_cents:53000,due_cents:43000,balance_cents:43000,paid_cents:10000};
+  assert.match(stayLineText(mixed,true,mode),/VIP discount .5%. −20 THB.*Late pickup 100 THB.*Other services 50 THB.*Total 530 THB.*430 THB/s);
+}
+const extendedVip={...vipCase,pricing:{rewards:{vip_discount_cents:4000},extensions:[{...entry,before:{...entry.before,total_cents:38000},added_cents:38000,vip_discount_cents:2000}]},total_cents:76000,current_total_cents:76000,due_cents:76000};
+assert.match(stayLineText(extendedVip),/Paws VIP ที่หักแล้ว 40 บาท.*ส่วนลดวันพักเพิ่ม 20 บาท.*ยอดรวมทั้งหมด 760 บาท/s);
 console.log(text);
 if(process.env.PLAYWRIGHT_MODULE){
   const {webkit}=await import(process.env.PLAYWRIGHT_MODULE);

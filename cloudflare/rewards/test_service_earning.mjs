@@ -59,6 +59,13 @@ export async function serviceTests(db){
  assert.equal((await saveBooking(db,null,{...quote.form,rewardsQuoteHash:'0'.repeat(64)},actor,true)).status,'conflict');
  saved=await saveBooking(db,null,{...quote.form,rewardsQuoteHash:quote.quote_hash},actor,true);assert.equal(saved.status,'created');
  const vipTerms=JSON.parse((await db.prepare('SELECT snapshot FROM rewards_service_agreements WHERE booking_id=?').bind(saved.id).first()).snapshot);assert.equal(vipTerms.tier,'vip');assert.equal(vipTerms.lines.reduce((n,l)=>n+l.cash_cents,0),399000);
+ const {additionalServiceTerms}=await import('./stay_changes.mjs');
+ const extension=additionalServiceTerms(vipTerms,{id:'test'},{charged_nights:3,total_cents:399000},{},
+  vipForm.dogs.map(d=>({id:d.id,nightly_rate_cents:d.rate})),
+  {quantity100:400,rows:vipForm.dogs.map(d=>({dog_id:d.id})),late_delta_cents:10000});
+ assert.equal(extension.discount,7000);
+ assert.equal(extension.added,143000);
+ assert.equal(extension.total,542000);
  assert(vipTerms.lines.every(l=>l.cash_cents===l.entitled_cents));
  // A fully-paid-after-checkout scenario earns only on the final cash receipt.
  await db.batch([db.prepare("INSERT INTO stays(id,customer_id,checkin,checkout,charged_nights,agreed_total,status,actual_checkout_at) VALUES(2,1,'2026-12-05','2026-12-08',3,3990,'completed','2026-12-08T03:00:00.000Z')"),db.prepare('INSERT INTO stay_dogs VALUES(2,3,40000),(2,5,40000),(2,4,60000)'),db.prepare('UPDATE appointments SET stay_id=2 WHERE id=?').bind(saved.id)]);

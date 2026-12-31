@@ -146,6 +146,9 @@ export function selfCheckin({signal,items,packed,terms,acceptLabel,accept,signat
     function bill(){
       const block=make('div','','guest-bill');
       const lines=[[t('ยอดสุทธิ','Total'),data.total],[t('ชำระแล้ว','Already paid'),data.paid],[t('คงเหลือ','Balance due'),data.due]];
+      if(Number.isSafeInteger(data.vip)&&data.vip>0){
+        lines.unshift([t('ยอดก่อนหัก VIP','Total before VIP'),data.total+data.vip],[t('ส่วนลด Paws VIP','Paws VIP discount'),-data.vip]);
+      }
       if(data.pass)block.append(make('p','Stay Pass · '+data.pass+t(' วัน',' days')));
       for(const [label,value] of lines){
         const row=make('div',label);row.append(make('strong',money(value)));block.append(row);

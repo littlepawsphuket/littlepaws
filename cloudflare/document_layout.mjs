@@ -128,8 +128,10 @@ export function documentHtml(doc) {
   const pass=doc.stay_pass||doc.pricing?.stay_pass,reward=doc.pricing?.rewards_redemption;
   const extraRows=(doc.extra_charges||[]).filter(r=>!r.voided_at),extraTotal=extraRows.reduce((n,r)=>n+r.amount_cents,0);
   const extraBlock=!doc.deposit&&extraRows.length?`<section><h2>${lang==='en'?'Charge breakdown':'รายละเอียดค่าใช้จ่าย'}</h2><p>${lang==='en'?'Boarding and late pickup after discounts':'ค่ารับฝากและค่ารับกลับล่าช้าหลังส่วนลด'} · ${escape(money(doc.boarding_cents??doc.total_cents-extraTotal))}</p>${extraRows.map(r=>`<p>${escape(r.name)} · ${escape(money(r.amount_cents))}</p>`).join('')}<p><strong>${lang==='en'?'Additional charges total':'รวมค่าใช้จ่ายเพิ่มเติม'} · ${escape(money(extraTotal))}</strong></p><p><strong>${lang==='en'?'Booking total':'ยอดรวม'} · ${escape(money(doc.total_cents))}</strong></p></section>`:'';
+  const vip=doc.pricing?.rewards?.vip_discount_cents||0;
   const totals = `<section class="facts amounts">${!doc.deposit ? cell((pass||reward)?(lang==='en'?'Cash-covered service total':'ค่าบริการส่วนที่ชำระเป็นเงิน'):t.total,balance === null && kind !== "stay" ? t.ratePending : money(doc.total_cents)) : ""}
-    ${!doc.deposit && doc.discount_cents ? cell(doc.pricing?.rewards?.vip_discount_cents?(lang==='en'?'Paws VIP discount':'ส่วนลด Paws VIP'):t.discount,money(doc.discount_cents)) : ""}
+    ${!doc.deposit && vip>0 ? cell(lang==='en'?'Paws VIP discount already applied':'ส่วนลด Paws VIP ที่หักแล้ว',money(vip)) : ""}
+    ${!doc.deposit && doc.discount_cents>vip ? cell(t.discount,money(doc.discount_cents-vip)) : ""}
     ${!doc.deposit && settled ? cell(t.paid,money(settled)) : ""}
     ${cell(doc.deposit ? t.balanceAtCheckin : t.due,balance === null ? "—" : money(balance))}</section>`;
   const pricing=doc.pricing;

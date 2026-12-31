@@ -1,5 +1,6 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
+  {version:'1.6.1',fixes:[['แยกส่วนลด Paws VIP ในสรุปการจอง การเข้าพัก ข้อความ LINE และเอกสาร','Show Paws VIP savings separately in booking and stay summaries, LINE messages and documents.']]},
   {
     version:'1.6.0',
     features:[

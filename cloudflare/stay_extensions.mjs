@@ -111,6 +111,11 @@ export async function extendStay(db,id,input,actor){
  const nextIntake={...stay.intake,pickup_time:quote.checkout_time};
  delete nextIntake.scheduled_pickup;
  const savedPrice={...quote.pricing,...(price?.rewards?{rewards:price.rewards}:{}),...(price?.rewards_redemption?{rewards_redemption:price.rewards_redemption}:{}),extensions:[...history,entry]};
+ const vipAdded=quote.reward_change?.added_discount_cents;
+ if(vipAdded>0){
+  entry.vip_discount_cents=vipAdded;
+  savedPrice.rewards={...price?.rewards,tier:'vip',vip_discount_cents:(price?.rewards?.vip_discount_cents||0)+vipAdded};
+ }
  const rewardGuard=rewardExtensionGuard(quote.reward_change,actor);
  const marker='EXISTS(SELECT 1 FROM stays WHERE id=? AND cloud_revision=?)';
  const discountUpdate=quote.reward_change?',discount_cents=COALESCE(discount_cents,0)+?':'';

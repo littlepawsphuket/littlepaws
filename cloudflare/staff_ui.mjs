@@ -2063,6 +2063,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(legacyPrice)p={...p,grandfathered:true,percent:0,fee_cents:0,base_cents:originalPrice.total+originalPrice.discount+originalPrice.rounding,rows:p.rows.map(row=>({...row,fee_cents:0}))};
       const raw=p.base_cents+p.fee_cents-originalPrice.discount;
       const total=legacyPrice ? originalPrice.total : Math.floor(Math.max(0,raw)/100)*100;
+      if(booking.pricing?.rewards)p.rewards=booking.pricing.rewards;
       booking.pricing=p;booking.service_type=source.service;booking.charged_nights=source.quantity100/100;
       booking.total_cents=total+extraCents;booking.balance_cents=Math.max(0,total+extraCents-(booking.paid_cents || 0));
       booking.rounding_cents=legacyPrice ? originalPrice.rounding : Math.max(0,raw)-total;
@@ -2286,7 +2287,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       },
       ready:()=>!!termsVersion&&priceValid,
       pets:()=>Array.from(dogInfo.querySelectorAll('.checkin-dog-summary-row'),row=>({name:row.querySelector('strong').textContent,src:row.querySelector('img').src})),
-      snapshot:()=>({...timingData(),customer:booking.customer,total:coupon?.total_cents??booking.total_cents,
+      snapshot:()=>({...timingData(),customer:booking.customer,vip:booking.pricing?.rewards?.vip_discount_cents,total:coupon?.total_cents??booking.total_cents,
         paid:booking.paid_cents||0,due:coupon?.balance_cents??booking.balance_cents,pass:passContract?.credit_units/4||0,code:coupon?.code})
     });
     footer.before(warnings);
@@ -3364,7 +3365,16 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     if(!p)return panel;
     if(p.service && p.service!=="overnight" && !p.grandfathered){panel.hidden=true;return panel;}
     panel.append(node("h4","รายละเอียดค่าบริการ"));
-    if(p.rewards){const en=document.documentElement.lang==='en';panel.append(node('p','Paws '+(p.rewards.tier==='vip'?'VIP':'Member')+(p.rewards.vip_discount_cents?' · VIP '+baht.format(p.rewards.vip_discount_cents/100):'')),node('small',en?'Points are awarded after checkout and full payment.':'ได้รับคะแนนหลังเช็กเอาต์และชำระครบแล้ว'));}
+    if(p.rewards){
+      const en=document.documentElement.lang==='en',vip=p.rewards.vip_discount_cents;
+      if(Number.isSafeInteger(vip)&&vip>0){
+        const base=p.base_cents,rate=vip*100/base;
+        const net=record.boarding_cents??(record.total_cents-(record.extra_charges||[]).reduce((sum,r)=>sum+(r.voided_at?0:r.amount_cents),0));
+        if(!p.extensions?.length&&Number.isSafeInteger(base)&&base>=vip&&base+(p.fee_cents||0)-vip===net){
+          panel.append(recordAmounts([[en?'Before discount':'ค่าฝากก่อนลด',base],['Paws VIP'+(Number.isInteger(rate)?' ('+rate+'%)':''),-vip],[en?'After discount':'ค่าฝากหลังลด',base-vip]]));
+        }else panel.append(node('strong',(en?'Paws VIP discount already applied ':'หักส่วนลด Paws VIP แล้ว ')+baht.format(vip/100)));
+      }else panel.append(node('p','Paws '+(p.rewards.tier==='vip'?'VIP':'Member')));
+      panel.append(node('small',en?'Points are awarded after checkout and full payment.':'ได้รับคะแนนหลังเช็กเอาต์และชำระครบแล้ว'));}
     if(p.extensions?.length){const latest=p.extensions.at(-1);panel.append(recordAmounts([[document.documentElement.lang==='en'?'Previous agreed total':'ยอดที่ตกลงก่อนต่อวันพัก',latest.before.total_cents],[document.documentElement.lang==='en'?'Added this time':'เพิ่มครั้งนี้',latest.added_cents],[document.documentElement.lang==='en'?'New agreed total':'ยอดที่ตกลงใหม่',latest.after.total_cents]]));return panel;}
     if(p.grandfathered){panel.append(node("p","รายการเดิม: ใช้ยอดที่ตกลงไว้ ไม่คิดค่ารับกลับล่าช้าเพิ่ม"));return panel;}
     panel.append(node("p","จำนวนวัน "+p.base_days+" · รอบละ 24 ชั่วโมง"));
@@ -3449,6 +3459,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         if(seq!==serial||!form.isConnected)return;
         if(data.status!=='ready'){preview.replaceChildren(node('p',messages[data.status]||tx('ยังคำนวณไม่ได้ กรุณาตรวจข้อมูล','Unable to quote. Review the details.')));return;}
         quote=data;preview.replaceChildren(recordAmounts([[tx('ยอดเดิม','Previous total'),data.old_total_cents+(data.extra_cents||0)],[tx('ค่าใช้จ่ายเพิ่ม','Additional charge'),data.added_cents],[tx('ยอดสุทธิใหม่','New total'),data.billing_total_cents??data.total_cents]]),node('p',tx('รับชำระแล้ว','Received')+' '+baht.format(data.paid_cents/100)+' · '+tx('ยอดค้างชำระ','Outstanding')+' '+baht.format(data.due_cents/100)));
+        if(data.reward_change?.added_discount_cents>0)preview.append(node('strong',tx('ส่วนลด Paws VIP สำหรับวันพักเพิ่ม (หักแล้ว) ','Paws VIP extension discount already applied ')+baht.format(data.reward_change.added_discount_cents/100)));
         if(data.late_delta_cents<0)preview.append(node('p',tx('นำค่ารับกลับช้าเดิมมาหักจากส่วนต่างแล้ว','The previous late fee has been offset against the increase.')));
         if(data.warnings.length)preview.append(node('p',messages.capacity_review_required));
         if(data.schedule_only){amount.value='0';amount.disabled=true;}else amount.disabled=false;
