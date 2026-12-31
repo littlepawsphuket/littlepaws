@@ -3358,6 +3358,8 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
        section.append(node('h4','Little Paws Stay Pass'),node('p',lang==='en'?'Review the original Stay Pass agreement.':'กรุณาตรวจข้อตกลง Stay Pass เดิม'));
        return section;
      }
+     const vip=(record.pricing?.rewards?.vip_discount_cents||0)+(pass.settlement.vip_discount_cents||0);
+     if(vip>0)section.append(recordAmounts([[en?'Before discount':'ค่าฝากก่อนลด',pass.settlement.cash_cents+vip],['Paws VIP',-vip],[en?'After discount':'ค่าฝากหลังลด',pass.settlement.cash_cents]]));
      section.append(node('h4','Little Paws Stay Pass'),node('p',pass.pass_number+' · '+(pass.credit_units/4)+' '+label('วัน','days')),node('p',label('รับกลับล่าช้ารวม: ','Total late-pickup units: ')+(pass.settlement.late_units/4)+' '+label('วัน','days')+' · '+label('หัก Pass: ','Covered by Pass: ')+(pass.settlement.rows.reduce((n,r)=>n+(r.late_covered_units||0),0)/4)+' '+label('วัน','days')),
       node('p',label('ส่วนเกินที่ชำระเป็นเงิน: ','Cash-covered portion: ')+(pass.settlement.cash_units/4)+' '+label('วัน','days')+' · '+baht.format(pass.settlement.cash_cents/100)));if(pass.pass_usage?.length>1)for(const card of pass.pass_usage)section.append(node('p',card.pass_number+' · '+(card.units/4)+' '+label('วัน','days')));if(Number.isSafeInteger(pass.settlement.late_cash_cents))section.append(node('p',label('ค่ารับกลับช้าส่วนที่เป็นเงิน: ','Late pickup cash: ')+baht.format(pass.settlement.late_cash_cents/100)));if(pass.cancellation_cash_fees_cents)section.append(node('p',label('ค่าบริการยกเลิกที่รวมมาจากการจอง: ','Cancellation fees carried from the booking: ')+baht.format(pass.cancellation_cash_fees_cents/100)));return section;}
 
@@ -3370,7 +3372,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       if(Number.isSafeInteger(vip)&&vip>0){
         const base=p.base_cents,rate=vip*100/base;
         const net=record.boarding_cents??(record.total_cents-(record.extra_charges||[]).reduce((sum,r)=>sum+(r.voided_at?0:r.amount_cents),0));
-        if(!p.extensions?.length&&Number.isSafeInteger(base)&&base>=vip&&base+(p.fee_cents||0)-vip===net){
+        if(!p.stay_pass&&!p.extensions?.length&&Number.isSafeInteger(base)&&base>=vip&&base+(p.fee_cents||0)-vip===net){
           panel.append(recordAmounts([[en?'Before discount':'ค่าฝากก่อนลด',base],['Paws VIP'+(Number.isInteger(rate)?' ('+rate+'%)':''),-vip],[en?'After discount':'ค่าฝากหลังลด',base-vip]]));
         }else panel.append(node('strong',(en?'Paws VIP discount already applied ':'หักส่วนลด Paws VIP แล้ว ')+baht.format(vip/100)));
       }else panel.append(node('p','Paws '+(p.rewards.tier==='vip'?'VIP':'Member')));

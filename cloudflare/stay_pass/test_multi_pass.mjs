@@ -165,3 +165,27 @@ for(const paid of [0,25000]){
  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
 }
 console.log('Extension credit: new pass against unpaid days, no duplicate cash, partial receipts preserved, no date changes, rollback, replay, checkout and early restoration passed.');
+
+// Replacing discounted cash with new credits must clear only the discounted balance.
+{
+ const {stayId}=await extensionFixture({quantity:15});
+ const dogId=sqlite.prepare('SELECT dog_id FROM stay_dogs WHERE stay_id=?').get(stayId).dog_id;
+ const newPass=await buy(dogId);
+ sqlite.exec(`INSERT OR IGNORE INTO rewards_memberships(customer_id,joined_at) VALUES(1,'2027-01-01T00:00:00.000Z');
+ UPDATE rewards_memberships SET tier='vip',vip_starts_at='2027-01-01T00:00:00.000Z',vip_expires_at='2028-01-01T00:00:00.000Z' WHERE customer_id=1;
+ INSERT INTO rewards_operations(id,member_id,request_key,request_hash,kind,expected_revision,actor_id,recorded_at,reason)
+ SELECT 'vip-case',id,'vip-case','demo','fixture',revision,1,vip_starts_at,'Synthetic' FROM rewards_memberships WHERE customer_id=1;
+ INSERT INTO rewards_membership_periods(id,member_id,starts_at,expires_at,kind,source_operation_id,qualification_floor,start_sequence,threshold_cents)
+ SELECT 'vip-period',id,vip_starts_at,vip_expires_at,'migration','vip-case',vip_starts_at,0,1500000 FROM rewards_memberships WHERE customer_id=1;`);
+ const base={stayId,checkout:'2027-08-18',checkoutTime:'18:00'};
+ async function save(input){
+  const q=await quotePassExtension(db,input,actor,clock);
+  return confirmPassExtension(db,{...input,key:key(),quoteHash:q.quote_hash,reason:'Synthetic VIP test'},actor,clock);
+ }
+ assert.equal((await save({...base,passSelections:[]})).due_cents,85500);
+ assert.equal((await save({...base,applyToBalance:true,passSelections:[{passId:newPass,units:4}]})).due_cents,47500);
+ assert.equal((await save({...base,applyToBalance:true,passSelections:[{passId:newPass}]})).due_cents,0);
+ const out=await quotePassCheckout(db,{stayId,actualCheckoutAt:'2027-08-18T18:00:00+07:00'},actor,new Date('2027-08-18T11:00:00Z'));
+ assert.equal(out.settlement.cash_cents,0);
+ console.log('VIP discounted cash replaced by partial and full Pass credits, zero due at checkout.');
+}

@@ -1,9 +1,11 @@
+import {documentVip} from './document_vip.mjs';
 import {customerDocumentCss} from './customer_document_theme.mjs';
 // PNG-only deposit keepsake. Invoice details remain in the booking/PDF documents.
 export function depositReceiptImage(doc,{t,accent,tint,escape,picture,money}){
  const en=doc.lang==='en',tr=(th,eng)=>en?eng:th,payment=doc.deposit,advance=payment.payment_method==='advance',heading=advance?tr('หลักฐานใช้เงินรับล่วงหน้า','Customer deposit applied'):t.deposit;
  const day=value=>Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat(en?'en-GB':'th-TH',{dateStyle:'medium',timeZone:'Asia/Bangkok'}).format(new Date(value)):'—';
  const row=(name,value)=>`<div class="bill-row"><span>${escape(name)}</span><strong>${escape(value)}</strong></div>`;
+ const vip=documentVip(doc);
  const paid=doc.paid_cents??doc.payments.reduce((sum,p)=>sum+p.amount_cents,0),pending=doc.balance_cents===null;
  const unit=doc.service_type==='monthly'?(doc.charged_nights===1?t.month:t.months):doc.service_type==='overnight'?(en?(doc.charged_nights===1?'night':'nights'):'คืน'):(doc.charged_nights===1?t.day:t.days);
  const pricing=doc.pricing,pass=doc.stay_pass||pricing?.stay_pass;
@@ -16,6 +18,6 @@ export function depositReceiptImage(doc,{t,accent,tint,escape,picture,money}){
  <p class="identity">${escape(t.customer)} · ${escape(doc.customer)}</p><p class="pets">${escape(t.dogs)} · ${escape(doc.dogs.map(d=>d.name).join(' · '))}</p><p class="service">${escape(t[doc.service_type]||doc.service_type)} · ${escape(doc.charged_nights)} ${escape(unit)}</p>
  <div class="dates"><div class="date"><small>${escape(t.checkin)}</small><strong>${escape(moment(doc.checkin,pricing?.checkin_time))}</strong></div><div class="date"><small>${escape(t.checkout)}</small><strong>${escape(moment(doc.checkout,pricing?.checkout_time))}</strong></div></div>
  <section class="received"><small>${advance?tr('นำเงินฝากเดิมมาชำระครั้งนี้','Existing deposit applied this time'):tr('รับมัดจำครั้งนี้','Deposit received this time')}</small><strong>${escape(money(payment.amount_cents))}</strong><p>${escape(moment(payment.occurred_on,payment.received_time))}</p></section>
- ${advance?'<p>'+tr('รายการนี้ไม่มีการรับเงินเพิ่ม','No additional cash was received for this application.')+'</p>':''}<section class="bill">${row(pass?tr('ยอดรวมส่วนที่ชำระเป็นเงิน','Total cash charges'):tr('ยอดรวมการจอง','Booking total'),pending?t.ratePending:money(doc.total_cents))}${paid!==payment.amount_cents?row(tr('ชำระสะสมทั้งหมด','Total paid to date'),money(paid)):''}<div class="balance">${row(tr('ยอดคงเหลือปัจจุบัน','Current balance due'),pending?'—':money(doc.balance_cents))}</div></section>
+ ${advance?'<p>'+tr('รายการนี้ไม่มีการรับเงินเพิ่ม','No additional cash was received for this application.')+'</p>':''}<section class="bill">${vip?row(vip.beforeLabel,money(vip.before))+row(vip.label,'−'+money(vip.discount)):''}${row(vip?vip.afterLabel:pass?tr('ยอดรวมส่วนที่ชำระเป็นเงิน','Total cash charges'):tr('ยอดรวมการจอง','Booking total'),pending?t.ratePending:money(doc.total_cents))}${paid!==payment.amount_cents?row(tr('ชำระสะสมทั้งหมด','Total paid to date'),money(paid)):''}<div class="balance">${row(tr('ยอดคงเหลือปัจจุบัน','Current balance due'),pending?'—':money(doc.balance_cents))}</div></section>
  ${passText?`<p class="pass">Stay Pass · ${escape(passText)}</p>`:''}</div></article><footer><strong>Little Paws, Big Love.</strong>${escape(t.phone)}</footer></main></body></html>`;
 }

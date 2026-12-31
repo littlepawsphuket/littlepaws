@@ -8,7 +8,7 @@ export function passExtensionUi({root,node,api,money,en,writes,stay,applyToBalan
  const result=wide('section'),status=node('p'),cards=wide('section');
  status.setAttribute('role','status');result.setAttribute('aria-live','polite');
  form.append(node('h3',applyToBalance?t('ใช้พาสกับยอดค้าง','Apply pass to balance'):existing&&onEarlier?t('ปรับวันและเวลารับกลับ · Stay Pass','Change pickup · Stay Pass'):t('ต่อวันเข้าพัก · Stay Pass','Extend stay · Stay Pass')),
-  node('p',applyToBalance?t('ใช้โควตาแทนค่าพักส่วนที่ต่อเพิ่มและยังค้างชำระเท่านั้น วันรับกลับและยอดที่รับเงินแล้วจะคงเดิม','Use credits only for unpaid extension time. Pickup and past payments stay unchanged.'):existing&&onEarlier?t('เลือกเวลาที่เร็วขึ้นหรือช้าลง แล้วตรวจยอดก่อนยืนยัน ใช้บัตรเพิ่มเฉพาะกรณีต่อเวลา','Choose an earlier or later pickup and review before saving. Extra passes only apply to extensions.'):t('คงยอดเดิม ใช้โควตาที่เลือกเฉพาะช่วงที่ต่อเพิ่ม ส่วนที่เกินคิดตามราคาปกติของน้องแต่ละตัว','Keep the original total. Selected credits cover only the extension. Extra time is billed at each dog’s saved regular rate.')));
+  node('p',applyToBalance?t('ใช้โควตาแทนค่าพักส่วนที่ต่อเพิ่มและยังค้างชำระเท่านั้น วันรับกลับและยอดที่รับเงินแล้วจะคงเดิม','Use credits only for unpaid extension time. Pickup and past payments stay unchanged.'):existing&&onEarlier?t('เลือกเวลาที่เร็วขึ้นหรือช้าลง แล้วตรวจยอดก่อนยืนยัน ใช้บัตรเพิ่มเฉพาะกรณีต่อเวลา','Choose an earlier or later pickup and review before saving. Extra passes only apply to extensions.'):t('คงยอดเดิม ใช้โควตาที่เลือกเฉพาะช่วงที่ต่อเพิ่ม ส่วนเกินคิดตามราคาของน้องแต่ละตัวและหักส่วนลด VIP ตามสิทธิ์','Keep the original total. Selected credits cover only the extension. VIP discounts apply to eligible cash charges.')));
  function field(label,props,tag='input'){
   const wrap=node('label',label),element=Object.assign(node(tag),props);
   wrap.append(element);fields.append(wrap);return element;
@@ -82,7 +82,7 @@ export function passExtensionUi({root,node,api,money,en,writes,stay,applyToBalan
    hint.textContent=daily?t('เลือกบัตรที่ต้องการใช้ หรือซื้อบัตรแล้วโหลดรายการใหม่','Select a pass or buy one and refresh the list.'):t('ตรวจจำนวนวันที่จะหักและยอดค้างก่อนยืนยัน','Review the days to be deducted and the remaining balance before confirming.');
    return;
   }
-  hint.textContent=daily?t('คิดรายวันตามราคาปกติ บันทึกยอดค้างได้โดยไม่ต้องซื้อบัตรเพิ่ม','Regular daily rates apply. You can pay later without buying another pass.'):
+  hint.textContent=daily?t('คิดรายวันและหักส่วนลด VIP ตามสิทธิ์ บันทึกยอดค้างได้โดยไม่ต้องซื้อบัตรเพิ่ม','Daily rates include eligible VIP discounts. You can pay later without buying another pass.'):
    t('ใช้โควตาตามลำดับบัตรที่เลือก','Credits are used in the order shown.');
  }
  function addCard(p){
@@ -127,7 +127,13 @@ export function passExtensionUi({root,node,api,money,en,writes,stay,applyToBalan
   if(applyToBalance){
    metric(t('ยอดค้างเดิม','Prior balance'),money(q.due_cents+q.covered_cents));
    metric(t('หักด้วยพาส','Covered by pass'),money(q.covered_cents));
-  }else metric(t('ค่าพักเพิ่ม','Additional charge'),charge(q.added_cents));
+  }else{
+   if(s.added_vip_discount_cents>0){
+    metric(t('ค่าพักเพิ่มก่อนลด','Before VIP discount'),money(q.added_cents+s.added_vip_discount_cents));
+    metric(t('ส่วนลด Paws VIP','Paws VIP discount'),'−'+money(s.added_vip_discount_cents));
+   }
+   metric(t('ค่าพักเพิ่ม','Additional charge'),charge(q.added_cents));
+  }
   metric(t('ค่าพักรวม','New stay total'),charge(q.total_cents));
   if(s.extra_cents)metric(t('ค่าใช้จ่ายอื่น','Other charges'),money(s.extra_cents));
   metric(t('ชำระแล้ว','Received'),money(q.paid_cents));
@@ -144,7 +150,8 @@ export function passExtensionUi({root,node,api,money,en,writes,stay,applyToBalan
     continue;
    }
    const units=row.after_units-row.before_units-row.extra_covered_units;
-   if(units>0)result.append(node('p',row.name+' · '+days(units)+t(' วัน × ',' days × ')+money(row.regular_rate_cents)+' = '+money(row.cash_cents-previous.cash_cents)));
+   if(units>0&&row.vip_cash)result.append(node("p",row.name+" · "+days(units)+t(" วัน หลังลด VIP "," days after VIP ")+money(row.cash_cents-previous.cash_cents)));
+   else if(units>0)result.append(node('p',row.name+' · '+days(units)+t(' วัน × ',' days × ')+money(row.regular_rate_cents)+' = '+money(row.cash_cents-previous.cash_cents)));
    else if(s.rows.length>1)result.append(node('p',row.name+' · '+t('ใช้โควตาเพิ่ม ','Extra credits ')+days(row.extra_covered_units)+t(' วัน',' days')));
   }
    if(s.blockers.includes('per_pet_credit_allocation_required')){result.append(node('p',t('ราคาของน้องแต่ละตัวต่างกัน เลือกโควตาเพิ่มให้ครบตามยอดที่ใช้ได้ก่อน','Dog rates differ. Allocate the available additional credits before confirming.')));const inputs=s.rows.map(row=>{const wrap=node('label',row.name),value=Object.assign(node('input'),{type:'number',min:0,max:(row.after_units-row.before_units)/4,step:.25,value:0});wrap.append(value);result.append(wrap);return {dog_id:row.dog_id,value};});const choose=Object.assign(node('button',t('ใช้การจัดสรรนี้และตรวจยอดใหม่','Apply allocation and review again')),{type:'button'});choose.onclick=()=>{allocation=inputs.map(i=>({dog_id:i.dog_id,credit_units:Number(i.value.value)*4}));calc.click();};result.append(choose);}

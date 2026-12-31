@@ -45,7 +45,7 @@ export function stayLineText(stay,en=false,booking=false){
   lines.push('',t('💰 สรุปค่าใช้จ่าย','💰 Charges'));
   const rows=s?.rows||[];
   let detailed=false;
-  const vip=p.rewards?.vip_discount_cents,base=p.base_cents,fee=p.fee_cents??0;
+  const vip=(p.rewards?.vip_discount_cents||0)+(pass?.settlement?.vip_discount_cents||0),base=p.base_cents,fee=p.fee_cents??0;
   if(Number.isSafeInteger(vip)&&vip>0){
     if(!pass&&!pickup&&!history.length&&Number.isSafeInteger(base)&&base>=vip&&base+fee-vip===boarding){
       detailed=true;
@@ -54,6 +54,9 @@ export function stayLineText(stay,en=false,booking=false){
         t('ส่วนลด Paws VIP','Paws VIP discount')+(Number.isInteger(rate)?' ('+rate+'%)':'')+' −'+money(vip),
         t('ค่าฝากหลังส่วนลด ','Boarding after discount ')+money(base-vip));
       if(fee)lines.push(t('ค่ารับกลับล่าช้า ','Late pickup ')+money(fee));
+    }else if(s?.vip_discount_cents>0){
+      lines.push(t('ส่วนเกินรวมค่ารับช้าก่อนลด VIP ','Cash charges including late pickup before VIP ')+money(boarding+vip),
+        t('ส่วนลด Paws VIP ','Paws VIP discount ')+'−'+money(vip),t('ส่วนเกินสุทธิหลังลด ','Net cash after VIP ')+money(boarding));
     }else lines.push(t('ส่วนลด Paws VIP ที่หักแล้ว ','Paws VIP discount already applied ')+money(vip));
   }
   if(!detailed&&rows.length&&s.cash_cents===boarding&&rows.every(r=>[r.base_cash_cents,r.late_cash_cents,r.base_cash_units,r.late_cash_units].every(Number.isInteger))&&
@@ -73,7 +76,7 @@ export function stayLineText(stay,en=false,booking=false){
     lines.push(t('ค่าพักหลังส่วนลด ','Stay after discounts ')+money(boarding-p.fee_cents),t('ค่ารับกลับล่าช้า ','Late pickup ')+money(p.fee_cents));
   }
   const extensionVip=history.reduce((n,e)=>n+(e.vip_discount_cents||0),0);
-  if(extensionVip>0&&extensionVip<=vip)lines.push(t('ในจำนวนนี้เป็นส่วนลดวันพักเพิ่ม ','Of which the extension discount is ')+money(extensionVip));
+  if(extensionVip>0&&extensionVip<vip)lines.push(t('ในจำนวนนี้เป็นส่วนลดวันพักเพิ่ม ','Of which the extension discount is ')+money(extensionVip));
   const credits=(p.extension_credits||[]).reduce((n,e)=>n+e.covered_cents,0);
   const added=history.reduce((n,e)=>n+e.added_cents,0)-credits;
   if(extended&&added>=0&&before.total_cents+added===boarding){

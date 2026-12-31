@@ -1,6 +1,6 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
-  {version:'1.6.1',fixes:[['แยกส่วนลด Paws VIP ในสรุปการจอง การเข้าพัก ข้อความ LINE และเอกสาร','Show Paws VIP savings separately in booking and stay summaries, LINE messages and documents.']]},
+  {version:'1.7.0',features:[['ลด Paws VIP สำหรับค่าพักและค่ารับช้าที่เกินสิทธิ์ Stay Pass เมื่อต่อเวลาหรือเช็กเอาต์','Apply Paws VIP savings to additional cash nights and late pickup beyond Stay Pass coverage at extension or checkout.']],fixes:[['แยกส่วนลด Paws VIP ในสรุปการจอง การเข้าพัก ข้อความ LINE และเอกสาร','Show Paws VIP savings separately in booking and stay summaries, LINE messages and documents.']]},
   {
     version:'1.6.0',
     features:[

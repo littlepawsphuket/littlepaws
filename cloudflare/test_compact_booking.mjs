@@ -42,3 +42,11 @@ for(const lang of ['th','en']){
  const dateOnly=documentHtml({...fixture,lang,booked_at:'2026-12-07'});assert(!dateOnly.match(/class="booked"[^<]*00:00/));
 }
 console.log('Booking timestamp passed: saved timestamp in Bangkok time, UTC date rollover, local timestamp, missing and date-only records.');
+for(const lang of ['th','en'])for(const format of ['pdf','png'])for(const kind of ['booking','stay','deposit']){
+ const d={...fixture,lang,format,kind,total_cents:38000,boarding_cents:38000,discount_cents:2000,balance_cents:28000,due_cents:28000,paid_cents:10000,extra_charges:[],payments:[{...fixture.payments[0],amount_cents:10000}],pricing:{...fixture.pricing,base_cents:40000,fee_cents:0,rewards:{vip_discount_cents:2000},rows:[]}};
+ if(kind==='deposit')d.deposit=d.payments[0];
+ const html=documentHtml(d);
+ assert.match(html,/400\.00[\s\S]*Paws VIP discount \(5%\)|400\.00[\s\S]*ส่วนลด Paws VIP \(5%\)/);
+ assert.match(html,/−฿20\.00[\s\S]*380\.00[\s\S]*280\.00/);
+}
+console.log('VIP discounts passed on booking, deposit and stay PNG/PDF in Thai and English.');

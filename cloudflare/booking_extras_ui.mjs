@@ -2,7 +2,7 @@ export function bookingExtraPanel({node,record,money,reload,en=false,editable=tr
  const t=(th,eng)=>en?eng:th,box=node('section');box.className='card booking-extra-panel';box.append(node('h3',t('สรุปค่าใช้จ่าย','Charge breakdown')));
  const active=(record.extra_charges||[]).filter(r=>!r.voided_at),extras=active.reduce((n,r)=>n+r.amount_cents,0);
  const row=(label,value)=>{const line=node('div');line.className='booking-extra-row';line.append(node('span',label),node('strong',money(value)));box.append(line);return line;};
- const vip=record.pricing?.rewards?.vip_discount_cents;
+ const vip=(record.pricing?.rewards?.vip_discount_cents||0)+(record.pricing?.stay_pass?.settlement?.vip_discount_cents||0);
  if(Number.isSafeInteger(vip)&&vip>0){
    row(t('ค่ารับฝากรวมรับล่าช้าก่อนหัก VIP','Boarding & late pickup before VIP'),(record.boarding_cents??record.total_cents-extras)+vip);
    row(t('ส่วนลด Paws VIP','Paws VIP discount'),-vip);

@@ -1,3 +1,4 @@
+import {vipRate,vipBands,vipCash,reconcileVip} from './vip_cash.mjs';
 import {applyExtensionCredits} from './extension_credit.mjs';
 import {bookingPassIds,passPool,operationMembers,bumpMembers,projectPassBalances,serviceSegments,consumedSegments,serviceUsage} from './multi_pass.mjs';
 import {stayExtrasSql} from '../booking_extras.mjs';
@@ -27,8 +28,11 @@ export function checkoutTiming({checkinAt,scheduledCheckoutAt,actualCheckoutAt,o
  if(!pricing)fail('invalid_checkout_time');
  return {checkin_at:start,scheduled_checkout_at:scheduled,actual_checkout_at:actual,suggested_quantity100:suggested,quantity100:chosen,quantity_overridden:chosen!==suggested,early:actual<scheduled,elapsed_minutes:Math.floor(elapsed/60000),extra_minutes:pricing.extra_minutes,late_percent:pricing.percent,units_per_dog:chosen/25+pricing.percent/25};
 }
-export function regularCash(row,demand,covered,service,baseline){if(!baseline)return cashTopupCents(demand-covered,row.regular_rate_cents,service);const original=baseline.rows.find(r=>r.dog_id===row.dog_id);if(!original)fail('checkout_review_required');return original.cash_cents+cashTopupCents(Math.max(0,demand-baseline.units_per_dog)-covered,row.regular_rate_cents,service);}
-export function checkoutSettlement({timing,original,allocations,lots,nowAt,passStatus,paidCents,extraAllocations,fixedCashCents=0,service='overnight',regularBaseline=null}){
+function grossCash(row,demand,covered,service,baseline){if(!baseline)return cashTopupCents(demand-covered,row.regular_rate_cents,service);const original=baseline.rows.find(r=>r.dog_id===row.dog_id);if(!original)fail('checkout_review_required');return original.cash_cents+cashTopupCents(Math.max(0,demand-baseline.units_per_dog)-covered,row.regular_rate_cents,service);}
+export function regularCash(row,demand,covered,service,baseline){
+ return vipCash(row,grossCash(row,demand,covered,service,baseline));
+}
+export function checkoutSettlement({timing,original,allocations,lots,nowAt,passStatus,paidCents,extraAllocations,fixedCashCents=0,service='overnight',regularBaseline=null,vipBps=0}){
  if(!Number.isSafeInteger(fixedCashCents)||fixedCashCents<0)fail('checkout_review_required');
  const rows=original.rows;
  // Released dogs remain in the immutable attribution view with zero balances.
@@ -51,8 +55,11 @@ export function checkoutSettlement({timing,original,allocations,lots,nowAt,passS
   });
   for(const a of consumed){const units=Math.min(returning,a.consumed_units);if(units){restore.push({lot_id:a.lot_id,dog_id:r.dog_id,units,expired:lots.find(l=>l.id===a.lot_id).expires_at<=nowAt});returning-=units;}}
   if(returning)fail('ledger_mismatch');
-  const covered=added===null?null:retained+added,cash=covered===null?null:regularCash(r,demand,covered,service,regularBaseline);
-  newRows.push({dog_id:r.dog_id,name:r.name,regular_rate_cents:r.regular_rate_cents,before_units:r.total_units,after_units:demand,before_covered_units:r.covered_units,retained_units:retained,restored_units:r.covered_units-retained,extra_covered_units:added,after_covered_units:covered,cash_units:covered===null?null:demand-covered,cash_cents:cash});
+  const covered=added===null?null:retained+added;
+  const gross=covered===null?null:grossCash(r,demand,covered,service,regularBaseline);
+  const rule=vipBands(r,gross,vipBps);
+  const cash=gross===null?null:vipCash({vip_cash:rule},gross);
+  newRows.push({...(rule?{vip_cash:rule}:{}),dog_id:r.dog_id,name:r.name,regular_rate_cents:r.regular_rate_cents,before_units:r.total_units,after_units:demand,before_covered_units:r.covered_units,retained_units:retained,restored_units:r.covered_units-retained,extra_covered_units:added,after_covered_units:covered,cash_units:covered===null?null:demand-covered,cash_cents:cash});
  }
  const cash=newRows.every(r=>r.cash_cents!==null)?newRows.reduce((n,r)=>n+r.cash_cents,0)+fixedCashCents:null,restored=restore.reduce((n,r)=>n+r.units,0),extraCovered=extraQuote?.covered_units||0;
  if(cash!==null&&!Number.isSafeInteger(cash))fail('checkout_review_required');
@@ -94,8 +101,10 @@ export async function quotePassCheckout(db,input,actor,now=new Date(),{applyToBa
   if(input.quantity100!==undefined&&input.quantity100!==100)fail('daycare_single_visit_required');const d=daycareTiming(row.actual_checkin_at,input.actualCheckoutAt);
   timing={...d,actual_checkout_at:d.checkout_at,scheduled_checkout_at:original.checkout_at,suggested_quantity100:100,quantity100:100,quantity_overridden:false,early:d.checkout_at<original.checkout_at,extra_minutes:0,late_percent:0,service:'daycare'};
  }else timing=checkoutTiming({checkinAt:row.actual_checkin_at,scheduledCheckoutAt:original.checkout_at,actualCheckoutAt:input.actualCheckoutAt,originalQuantity100:row.charged_nights*100,quantity100:input.quantity100});
- const settlement=checkoutSettlement({timing,original:original.settlement,allocations:await consumedSegments(db,row.booking_id,allocations.results),lots:lots.results,nowAt:now.toISOString(),passStatus:pool?'active':row.pass_status,paidCents:paid,extraAllocations:input.extraAllocations,fixedCashCents:original.cancellation_cash_fees_cents??0,service:original.service,regularBaseline:original.regular_baseline});
+ const vipBps=original.service==='overnight'&&timing.units_per_dog>original.settlement.rows[0].total_units?await vipRate(db,row.customer_id,now.toISOString()):0;
+ const settlement=checkoutSettlement({vipBps,timing,original:original.settlement,allocations:await consumedSegments(db,row.booking_id,allocations.results),lots:lots.results,nowAt:now.toISOString(),passStatus:pool?'active':row.pass_status,paidCents:paid,extraAllocations:input.extraAllocations,fixedCashCents:original.cancellation_cash_fees_cents??0,service:original.service,regularBaseline:original.regular_baseline});
  if(applyToBalance)await applyExtensionCredits(db,{stay:row,original,timing,settlement,lots:lots.results,nowAt:now.toISOString(),regularCash});
+ reconcileVip(settlement,original.settlement,timing,original.regular_baseline);
  if(settlement.cash_cents!==null){settlement.extra_cents=row.extra_cents;settlement.balance_cents=Math.max(0,settlement.cash_cents+row.extra_cents-paid);settlement.refund_review_cents=Math.max(0,paid-settlement.cash_cents-row.extra_cents);}
  const result={...(pool?{pass_sources:pool.passes,pass_balances:projectPassBalances(pool.passes,pool.lots,settlement,now.toISOString()),pass_selections:input.passSelections}:{}),status:'ready',read_only:true,source_state:state.results[0].state,stay_id:row.id,pass_id:row.pass_id,pass_number:row.pass_number,booking_id:row.booking_id,pass_revision:row.pass_revision,timing,settlement,agreement_snapshot:original,original_agreement:{checkin_at:original.checkin_at,checkout_at:original.checkout_at,quantity100:row.charged_nights*100,cash_cents:row.original_cash_cents},warnings:[...(settlement.refund_review_cents?['cash_refund_review_required']:[]),...(settlement.expired_restored_units?['restored_credit_expired']:[])]};
  return {...result,quote_hash:await digest({...result,source:row,allocations:allocations.results,lots:lots.results,payments:payments.results})};

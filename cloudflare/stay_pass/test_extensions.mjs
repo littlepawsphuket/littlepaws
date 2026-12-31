@@ -12,7 +12,7 @@ import {initialPlan} from './pricing.mjs';
 import {quoteSale,recordPaidSale} from './sales.mjs';
 import {balances} from './credits.mjs';
 for(const name of ['007_refunds.sql','008_renewals.sql','009_images.sql','010_checkout_review.sql','011_checkout_commits.sql','012_booking_cancellations.sql','013_stay_extensions.sql']){const sql=await readFile(new URL('./migrations/'+name,import.meta.url),'utf8');sqlite.exec(sql);sqlite.exec(sql);}
-const clock=new Date('2027-08-01T07:00:00Z'),plan=await savePlan(db,{planId:null,code:'EXTEND-TEST',expectedRevision:0,config:{...initialPlan(),policy_version:'1.9.1'},key:key(),reason:'Synthetic extension plan'},actor,clock);await savePrice(db,{planId:plan.planId,planVersionId:plan.id,expectedRevision:1,effectiveAt:null,key:key(),reason:'Synthetic price'},actor,clock);
+const clock=new Date('2027-08-01T07:00:00Z'),plan=await savePlan(db,{planId:null,code:'EXTEND-TEST',expectedRevision:0,config:{...initialPlan(),policy_version:'1.9.1',sales_limit:100},key:key(),reason:'Synthetic extension plan'},actor,clock);await savePrice(db,{planId:plan.planId,planVersionId:plan.id,expectedRevision:1,effectiveAt:null,key:key(),reason:'Synthetic price'},actor,clock);
 let bookingId=60;
 async function fixture({quantity=3,startTime='14:00',startDay='2027-08-01',rates=[40000],dogIds}={}){
  if(!dogIds){dogIds=[1000+bookingId];sqlite.prepare("INSERT INTO dogs(id,customer_id,name,size,archived) VALUES(?,1,?,'small',0)").run(dogIds[0],'Extension test '+bookingId);}

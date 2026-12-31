@@ -1,3 +1,4 @@
+import {vipRate,reconcileVip} from './vip_cash.mjs';
 import {savedBoardingPrice} from '../boarding_pricing.mjs';
 import {stayExtrasSql} from '../booking_extras.mjs';
 import {checkoutTiming,checkoutSettlement,checkoutState} from './checkout.mjs';
@@ -29,8 +30,9 @@ export async function quoteRegularPassCheckout(db,input,actor,now){
  const hasRewards=await db.prepare("SELECT 1 FROM sqlite_schema WHERE name='rewards_service_agreements'").first();if(hasRewards){const previous=await db.prepare('SELECT member_id,snapshot FROM rewards_service_agreements WHERE direct_stay_id=? OR booking_id=? ORDER BY recorded_at DESC,id DESC LIMIT 1').bind(row.id,existing?.id??null).first();if(previous){const terms=JSON.parse(previous.snapshot);original.rewards_stamp_terms={member_id:previous.member_id,tier:terms.tier,config:terms.config,source:'confirmed_regular_stay',locked_at:terms.confirmed_at||checkin};}}
  const payments=(await db.prepare("SELECT id,kind,payment_type,ROUND(amount*100) cents FROM transactions WHERE stay_id=? AND payment_type!='' ORDER BY id").bind(row.id).all()).results;
  if(payments.some(p=>p.kind!=='income'||!Number.isSafeInteger(p.cents)||p.cents<0))fail('existing_payment_review_required');
- const paid=payments.reduce((n,p)=>n+p.cents,0)-await stayCashRefunds(db,row.id),settlement=checkoutSettlement({timing,original:base,allocations:[],lots:pool.lots,nowAt:now.toISOString(),passStatus:'active',paidCents:paid,extraAllocations:input.extraAllocations,regularBaseline:regular_baseline});
+ const paid=payments.reduce((n,p)=>n+p.cents,0)-await stayCashRefunds(db,row.id),settlement=checkoutSettlement({vipBps:await vipRate(db,row.customer_id,now.toISOString()),timing,original:base,allocations:[],lots:pool.lots,nowAt:now.toISOString(),passStatus:'active',paidCents:paid,extraAllocations:input.extraAllocations,regularBaseline:regular_baseline});
  if(!settlement.extra_covered_units&&!settlement.blockers.includes('per_pet_credit_allocation_required'))fail('no_credit_coverage');
+ reconcileVip(settlement,base,timing,regular_baseline);
  settlement.extra_cents=row.extra_cents;settlement.balance_cents=Math.max(0,settlement.cash_cents+row.extra_cents-paid);settlement.refund_review_cents=Math.max(0,paid-settlement.cash_cents-row.extra_cents);
  const state=await db.prepare(checkoutState).bind(row.id).first();
  const result={status:'ready',read_only:true,regular_adoption:{new_booking:!existing,baseline:regular_baseline},source_state:state.state,stay_id:row.id,pass_id:pool.passes[0].id,pass_number:pool.passes[0].pass_number,pass_revision:pool.passes[0].revision,pass_sources:pool.passes,pass_selections:input.passSelections,booking_id:bookingId,timing,settlement,agreement_snapshot:original,original_agreement:{checkin_at:checkin,checkout_at:scheduled,quantity100:row.charged_nights*100,cash_cents:total},warnings:[]};
@@ -38,6 +40,21 @@ export async function quoteRegularPassCheckout(db,input,actor,now){
 }
 // Keep the original cash portion as negotiated; only additional days can receive Pass coverage.
 export function reviewedSettlement(settlement,review){
+ if(review.settlement.rows.some(r=>r.vip_cash)){
+  for(const row of settlement.rows){
+   const priced=review.settlement.rows.find(r=>r.dog_id===row.dog_id);
+   if(priced.vip_cash){
+    const {vip_cash,vip_discount_cents,base_cash_cents,late_cash_cents,cash_cents}=priced;
+    Object.assign(row,{vip_cash,vip_discount_cents,base_cash_cents,late_cash_cents,cash_cents});
+   }else if(review.agreement_snapshot.regular_baseline){
+    row.cash_cents=priced.cash_cents;
+    row.base_cash_cents=row.cash_cents-row.late_cash_cents;
+   }
+  }
+  settlement.vip_discount_cents=review.settlement.vip_discount_cents||0;
+  for(const key of ['base_cash_cents','late_cash_cents','cash_cents'])settlement[key]=settlement.rows.reduce((n,r)=>n+r[key],0);
+  return settlement;
+ }
  if(!review.agreement_snapshot.regular_baseline)return settlement;
  settlement.rows=settlement.rows.map(r=>({...r,cash_cents:review.settlement.rows.find(v=>v.dog_id===r.dog_id).cash_cents}));
  for(const r of settlement.rows)r.base_cash_cents=r.cash_cents-r.late_cash_cents;settlement.base_cash_cents=settlement.rows.reduce((n,r)=>n+r.base_cash_cents,0);settlement.cash_cents=settlement.rows.reduce((n,r)=>n+r.cash_cents,0);return settlement;
