@@ -1,3 +1,4 @@
+import {activeLink,activeCondition} from './timeline_scope.mjs';
 import {normalizedPhone,registeredMobile} from './customer_phone.mjs';
 import {profileEnabled,profileSession,familyCookie} from './rewards/profile_auth.mjs';
 import {requireAdmin} from './rewards/repository.mjs';
@@ -59,6 +60,9 @@ export async function loginCustomerPortal(env,request,input,now=new Date()){
  const a=await env.DB.prepare('SELECT p.*,a.id access_id,a.access_version,a.link_token,c.owner_phone FROM customer_portal_credentials p JOIN customers c ON c.id=p.customer_id JOIN family_profile_access a ON a.customer_id=c.id WHERE p.phone=? AND a.enabled=1 AND c.archived=0').bind(phone).first();
  const derived=await material(input.password,a?.salt||b64(new Uint8Array(32))),valid=a?await crypto.subtle.verify('HMAC',await secret(env),decode(a.verifier),enc.encode('portal-password:'+a.customer_id+':'+derived)):false;
  if(!valid)return {status:'invalid_credentials'};try{if(registeredMobile(a.owner_phone)!==phone)return {status:'invalid_credentials'};}catch{return {status:'invalid_credentials'};}
+ return startSession(env,a,input,now);
+}
+async function startSession(env,a,input,now){
  const raw=random(),at=now.toISOString(),expires=new Date(now.getTime()+86400000).toISOString();
  const result=await env.DB.prepare(`INSERT INTO family_profile_sessions(token_hash,access_id,access_version,created_at,expires_at,remembered) SELECT ?,a.id,a.access_version,?,?,0 FROM family_profile_access a JOIN customers c ON c.id=a.customer_id JOIN customer_portal_credentials p ON p.customer_id=c.id WHERE a.id=? AND a.access_version=? AND a.enabled=1 AND c.archived=0 AND p.write_key=? AND c.owner_phone IS ?`).bind(await hash(raw),at,expires,a.access_id,a.access_version,a.write_key,a.owner_phone).run();if(!result.meta.changes)return {status:'invalid_credentials'};
  return {status:'authenticated',path:'/me?lang='+(input.lang==='en'?'en':'th')+(input.next==='booking'?'&next=booking':''),cookie:`${familyCookie}=${raw}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400`};
@@ -66,4 +70,59 @@ export async function loginCustomerPortal(env,request,input,now=new Date()){
 export async function customerPortalSession(env,request){
  if(!portalEnabled(env))return null;const matches=(request.headers.get('Cookie')||'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(familyCookie+'='));if(matches.length!==1)return null;const raw=matches[0].slice(familyCookie.length+1);if(!opaque.test(raw))return null;
  const a=await env.DB.prepare('SELECT a.link_token FROM family_profile_sessions s JOIN family_profile_access a ON a.id=s.access_id WHERE s.token_hash=?').bind(await hash(raw)).first();return a?profileSession(env,request,a.link_token):null;
+}
+
+// A forwarded timeline must never become a password reset link.
+const signupScope = `${activeLink}
+ JOIN family_profile_access a ON a.customer_id=s.customer_id
+ JOIN customers c ON c.id=a.customer_id
+ WHERE ${activeCondition} AND d.customer_id=s.customer_id AND a.link_token=?
+ AND a.enabled=1 AND c.archived=0
+ AND NOT EXISTS(SELECT 1 FROM customer_portal_credentials p WHERE p.customer_id=c.id)`;
+
+export async function timelineSignupAccount(env,link,from){
+ if(!portalEnabled(env)||!opaque.test(from||''))return null;
+ const a=await env.DB.prepare(`SELECT a.id access_id,a.access_version,a.customer_id,a.phone_fingerprint,c.owner_phone ${signupScope}`).bind(from,link).first();
+ if(!a?.owner_phone||a.phone_fingerprint!==await hmac(env,'family-phone:v1:'+a.owner_phone.replace(/\D/g,'')))return null;
+ try{a.phone=registeredMobile(a.owner_phone);}catch{return null;}
+ return a;
+}
+
+export async function timelineSignup(env,request,link,from,input,now=new Date()){
+ const invalid={status:'invalid_or_expired'};
+ const a=await timelineSignupAccount(env,link,from);
+ if(!a)return invalid;
+ const {step,password,nonce,deadline,proof}=input;
+ if(!['verify','password','login'].includes(step))return invalid;
+ if(!await limit(env,request,'timeline:'+a.customer_id+':'+step,now))return {status:'rate_limited'};
+ // Only short-lived signed proofs leave the server. Commit nothing until full sign-in.
+ const message=(id,end,p=null)=>JSON.stringify(['timeline-signup',link,from,a.access_id,a.access_version,a.phone_fingerprint,id,end,p]);
+ if(step==='verify'){
+  if(typeof input.pin!=='string'||input.pin!==a.phone.slice(-4))return {status:'invalid_pin'};
+  const id=random(),end=now.getTime()+600000;
+  return {status:'verified',nonce:id,deadline:end,proof:await hmac(env,message(id,end))};
+ }
+ if(!Number.isSafeInteger(deadline)||deadline<=now.getTime()||!opaque.test(nonce)||!opaque.test(proof)||!passwordValid(password))return invalid;
+ const valid=await crypto.subtle.verify('HMAC',await secret(env),decode(proof),enc.encode(message(nonce,deadline,step==='login'?password:null)));
+ if(step==='password'){
+  if(!valid||password!==input.confirm_password)return invalid;
+  return {status:'ready',nonce,deadline,proof:await hmac(env,message(nonce,deadline,password))};
+ }
+ let phone;
+ try{phone=normalizedPhone(input.phone);}catch{return {status:'invalid_credentials'};}
+ if(!valid||a.phone!==phone)return {status:'invalid_credentials'};
+ const others=(await env.DB.prepare('SELECT owner_phone FROM customers WHERE archived=0 AND id!=?').bind(a.customer_id).all()).results;
+ if(others.some(c=>{try{return registeredMobile(c.owner_phone)===phone;}catch{return false;}}))return {status:'account_review_required'};
+ const salt=random(),verifier=await hmac(env,'portal-password:'+a.customer_id+':'+await material(password,salt));
+ const key=crypto.randomUUID(),at=now.toISOString();
+ const written='EXISTS(SELECT 1 FROM customer_portal_credentials WHERE customer_id=? AND write_key=?)';
+ const [insert]=await env.DB.batch([
+  env.DB.prepare(`INSERT INTO customer_portal_credentials(customer_id,phone,salt,verifier,updated_at,write_key)
+   SELECT c.id,?,?,?,?,? ${signupScope} AND a.access_version=? AND c.owner_phone IS ? ON CONFLICT DO NOTHING`)
+   .bind(phone,salt,verifier,at,key,from,link,a.access_version,a.owner_phone),
+  env.DB.prepare(`UPDATE family_profile_access SET access_version=access_version+1 WHERE id=? AND ${written}`).bind(a.access_id,a.customer_id,key),
+  env.DB.prepare(`UPDATE family_profile_sessions SET revoked_at=? WHERE access_id=? AND ${written}`).bind(at,a.access_id,a.customer_id,key)
+ ]);
+ if(!insert.meta.changes)return invalid;
+ return startSession(env,{...a,access_version:a.access_version+1,write_key:key},{lang:input.lang},now);
 }

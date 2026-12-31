@@ -1,3 +1,5 @@
+import {timelineSignup,timelineSignupAccount} from '../customer_portal_auth.mjs';
+import {timelineSetupPage} from '../customer_site.mjs';
 import {presentationTier} from './presentation_tier.mjs';
 import {familyExperienceRoute} from './family_experience_routes.mjs';
 import {repeatBooking} from './family_experience.mjs';
@@ -18,10 +20,10 @@ import {validDogPhotoKey} from '../timeline.mjs';
 import {initialRewards} from './rules.mjs';
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
-async function input(request){
+async function input(request,max=1024){
  if(request.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')throw Error('invalid');
  const reader=request.body?.getReader();if(!reader)throw Error('invalid');let size=0,chunks=[];
- try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1024){await reader.cancel();throw Error('invalid');}chunks.push(value);}}finally{reader.releaseLock();}
+ try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw Error('invalid');}chunks.push(value);}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(size);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.length;}const data=JSON.parse(new TextDecoder().decode(bytes));if(!data||Array.isArray(data)||typeof data!=='object')throw Error('invalid');return data;
 }
 export async function familyProfileRoute(request,env){
@@ -51,7 +53,7 @@ export async function familyProfileRoute(request,env){
     return json(await (action==='pets'?addCustomerBookingPet:submitCustomerBooking)(env,session,body));
    }catch(error){if(error.code)return json({status:error.code},400);throw error;}
   }
-  const url=new URL(request.url),match=/^\/family\/([A-Za-z0-9_-]{43})(?:\/(session|logout|data|card-data|card-assets|pass-card\/[A-Za-z0-9_-]{43}|pets\/[A-Za-z0-9_-]{43}\.jpg))?$/.exec(url.pathname);
+  const url=new URL(request.url),match=/^\/family\/([A-Za-z0-9_-]{43})(?:\/(session|logout|first-password|data|card-data|card-assets|pass-card\/[A-Za-z0-9_-]{43}|pets\/[A-Za-z0-9_-]{43}\.jpg))?$/.exec(url.pathname);
   if(/^\/family\/brand\/(?:noto-sans-thai|cormorant-garamond)\.ttf$/.test(url.pathname)&&request.method==='GET'){
    const font=await familyBrandFont(env,url.pathname.split('/').at(-1));
    return font?new Response(font,{headers:{...headers,'Content-Type':'font/ttf','Cache-Control':'public, max-age=86400'}}):json({status:'unavailable'},503);
@@ -62,14 +64,16 @@ export async function familyProfileRoute(request,env){
   }
   if(!match)return json({status:'not_found'},404);const [,link,action='']=match,path='/family/'+link;
   if(request.method==='POST'){
-   if(!['session','logout'].includes(action))return json({status:'method_not_allowed'},405);
+   if(!['session','logout','first-password'].includes(action))return json({status:'method_not_allowed'},405);
    if(request.headers.get('Origin')!==url.origin)return json({status:'invalid_origin'},403);
-   let body;if(action==='session'){try{body=await input(request);}catch{return json({status:'invalid_request'},400);}}
-   const result=action==='logout'?await logoutProfile(env,request,link):await loginProfile(env,request,link,body);
-   const {cookie,...publicResult}=result;return json(publicResult,{authenticated:200,logged_out:200,rate_limited:429,invalid_origin:403}[result.status]||401,{...(cookie?{'Set-Cookie':cookie}:{}),...(result.retry_after?{'Retry-After':String(result.retry_after)}:{})});
+   let body;if(action!=='logout'){try{body=await input(request,action==='first-password'?2048:1024);}catch{return json({status:'invalid_request'},400);}}
+   const result=action==='first-password'?await timelineSignup(env,request,link,url.searchParams.get('from'),body):action==='logout'?await logoutProfile(env,request,link):await loginProfile(env,request,link,body);
+   const {cookie,...publicResult}=result;return json(publicResult,{verified:200,ready:200,authenticated:200,logged_out:200,rate_limited:429,invalid_origin:403}[result.status]||401,{...(cookie?{'Set-Cookie':cookie}:{}),...(result.retry_after?{'Retry-After':String(result.retry_after)}:{})});
   }
   if(request.method!=='GET')return json({status:'method_not_allowed'},405);
   const session=await profileSession(env,request,link);
+  const source=url.searchParams.get('from');
+  if(!action&&!session&&await timelineSignupAccount(env,link,source))return timelineSetupPage(url.searchParams.get('lang')==='en'?'en':'th',source);
   if(!action){if(!session&&env.CUSTOMER_PASSWORD_LOGIN==='1')return new Response(null,{status:303,headers:{...headers,Location:'/login'}});const from=url.searchParams.get('from');return familyPage({path,theme:customerBrandTheme,language:url.searchParams.get('lang')==='en'?'en':'th',authenticated:!!session,back:/^[A-Za-z0-9_-]{43}$/.test(from||'')?'/updates/'+from:null});}
   if(action==='session')return json({authenticated:!!session},session?200:401);
   if(!session)return json({status:'authentication_required'},401);

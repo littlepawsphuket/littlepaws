@@ -1,3 +1,5 @@
+import {familyInvite,showFamilyInvite} from './family_invite.mjs';
+import {timelineSignupAccount} from './customer_portal_auth.mjs';
 import {publishedReports,careReportCss,careReportCard} from './care_report_card.mjs';
 import {familyFeed,familyNavigation,familyCss,familyPath,stayFamilySql} from './family_timeline.mjs';
 import {mountMedals,medalCss} from './medal_ui.mjs';
@@ -55,18 +57,8 @@ function respond(body, status, moreHeaders = {}) {
 }
 
 const missing = () => respond("Not found", 404);
-export const shareExpiryHours = `CASE
-  WHEN json_valid(cfg.value) AND json_type(cfg.value) = 'integer'
-    THEN CAST(cfg.value AS INTEGER)
-  ELSE 48 END`;
-export const shareActive = `s.cancelled_at IS NULL AND (s.status='checked_in' OR
-  (s.status='completed' AND ((${shareExpiryHours}) = 0 OR julianday(s.actual_checkout_at) + (${shareExpiryHours}) / 24.0 > julianday('now'))))`;
-const activeLink = `FROM care_share_links l
-  JOIN stays s ON s.id=l.stay_id
-  JOIN stay_dogs sd ON sd.stay_id=l.stay_id AND sd.dog_id=l.dog_id
-  JOIN dogs d ON d.id=l.dog_id
-  LEFT JOIN system_settings cfg ON cfg.key='care_link_hours'`;
-const activeCondition = `l.token=? AND ${shareActive}`;
+import {shareExpiryHours,shareActive,activeLink,activeCondition} from './timeline_scope.mjs';
+export {shareExpiryHours,shareActive};
 const profileJoin = "LEFT JOIN dog_photos dp ON dp.dog_id=d.id";
 
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -180,6 +172,10 @@ async function timeline(env, token, url, printable = false, feed = null) {
   }
   let familyEntry='',pickupEntry='';
   try{if(/^[A-Za-z0-9_-]{43}$/.test(access?.link_token||'')){familyEntry=`<a class="family-entry" aria-label="My Family Profile" href="/family/${access.link_token}?from=${token}&amp;lang=${lang}">${en?'My Family Profile':'โปรไฟล์ครอบครัว'}</a>`;if(link.status==='checked_in'&&link.checkout===today&&JSON.parse(access.settings||'{}').current===true)pickupEntry=`<a class="timeline-pickup-entry" href="/family/${access.link_token}?from=${token}&amp;lang=${lang}#experience-pickup">${en?'On my way to pick up':'กำลังไปรับน้อง'} →</a>`;}}catch{ /* An unavailable profile never hides the pet timeline. */ }
+  let welcome='';
+  if(familyEntry&&await timelineSignupAccount(env,access.link_token,token).catch(()=>null)){
+    welcome=familyInvite(`/family/${access.link_token}?from=${token}&amp;lang=${lang}`,en);
+  }
   const route = `/updates/${owner?.token||token}`;
   const pageRoute=feed?.path||route;
   const petQuery=feed?.chosen?'&amp;pet='+feed.chosen:'';
@@ -258,7 +254,7 @@ async function timeline(env, token, url, printable = false, feed = null) {
     ${cards}${printable?(cards?"":`<p>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`):`<p data-journal-empty${entries.some(e=>day==='all'||e.recorded_at.slice(0,10)===day)?' hidden':''}>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`}
     ${printable?"":journal.end.replace('<div class="journal-actions">','<div class="journal-actions">'+pdf)+journal.manifest}
     ${hours === 0 ? '' : `<footer>${linkExpiryDisplay(hours,en ? "en" : "th")}</footer>`}
-    </main>${printable ? "" : `<script src="${route}/gallery.js?v=reports-v12" defer></script>`}</body></html>`;
+    </main>${welcome}${printable ? "" : `<script src="${route}/gallery.js?v=family-v13" defer></script>`}</body></html>`;
   return respond(html, 200, {"Content-Type": "text/html; charset=utf-8", "Content-Language": lang});
 }
 
@@ -323,7 +319,7 @@ async function documentFont(env, token) {
 
 async function galleryScript(env, token) {
   const active = await env.DB.prepare(`SELECT 1 ${activeLink} WHERE ${activeCondition}`).bind(token).first();
-  return active ? respond(`(${timelineClicks.toString()})();(${installTimelineVideos.toString()})();(${installDiaryHeadline.toString()})(${JSON.stringify(diaryHeadlines)},${nextDiaryHeadline.toString()});(${installTimelineJourney.toString()})();(()=>{const host=document.querySelector('.paw-medals'),source=document.querySelector('#journal-sources');if(!host||!source){
+  return active ? respond(`(${showFamilyInvite.toString()})();(${timelineClicks.toString()})();(${installTimelineVideos.toString()})();(${installDiaryHeadline.toString()})(${JSON.stringify(diaryHeadlines)},${nextDiaryHeadline.toString()});(${installTimelineJourney.toString()})();(()=>{const host=document.querySelector('.paw-medals'),source=document.querySelector('#journal-sources');if(!host||!source){
  const b=document.querySelector('.timeline-medals');
  if(b)b.onclick=()=>{
   const d=document.createElement('dialog'),msg=document.createElement('p'),close=document.createElement('button'),en=document.documentElement.lang==='en';
