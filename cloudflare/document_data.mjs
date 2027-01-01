@@ -1,3 +1,4 @@
+import {selectReceiptPayment} from './stay_receipt.mjs';
 import {bookingAmendment} from './stay_pass/effective_booking.mjs';
 import {staffWordmark} from './staff_build.mjs';
 import {storedUiAssetBytes} from './ui_asset_storage.mjs';
@@ -51,9 +52,13 @@ export async function documentAssets(env,{includeMascot=true}={}) {
 }
 
 export async function documentData(env, kind, id, paymentId, format, lang) {
+  const receipt=kind==='receipt';
+  if(receipt)kind='stay';
   const db = env.DB;
   const record = kind === "stay" ? await staySummary(db,id) : await bookingDetails(db,id);
   if (!record) return null;
+  const receiptPayment=receipt?selectReceiptPayment(record,paymentId):null;
+  if(receipt&&!receiptPayment)return null;
   try{
     const pass=await db.prepare(`SELECT l.booking_id,p.pass_number,s.snapshot FROM stay_pass_booking_links l JOIN stay_passes p ON p.id=l.pass_id JOIN stay_pass_booking_settlements s ON s.id=l.hold_operation_id
      WHERE l.booking_id=${kind==='stay'?'(SELECT booking_id FROM stay_pass_checkin_commits WHERE stay_id=?)':'?'}`).bind(id).first();
@@ -64,7 +69,7 @@ export async function documentData(env, kind, id, paymentId, format, lang) {
     deposit = record.payments.find((payment) => payment.id === paymentId && payment.payment_type === "deposit");
     if (!deposit) return null;
   }
-  const compactDeposit=kind==="deposit" && format==="png";
+  const compactDeposit=receipt||kind==="deposit" && format==="png";
   const dogIds = compactDeposit ? [] : record.dogs.map((dog) => dog.id);
   const [photos,stayExtras] = await db.batch([
     db.prepare(`SELECT dog_id,object_key FROM dog_photos WHERE dog_id IN (SELECT value FROM json_each(?))`)
@@ -81,12 +86,12 @@ export async function documentData(env, kind, id, paymentId, format, lang) {
     const key = photoMap.get(dog.id);
     dogs.push({...dog,image:validDogPhotoKey(key,dog.id) ? await asset(key,"image/jpeg",512*1024) : null});
   }
-  const qr = kind === "stay" && record.status !== "cancelled" && record.due_cents > 0 ? await asset("payment/payment-qr.jpg","image/jpeg",512*1024) : null;
+  const qr = !receipt && kind === "stay" && record.status !== "cancelled" && record.due_cents > 0 ? await asset("payment/payment-qr.jpg","image/jpeg",512*1024) : null;
   function parse(value,fallback) {
     try { return JSON.parse(value) ?? fallback; } catch { return fallback; }
   }
   return {
-    ...record, kind, format, lang, theme, dogs, logo, mascot, font, qr, deposit,
+    ...record, receiptPayment, kind, format, lang, theme, dogs, logo, mascot, font, qr, deposit,
     terms:format === "pdf" ? parse(extras.terms,null) : null, refunds:kind==='deposit'?[]:record.refunds || [],
     contact:record.contact || [extras.owner_phone,extras.line_id].filter(Boolean).join(" / "),
   };

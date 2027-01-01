@@ -3,6 +3,7 @@ import {contactHtml,parseSocial,socialMark} from './customer_social.mjs';
 import {customerAgreementText} from './customer_agreement.mjs';
 import {customerColors} from './customer_palette.mjs';
 import {customerDocumentCss} from './customer_document_theme.mjs';
+import {stayReceipt} from './stay_receipt.mjs';
 import {depositReceiptImage} from './deposit_receipt_image.mjs';
 import {bookingConfirmationImage} from './booking_confirmation_image.mjs';
 import {customerImageCss} from "./customer_image_styles.mjs";
@@ -100,6 +101,7 @@ export function documentHtml(doc) {
   const {lang,kind,format} = doc;
   const t = labels[lang],advanceTitle=doc.deposit?.payment_method==='advance'?(lang==='en'?'Customer deposit applied':'หลักฐานใช้เงินรับล่วงหน้า'):null;
   const [accent,tint] = [customerColors.charcoal,customerColors.soft];
+  if(doc.receiptPayment)return stayReceipt(doc,{escape,picture,money});
   if(kind==="deposit" && format==="png" && doc.deposit)return depositReceiptImage(doc,{t,accent,tint,escape,picture,money});
   const dayFmt = new Intl.DateTimeFormat(lang==="en" ? "en-GB" : "th-TH",{dateStyle:"medium",timeZone:"Asia/Bangkok"});
   const timeFmt = new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Asia/Bangkok"});

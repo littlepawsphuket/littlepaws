@@ -239,7 +239,7 @@ export default {
     const pickupEstimateMatch=/^\/api\/stays\/(\d+)\/pickup-estimate$/.exec(url.pathname);
     const extensionMatch = /^\/api\/stays\/(\d+)\/extension(?:\/(quote))?$/.exec(url.pathname);
     const staySummaryMatch = /^\/api\/stays\/(\d+)$/.exec(url.pathname);
-    const documentMatch = /^\/api\/documents\/(booking|deposit|stay)\/(\d+)(?:\/(\d+))?\.(html|pdf|png)$/.exec(url.pathname);
+    const documentMatch = /^\/api\/documents\/(booking|deposit|stay|receipt)\/(\d+)(?:\/(\d+))?\.(html|pdf|png)$/.exec(url.pathname);
     const couponMatch = /^\/api\/coupons(?:\/(\d+))?$/.exec(url.pathname);
     const directCheckIn = url.pathname === "/api/stays/check-in";
     const couponPreview = url.pathname === "/api/stays/check-in/coupon";
@@ -529,7 +529,7 @@ export default {
         const id = Number(rawId);
         const paymentId = rawPayment ? Number(rawPayment) : null;
         if (![id,paymentId ?? 1].every((value) => Number.isSafeInteger(value) && value>0) ||
-            (kind === "deposit") !== (paymentId !== null)) return json({error:"not_found"},404);
+            (["deposit","receipt"].includes(kind)) !== (paymentId !== null)) return json({error:"not_found"},404);
         const lang = url.searchParams.get("lang") === "en" ? "en" : "th";
         return await exportDocument(env,{kind,id,paymentId,format,lang});
       }

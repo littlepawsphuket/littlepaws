@@ -34,7 +34,7 @@ export async function staySummary(db, id) {
       WHERE s.id=?`).bind(id),
     db.prepare(`SELECT d.id,d.name,d.size,d.profile,sd.nightly_rate_cents FROM stay_dogs sd JOIN dogs d ON d.id=sd.dog_id
       WHERE sd.stay_id=? ORDER BY d.name,d.id`).bind(id),
-    db.prepare(`SELECT id,payment_key,occurred_on,received_time,payment_type,payment_method,description,ROUND(amount*100) AS amount_cents FROM transactions
+    db.prepare(`SELECT id,kind AS transaction_kind,payment_key,occurred_on,received_time,payment_type,payment_method,description,ROUND(amount*100) AS amount_cents FROM transactions
       WHERE stay_id=? AND payment_type!='' AND amount>0 ORDER BY occurred_on,received_time,id`).bind(id),
     db.prepare(`SELECT customer_name,signed_at,signed_language,signature FROM stay_consents
       WHERE stay_id=? ORDER BY id DESC LIMIT 1`).bind(id),
