@@ -96,6 +96,8 @@ def restore(archive, destination):
             if db.execute('PRAGMA foreign_key_check').fetchall() or db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                 raise ValueError('Database integrity check failed')
             expected = set()
+            for row in snapshot['rows'].get('promotions', []):
+                expected.update(row[k] for k in ('cover','photo','video') if row.get(k))
             for table in ('dog_photos', 'care_photos', 'app_user_photos'):
                 expected.update(row['object_key'] for row in snapshot['rows'].get(table, []) if row['object_key'])
             expected.update('receipts/' + row['receipt'] for row in snapshot['rows'].get('transactions', []) if row['receipt'])

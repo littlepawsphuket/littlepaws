@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {imageFontManifest} from './stay_pass/image_fonts.mjs';
+import {uiAssets} from './ui_assets.mjs';
 import {uiAssetManifest} from './ui_asset_manifest.mjs';
 const output=process.argv[2];if(!output||!isAbsolute(output))throw Error('Provide a new absolute output directory.');
 const source=dirname(fileURLToPath(import.meta.url)),root=resolve(output),target=join(root,'cloudflare');if(root===source||source.startsWith(root+'/'))throw Error('Use a separate build directory');
@@ -32,7 +33,11 @@ async function bundledPng(name){
  if(bytes.length!==size || createHash('sha256').update(bytes).digest('hex')!==hash)throw Error(name+' differs from the asset manifest');
  return [etag,bytes.toString('base64')];
 }
+// Keep the standard promotion cover independent of private object storage.
+const mascotName='balen-gucci-relax.webp',mascots=uiAssets[mascotName];
+if(createHash('sha256').update(Buffer.from(mascots[1],'base64')).digest('hex')!==uiAssetManifest[mascotName][3])throw Error('Invalid mascot asset');
 await writeFile(join(target,'staff_build.mjs'),
+  'export const promotionMascots = '+JSON.stringify(mascots)+';\n'+
   'export const staffRevision = '+JSON.stringify(version)+';\n'+
   'export const staffWordmark = '+JSON.stringify(await bundledPng('little-paws-logo.png'))+';\n'+
   'export const staffPetIcon = '+JSON.stringify(await bundledPng('little-paws-icon.png'))+';\n');

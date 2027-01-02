@@ -1,9 +1,9 @@
-import {staffWordmark,staffPetIcon} from './staff_build.mjs';
+import {staffWordmark,staffPetIcon,promotionMascots} from './staff_build.mjs';
 import {storedUiAsset} from './ui_asset_storage.mjs';
 import {uiAssets} from "./ui_assets.mjs";
 
 export function staffAsset(request,name,env) {
-  const bundled = name === 'little-paws-logo.png' ? staffWordmark : name === 'little-paws-icon.png' ? staffPetIcon : null;
+  const bundled = name === 'little-paws-logo.png' ? staffWordmark : name === 'little-paws-icon.png' ? staffPetIcon : name==='balen-gucci-relax.webp' ? promotionMascots : null;
   if(!bundled && typeof LITTLE_PAWS_EMBED_UI_ASSETS!=='undefined'&&!LITTLE_PAWS_EMBED_UI_ASSETS)return storedUiAsset(request,name,env);
   if (!bundled && !Object.hasOwn(uiAssets,name)) return new Response(null,{status:404});
   if (!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});

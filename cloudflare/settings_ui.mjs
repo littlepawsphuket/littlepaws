@@ -205,6 +205,10 @@ export function settingsScreen({node,results,message,themeLabels,thaiDate,reload
       const path=document.createElementNS(icon.namespaceURI,"path");path.setAttribute("d",paths[index]);icon.append(path);
       tool.prepend(icon);tool.classList.add("settings-tool");
     });
+    const offers=button('จัดการโปรโมชั่น','ticket');
+    offers.classList.add('settings-tool');
+    offers.onclick=()=>location.assign('/api/promotions?lang='+document.documentElement.lang);
+    tools.append(offers);
     view.append(menu,panel,refresh,node("h2","เครื่องมือจัดการร้าน"),tools);
     results.replaceChildren(view);
   }

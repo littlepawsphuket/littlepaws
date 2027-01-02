@@ -24,6 +24,7 @@ import {storedArchive} from './portable_archive.mjs';
 import {customerBrandTheme,customerBrandCss} from './customer_brand.mjs';
 import {publicBookingRoute} from './public_booking_routes.mjs';
 import {customerSiteRoute} from './customer_site.mjs';
+import {offerRoute,offerTemplate,selectOffer} from './promotions.mjs';
 import {demoTimelineRoute} from './demo_timeline.mjs';
 import {timelineHeader,timelineHeaderCss} from './timeline_header.mjs';
 import {profileEnabled} from './rewards/profile_auth.mjs';
@@ -190,6 +191,7 @@ async function timeline(env, token, url, printable = false, feed = null) {
   let lastDay = "";
   const milestones=printable?new Map():timelineMilestones(events,lang);
   const journal=printable?null:journalParts({events:events.map(e=>({...e,activity_label:(e.members?e.members.map(m=>m.name).join(' & ')+' · ':'')+careActivityName(e,lang),video_count:videos.filter(v=>v.event_id===e.id).length})),link,route,lang,day,favorites,personal,photoRoute:p=>eventRoutes.get(p.eventId)||route,profile:!combined&&validDogPhotoKey(link.object_key,link.dog_id),hearts:feedback.hearts.map(h=>h.photo_id)});
+  const promotion=family&&events.length>=2?await selectOffer(env.DB,link.customer_id,rewards?.tier).catch(()=>null):null;
   const entries=[...events,...Array.from(reportGroups,([key,html])=>({recorded_at:key,html}))];
   if(reports.length)entries.sort((a,b)=>b.recorded_at.slice(0,10).localeCompare(a.recorded_at.slice(0,10))||Number(!!b.html)-Number(!!a.html));
   const cards = entries.filter(e=>!printable||day==='all'||e.recorded_at.slice(0,10)===day).map((event) => {
@@ -251,10 +253,10 @@ async function timeline(env, token, url, printable = false, feed = null) {
     }
     ${printable ? "" : careGalleryCss+interactionCss+customerThemeCss(theme)+(rewards?rewardsTimelineCss:"")+compactTimelineCss+timelineHeaderCss+customerBrandCss+journalCss+timelineVideoCss+routeCss+medalCss}
     ${feed?familyCss:""}${reports.length?careReportCss:""}</style><body${printable?'':' data-journal data-customer-brand data-theme="'+theme+'"'}${rewards?.theme?' class="rewards-'+(rewards.tier==='vip'?'vip':'member')+'-timeline"':''}><main>${printable ? `<header><strong>Little Paws Homestay Phuket</strong><div class="profile-heading">${profile}<div><span class="section-label">${title}</span><h1>${escape(link.name)}</h1></div></div></header>` : timelineHeader({name:link.name,profile,route,pageRoute,petQuery,language:lang,day,pdf:pdf?`<a href="#journal-keepsake">${en?"Save memories":"เก็บความทรงจำ"}</a>`:"",familyEntry,pickupEntry,rewards,medalEntry:family?medalShortcut(lang,achievements[0]?.medals):''})+(feed?familyNavigation(feed,escape,en):"")+journal.reading+journal.review+timelineRewardsMarkup(rewards?{...rewards,badge:false,welcome:false}:null,lang)}${printable?"":journal.cover+journeyPanel(link,today,lang,achievements[0]?.medals)+journal.story}${controls}
-    ${cards}${printable?(cards?"":`<p>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`):`<p data-journal-empty${entries.some(e=>day==='all'||e.recorded_at.slice(0,10)===day)?' hidden':''}>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`}
+    ${cards}${offerTemplate(promotion,en)}${printable?(cards?"":`<p>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`):`<p data-journal-empty${entries.some(e=>day==='all'||e.recorded_at.slice(0,10)===day)?' hidden':''}>${en?"No activities yet.":"ยังไม่มีกิจกรรม"}</p>`}
     ${printable?"":journal.end.replace('<div class="journal-actions">','<div class="journal-actions">'+pdf)+journal.manifest}
     ${hours === 0 ? '' : `<footer>${linkExpiryDisplay(hours,en ? "en" : "th")}</footer>`}
-    </main>${welcome}${printable ? "" : `<script src="${route}/gallery.js?v=family-v13" defer></script>`}</body></html>`;
+    </main>${welcome}${printable ? "" : `<script src="${route}/gallery.js?v=family-v14" defer></script>`}</body></html>`;
   return respond(html, 200, {"Content-Type": "text/html; charset=utf-8", "Content-Language": lang});
 }
 
@@ -334,6 +336,7 @@ export default {
 
     const url = new URL(request.url);
     if(url.hostname==='www.littlepawsphuket.com')return new Response(null,{status:['GET','HEAD'].includes(request.method)?308:405,headers:{Location:'https://littlepawsphuket.com'+url.pathname+url.search,'Cache-Control':'private, no-store'}});
+    if(url.pathname.startsWith('/offers/'))return offerRoute(request,env);
     if(url.pathname==='/demo/timeline'||url.pathname.startsWith('/demo/timeline/'))return demoTimelineRoute(request,env);
     if(url.pathname==='/'||url.pathname==='/robots.txt'||url.pathname==='/sitemap.xml'||url.pathname==='/login'||url.pathname==='/me'||url.pathname.startsWith('/auth/')||url.pathname.startsWith('/activate/')||url.pathname.startsWith('/site/'))return customerSiteRoute(request,env);
     if(url.pathname==='/book'||url.pathname.startsWith('/book/'))return publicBookingRoute(request,env);

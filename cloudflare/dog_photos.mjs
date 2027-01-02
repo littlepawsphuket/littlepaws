@@ -6,7 +6,7 @@ export const photoEdge = 1024;
 const activeDog = `FROM dogs d JOIN customers c ON c.id=d.customer_id
   WHERE c.id=? AND d.id=? AND c.archived=0 AND d.archived=0`;
 
-function jpegDimensions(bytes) {
+export function jpegDimensions(bytes) {
   if (bytes.length < 8 || bytes[0] !== 255 || bytes[1] !== 216 ||
       bytes.at(-2) !== 255 || bytes.at(-1) !== 217) return null;
   let offset = 2;

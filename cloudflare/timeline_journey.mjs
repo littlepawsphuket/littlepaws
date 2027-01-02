@@ -3,6 +3,14 @@ export function installTimelineJourney(){
  const nav=document.querySelector('nav.journal-days');if(!nav||nav.dataset.journeyReady)return;nav.dataset.journeyReady='1';
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),en=document.documentElement.lang==='en';
  const sections=[...document.querySelectorAll('[data-journal-entry-day]')],cards=sections.filter(e=>e.matches('.journal-event'));
+ const promo=document.querySelector('#lp-promotion')?.content?.firstElementChild;
+ function placeOffer(day){
+  if(!promo||document.querySelector('dialog[open]')||cards.some(c=>[...c.querySelectorAll('video')].some(v=>!v.paused)))return;
+  const group=day==='all'?cards:cards.filter(c=>c.dataset.journalEntryDay===day);
+  if(group.length<2)promo.remove();
+  else group[1].after(promo);
+ }
+ if(promo)placeOffer(new URL(location.href).searchParams.get('day')||'all');
  sections.forEach(e=>e.hidden=false);
  const empty=document.querySelector('[data-journal-empty]');if(empty)empty.hidden=true;
  const notice=document.createElement('p');notice.className='journal-date-status';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');nav.after(notice);if(empty)notice.after(empty);
@@ -26,6 +34,7 @@ export function installTimelineJourney(){
  function go(day,{push=false,keyboard=false,smooth=true,entryId=null}={}){
   cancel();if(!/^(all|\d{4}-\d{2}-\d{2})$/.test(day))return;
   const links=[...nav.querySelectorAll('a')],link=links.find(a=>new URL(a.href).searchParams.get('day')===day);if(!link)return;
+  placeOffer(day);
   let target=sections.find(e=>(e.matches('.journal-day-note')||e.matches('.lp-report-day'))&&
    (day==='all'||e.dataset.journalEntryDay===day));
   if(entryId){const entry=cards.find(e=>e.id===entryId&&e.dataset.journalEntryDay===day);if(entry)target=entry;}

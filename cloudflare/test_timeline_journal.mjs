@@ -1,19 +1,7 @@
-import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {readFile} from 'node:fs/promises';import {Script} from 'node:vm';
+import assert from 'node:assert/strict';import {Script} from 'node:vm';
 import worker from './timeline.mjs';import {journalModel,journalParts,journalCss} from './timeline_journal.mjs';import {guardianInteraction} from './care_interactions.mjs';import {shareActive} from './timeline.mjs';import {installTimelineJournal} from './timeline_journal_ui.mjs';import {storedArchive} from './portable_archive.mjs';
-const sql=new DatabaseSync(':memory:');sql.exec(`PRAGMA foreign_keys=ON;
-CREATE TABLE app_users(id INTEGER PRIMARY KEY);
-CREATE TABLE customers(id INTEGER PRIMARY KEY,name);INSERT INTO customers VALUES(1,'Demo family'),(2,'Other family');
-CREATE TABLE dogs(id INTEGER PRIMARY KEY,name,customer_id);INSERT INTO dogs VALUES(1,'Mali',1),(2,'Other dog',2);
-CREATE TABLE stays(id INTEGER PRIMARY KEY,status,cancelled_at,actual_checkout_at,customer_id,checkin,checkout);INSERT INTO stays VALUES(1,'checked_in',NULL,NULL,1,'2026-12-03','2026-12-05'),(2,'completed',NULL,'2020-01-01',1,'2019-12-29','2020-01-01');
-CREATE TABLE stay_dogs(stay_id,dog_id);INSERT INTO stay_dogs VALUES(1,1),(1,2),(2,1);
-CREATE TABLE care_share_links(stay_id,dog_id,token,view_count INTEGER DEFAULT 0);INSERT INTO care_share_links VALUES(1,1,'${'a'.repeat(43)}',0),(2,1,'${'b'.repeat(43)}',0);
-CREATE TABLE system_settings(key PRIMARY KEY,value);INSERT INTO system_settings VALUES('theme','"classic"');
-CREATE TABLE dog_photos(dog_id,object_key);
-CREATE TABLE care_events(id INTEGER PRIMARY KEY,stay_id,dog_id,customer_visible,kind,activity_label,recorded_at,note);INSERT INTO care_events VALUES(1,1,1,1,'food','ทานอาหาร','2026-12-03T08:00:00+07:00','Breakfast update'),(2,1,1,1,'play','เล่น','2026-12-04T10:00:00+07:00','Exact care note <script>bad</script>'),(3,1,1,0,'food','Hidden','2026-12-04T11:00:00+07:00','PRIVATE NOTE'),(4,1,2,1,'play','Other','2026-12-04T12:00:00+07:00','OTHER DOG');
-CREATE TABLE care_photos(id INTEGER PRIMARY KEY,event_id REFERENCES care_events(id),object_key);INSERT INTO care_photos VALUES(1,1,'care/1.jpg'),(2,2,'care/2.jpg'),(3,2,'care/3.jpg'),(4,3,'care/4.jpg'),(5,4,'care/5.jpg');
-CREATE TABLE family_photo_favorites(customer_id INTEGER,photo_id INTEGER REFERENCES care_photos(id),created_at TEXT,PRIMARY KEY(customer_id,photo_id));`);
-sql.exec(await readFile(new URL('./care_interactions.sql',import.meta.url),'utf8'));
-const db={prepare(q){let args=[];const o={bind(...a){args=a;return o;},async first(){return sql.prepare(q).get(...args);},async all(){return {results:sql.prepare(q).all(...args)};},async run(){const r=sql.prepare(q).run(...args);return {meta:{changes:r.changes}};}};return o;},async batch(a){return Promise.all(a.map(s=>s.all()));}};
+import {journalFixture} from './test_journal_fixture.mjs';
+const {sql,db}=await journalFixture();
 const env={DB:db},root='https://timeline.example/updates/'+'a'.repeat(43);
 for(const lang of ['th','en']){const r=await worker.fetch(new Request(root+'?lang='+lang),env);assert.equal(r.status,200);const html=await r.text();for(const text of ['journal-cover','journal-story-strip','journal-day-note','journal-keepsake','data-journal-album','Exact care note &lt;script&gt;bad&lt;/script&gt;'])assert(html.includes(text),text);assert(!html.includes('PRIVATE NOTE'));assert(!html.includes('OTHER DOG'));assert(!html.includes('<script>bad'));assert.equal((html.match(/class="journal-event"/g)||[]).length,2);assert(html.includes('class="journal-discussion"'));assert(!html.includes('class="journal-discussion" open'));assert(r.headers.get('Cache-Control').includes('no-store'));
  const day=await(await worker.fetch(new Request(root+'?lang='+lang+'&day=2026-12-03'),env)).text();assert.equal((day.match(/<article[^>]*class="journal-event"[^>]*>/g)||[]).filter(tag=>!tag.includes(' hidden')).length,1);assert(day.includes('data-journal-entry-day="2026-12-04" hidden'));assert(!day.includes('PRIVATE NOTE'));assert(!day.includes('OTHER DOG'));assert(day.includes('Breakfast update'));assert(day.includes('data-id="2"')); // Album is the entire authorized stay, even with a day filter.
