@@ -15,10 +15,15 @@ export const seed={
  terms_en:'Advance booking and confirmation required. Subject to availability and package terms.',
  price_th:'',price_en:'',cta_th:'LINE @littlephuket',cta_en:'LINE @littlephuket',url:'https://lin.ee/9luEUW4',catalog:true
 };
+// Public demo reads only these approved files, never a staff draft or a customer record.
+export const sampleMedia={
+ photo:'promotions/7925a339-5aeb-03cb-36a6-19759c4bf106.jpg',
+ video:'promotions/4b721628-3de5-96c7-7fde-9e80032b4580.mp4'
+};
 export const mediaSlots=['cover','photo','video'];
 export const active="status='active' AND (starts='' OR starts<=?) AND (ends='' OR ends>?)";
 export function unpack(row){
- return {...JSON.parse(row.content),id:row.id,revision:row.revision,status:row.status,priority:row.priority,
+ return {...JSON.parse(row.content),reel:row.video===sampleMedia.video,id:row.id,revision:row.revision,status:row.status,priority:row.priority,
   audience:row.audience,start:row.starts,end:row.ends,cover:row.cover,photo:row.photo,video:row.video};
 }
 export function bangkok(now=new Date()){return new Date(now.getTime()+25200000).toISOString().slice(0,16)}
@@ -81,8 +86,8 @@ export function offerHTML(p,en,detail=false,plans=[],base='/offers',preview=fals
  <div class="offer-copy"><div class="offer-label">${label} <b>${t('โปรโมชั่น','Promotion')}</b></div>
  <h2>${field('title')}</h2><p>${field('brief')}</p>
  ${detail?`<p>${field('body')}</p>
- ${p.photo?`<img src="${src('photo')}" alt="" loading="lazy">`:''}
- ${p.video?`<video controls playsinline preload="none" src="${src('video')}"></video>`:''}
+ ${p.video?`<video controls playsinline preload="none" aria-label="${field('title')}" ${p.reel?'class="offer-reel"':''} src="${src('video')}"></video>`:''}
+ ${p.photo?`<a class="offer-photo" ${preview?'':'href="'+src('photo')+'" target="_blank" rel="noopener noreferrer"'}><img src="${src('photo')}" alt="${field('title')}" loading="lazy">${preview?'':t('แตะเพื่อดูภาพเต็ม','Open full image')+' ↗'}</a>`:''}
  ${p.catalog?plans.map(x=>`<section><strong>${x.name} Stay Pass · ${x.days} ${t('วัน','days')}</strong>
  <p>${x.discount?t('ลด ','Save ')+x.discount+'% · ':''}${t('อายุ ','Valid for ')+x.months+t(' เดือน',' months')}</p>
  <div class="offer-prices">${x.prices.map((v,i)=>'<span>'+['S','M','L','XL'][i]+' <b>฿'+v.toLocaleString('en-US')+'</b></span>').join('')}</div>
@@ -104,6 +109,9 @@ export const offerCSS=`
 .lp-offer section{background:#f7eddf;padding:14px;border-radius:16px;margin:15px 0}
 .offer-prices{display:grid;grid-template-columns:1fr 1fr;gap:8px}.offer-prices span{background:#fffaf1;padding:6px;border-radius:8px}
 .offer-copy img,.offer-copy video{display:block;width:100%;max-height:78vh;object-fit:contain;border-radius:16px;margin:14px auto}
+.offer-copy video.offer-reel{aspect-ratio:9/16;max-width:min(100%,40vh);margin-inline:auto;background:#35251c}
+.offer-photo{display:block;text-align:center;color:#67462d;font-size:14px;margin:14px auto}
+.offer-photo img{margin:0 auto 4px}
 @media print{.lp-offer{display:none!important}}`;
 export function offerTemplate(p,en){
  return p?'<style>'+offerCSS+'</style><template id="lp-promotion">'+offerHTML(p,en)+'</template>':'';
@@ -117,7 +125,13 @@ export async function offerRoute(request,env,admin=false){
  const match=/^(stay-pass|demo|[a-f0-9-]{36})(?:\/(cover|photo|video))?$/.exec(path);
  if(!match)return missing();
  const [,id,slot]=match,at=bangkok();
- let p={...seed,id:'demo'};
+ let p={...seed,id:'demo',revision:6,reel:true};
+ if(id==='demo'&&env.MEDIA){
+  if(slot)p[slot]=sampleMedia[slot];
+  else await Promise.all(Object.entries(sampleMedia).map(async ([kind,key])=>{
+   if(await env.MEDIA.head(key).catch(()=>null))p[kind]=key;
+  }));
+ }
  if(id!=='demo'){
   const row=await env.DB.prepare('SELECT * FROM promotions WHERE id=?'+(admin?'':' AND '+active)).bind(id,...(admin?[]:[at,at])).first();
   if(!row)return missing();
