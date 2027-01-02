@@ -1,5 +1,6 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
+  {version:'1.11.0',features:[['แสดงยอดค้างชำระจากการเข้าพักและรวมในยอดคาดรับตามเดือนที่เช็กอิน','Show outstanding stay balances in the dashboard and include them in projected receipts by check-in month.']],fixes:[]},
   {version:'1.10.0',features:[['คัดลอกข้อความพร้อมลิงก์ไทม์ไลน์เพื่อส่งทาง LINE ได้ทั้งรายตัวและครอบครัว','Copy a LINE message with an individual or family timeline link.']],fixes:[]},
   {version:'1.9.0',features:[['อัปโหลดวิดีโอไทม์ไลน์ได้สูงสุด 40 วินาทีต่อคลิป','Upload timeline videos up to 40 seconds per clip.']],fixes:[['ปรับข้อความและการตรวจความยาวคลิปก่อนอัปโหลดให้ตรงกับเซิร์ฟเวอร์','Match the upload guidance and duration checks to the server limit.']]},
   {version:'1.8.0',features:[['ออกใบเสร็จแยกตามยอดรับเงินแต่ละครั้งจากประวัติชำระเงิน พร้อมรายละเอียดค่าฝาก ค่ารับช้า และส่วนลด บันทึกเป็นรูปหรือ PDF ได้','Export a PNG or PDF receipt for each stay payment with boarding charges, late pickup and discounts.']],fixes:[['แยกยอดรับครั้งนี้จากยอดสะสมและคงเหลือล่าสุด ไม่นับการใช้เงินล่วงหน้าเป็นการรับเงินซ้ำ','Separate each receipt amount from current totals and exclude applied advances from new receipts.']]},
