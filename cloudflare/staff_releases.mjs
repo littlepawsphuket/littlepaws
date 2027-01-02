@@ -1,5 +1,6 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
+  {version:'1.12.0',features:[['จัดการโปรโมชั่นบนไทม์ไลน์ เลือกกลุ่มผู้ชม ตั้งเวลาเผยแพร่ และดูตัวอย่างบนมือถือได้','Manage timeline promotions, select audiences, schedule publication and preview on mobile.'],['ผู้ปกครองดูรายละเอียด Stay Pass ราคา และวิดีโอได้จากการ์ดแนะนำ','Families can open the Stay Pass card to see prices, details and video.']],fixes:[]},
   {version:'1.11.0',features:[['แสดงยอดค้างชำระจากการเข้าพักและรวมในยอดคาดรับตามเดือนที่เช็กอิน','Show outstanding stay balances in the dashboard and include them in projected receipts by check-in month.']],fixes:[]},
   {version:'1.10.0',features:[['คัดลอกข้อความพร้อมลิงก์ไทม์ไลน์เพื่อส่งทาง LINE ได้ทั้งรายตัวและครอบครัว','Copy a LINE message with an individual or family timeline link.']],fixes:[]},
   {version:'1.9.0',features:[['อัปโหลดวิดีโอไทม์ไลน์ได้สูงสุด 40 วินาทีต่อคลิป','Upload timeline videos up to 40 seconds per clip.']],fixes:[['ปรับข้อความและการตรวจความยาวคลิปก่อนอัปโหลดให้ตรงกับเซิร์ฟเวอร์','Match the upload guidance and duration checks to the server limit.']]},
