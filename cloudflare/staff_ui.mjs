@@ -2512,6 +2512,31 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     let pending = false;
     let requestNumber = 0;
     let familyPets=[],familyUrl=null;
+    function timelineLineMessage(names,link,family=false){
+      const lang=document.documentElement.lang;
+      const pets=names.map(name=>lang==='en'||name.startsWith(`น้อง`)?name:`น้อง${name}`).join(' & ');
+      const intro=lang==='en'?`🐾 Catch up with ${pets} here 🤎`:`🐾 แวะมาดูความน่ารักของ${pets}ได้ที่นี่เลยครับ 🤎`;
+      const area=node('div');
+      const label=node('label',family?'ข้อความ LINE สำหรับครอบครัว':'ข้อความสำหรับส่ง LINE');
+      const preview=Object.assign(node('textarea'),{readOnly:true,rows:4,value:intro+'\n'+link});
+      label.append(preview);
+      const copy=Object.assign(node('button',family?'คัดลอกข้อความพร้อมลิงก์รวม':'คัดลอกข้อความพร้อมลิงก์'),{type:'button'});
+      const feedback=node('div');
+      feedback.setAttribute('role','status');
+      copy.onclick=async()=>{
+        try{
+          await navigator.clipboard.writeText(preview.value);
+          feedback.textContent='คัดลอกแล้ว วางใน LINE ได้เลย';
+        }catch{
+          preview.focus();
+          preview.select();
+          preview.setSelectionRange(0,preview.value.length);
+          feedback.textContent='แตะข้อความค้างไว้เพื่อคัดลอก';
+        }
+      };
+      area.append(label,copy,feedback);
+      return area;
+    }
     function familyLink(){
       const area=Object.assign(node('div'),{className:'care-family-link'});
       const copy=Object.assign(node('button','คัดลอกลิงก์รวม','link'),{type:'button'});
@@ -2525,7 +2550,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
     }
     function renderSharing(data) {
       sharing.replaceChildren(node("h4","แชร์ไทม์ไลน์ให้ลูกค้า"));
-      if(familyUrl)sharing.append(node('strong',familyPets.map(p=>p.dog_name).join(' & ')),familyLink());
+      if(familyUrl)sharing.append(node('strong',familyPets.map(p=>p.dog_name).join(' & ')),familyLink(),timelineLineMessage(familyPets.map(p=>p.dog_name),familyUrl,true));
       if(data.family_view_count!=null)sharing.append(timelineViewLine('ยอดเปิดไทม์ไลน์ครอบครัว',data.family_view_count));
       if(data.has_link)sharing.append(timelineViewLine(data.family_pets?.length>1?'ยอดเปิดเฉพาะตัว · '+dog.name:'จำนวนครั้งที่เปิดไทม์ไลน์',data.view_count));
       sharing.append(node("p",linkExpiryDisplay(data.expiry_hours,document.documentElement.lang)));
@@ -2535,7 +2560,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
         const url = Object.assign(node("input"),{type:"url",value:data.share_url,readOnly:true});
         const label = node("label",familyUrl?"ลิงก์เฉพาะตัว · "+dog.name:"ลิงก์สำหรับลูกค้า");
         label.append(url);
-        sharing.append(label);
+        sharing.append(label,timelineLineMessage([dog.name],data.share_url));
         const copy = Object.assign(node("button","คัดลอกลิงก์"),{type:"button"});
         copy.onclick = async () => {
           try {
