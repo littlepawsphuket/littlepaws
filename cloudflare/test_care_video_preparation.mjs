@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {prepareActivityVideo} from './care_video_ui.mjs';
 import {videoLimit} from './care_videos.mjs';
-let duration=30,calls=0,posterSize;
+let duration=40,calls=0,posterSize;
 const compressed=new File(['mp4'],'compressed.mp4',{type:'video/mp4'});
-globalThis.window={compressActivityVideo:async(file,progress,limit)=>{assert.equal(limit,30);calls++;progress(80);return compressed;}};
+globalThis.window={compressActivityVideo:async(file,progress,limit)=>{assert.equal(limit,40);calls++;progress(80);return compressed;}};
 globalThis.document={documentElement:{lang:'en'},createElement(tag){
  if(tag==='video')return {duration,videoWidth:1080,videoHeight:1920,readyState:2,set src(url){queueMicrotask(()=>this.onloadedmetadata());},
   set currentTime(time){queueMicrotask(()=>this.onseeked());},pause(){},load(){},removeAttribute(){}};
@@ -14,17 +14,17 @@ function clip(size){
  Object.defineProperty(file,'size',{value:size});return file;
 }
 const exact=clip(videoLimit),large=clip(videoLimit+1);
-assert.equal(await prepareActivityVideo(exact,null,undefined,true),30);
+assert.equal(await prepareActivityVideo(exact,null,undefined,true),40);
 assert.equal(calls,0);
 assert.equal((await prepareActivityVideo(exact,'1')).file,compressed);
 assert.deepEqual(posterSize,[540,960],'portrait cover keeps the frame without side bars');
-duration=30.001;
-await assert.rejects(prepareActivityVideo(large,'2'),/30 seconds/);
+duration=40.001;
+await assert.rejects(prepareActivityVideo(large,'2'),/40 seconds/);
 document.documentElement.lang='th';
-await assert.rejects(prepareActivityVideo(exact,null,undefined,true),/30 วินาที/);
+await assert.rejects(prepareActivityVideo(exact,null,undefined,true),/40 วินาที/);
 document.documentElement.lang='en';
 assert.equal(calls,1);
-duration=30;
+duration=40;
 const messages=[];
 assert.equal((await prepareActivityVideo(large,'3',s=>messages.push(s))).file,compressed);
 assert.equal(calls,2);assert.match(messages.at(-1),/80%/);

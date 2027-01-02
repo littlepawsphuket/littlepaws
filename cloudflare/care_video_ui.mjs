@@ -1,6 +1,6 @@
 // Browser-only preparation. Activity clips are converted locally; the server validates its real duration/codec.
 export async function prepareActivityVideo(file,key,onStatus=()=>{},metadataOnly=false){
- const maxSeconds=30;
+ const maxSeconds=40;
  const en=document.documentElement.lang==='en';
  if(!file.size)throw Error(en?'Each video must be 50 MB or smaller.':'วิดีโอแต่ละคลิปต้องไม่เกิน 50 MB');
  if(!/\.(mp4|mov|m4v)$/i.test(file.name)&&!['video/mp4','video/quicktime'].includes(file.type))throw Error(en?'Choose an MP4 or MOV video.':'กรุณาเลือกวิดีโอ MP4 หรือ MOV');
@@ -10,7 +10,7 @@ export async function prepareActivityVideo(file,key,onStatus=()=>{},metadataOnly
   duration=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(en?'Could not read this video. Try exporting it as MP4 (H.264).':'อ่านวิดีโอไม่ได้ กรุณาลองส่งออกเป็น MP4 (H.264)')),15000);
    video.onloadedmetadata=()=>{clearTimeout(timer);resolve(video.duration);};video.onerror=()=>{clearTimeout(timer);reject(Error(en?'This device cannot read this video. Try MP4 (H.264).':'อุปกรณ์นี้อ่านวิดีโอไม่ได้ กรุณาลองใช้ MP4 (H.264)'));};video.src=url;
   });
-  if(!Number.isFinite(duration)||duration<=0||duration>maxSeconds)throw Error(en?'Each video must be no longer than 30 seconds.':'วิดีโอแต่ละคลิปต้องยาวไม่เกิน 30 วินาที');
+  if(!Number.isFinite(duration)||duration<=0||duration>maxSeconds)throw Error(en?'Each video must be no longer than 40 seconds.':'วิดีโอแต่ละคลิปต้องยาวไม่เกิน 40 วินาที');
   if(metadataOnly)return duration;
   {
    const original=file;

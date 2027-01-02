@@ -18,8 +18,8 @@ function movie(seconds=10,codec='avc1',brand='isom'){
  const moov=atom('moov',atom('mvhd',mvhd),atom('trak',atom('mdia',atom('hdlr',hdlr),atom('minf',atom('stbl',atom('stsd',stsd,atom(codec,Buffer.alloc(8))))))));
  return {bytes:Buffer.concat([atom('ftyp',Buffer.from(brand+'0000')),atom('mdat',Buffer.alloc(16)),moov]),moov};
 }
-for(const [seconds,expected] of [[1,1000],[10,10000],[29.999,29999],[30,30000]])assert.equal(parseMovieMetadata(movie(seconds).moov).duration_ms,expected);
-for(const seconds of [30.001,31,60,61])assert.throws(()=>parseMovieMetadata(movie(seconds).moov),/too_long/);
+for(const [seconds,expected] of [[1,1000],[10,10000],[29.999,29999],[30,30000],[31,31000],[39.999,39999],[40,40000]])assert.equal(parseMovieMetadata(movie(seconds).moov).duration_ms,expected);
+for(const seconds of [40.001,41,60,61])assert.throws(()=>parseMovieMetadata(movie(seconds).moov),/too_long/);
 assert.throws(()=>parseMovieMetadata(movie(10,'vp09').moov),/invalid_video/);
 assert.throws(()=>parseMovieMetadata(Buffer.from('<html>not video</html>')),/invalid_video/);
 // iPhone/QuickTime MOV includes minf/hdlr=alis for each track. Never let that
@@ -36,7 +36,7 @@ for(const codec of ['avc1','hvc1']){
  assert.deepEqual(await inspectStoredVideo(media,'local',bytes.length),{duration_ms:29000,codec,mime:'video/quicktime'});
 }
 {
- const bytes=quickTimeMovie('avc1',31),media={async get(key,{range}){return {arrayBuffer:async()=>Uint8Array.from(bytes.subarray(range.offset,range.offset+range.length)).buffer};}};
+ const bytes=quickTimeMovie('avc1',41),media={async get(key,{range}){return {arrayBuffer:async()=>Uint8Array.from(bytes.subarray(range.offset,range.offset+range.length)).buffer};}};
  await assert.rejects(()=>inspectStoredVideo(media,'local',bytes.length),/too_long/);
 }
 
@@ -82,16 +82,16 @@ const request=(bytes,key='1',size=bytes.length)=>new Request('https://staff.exam
  sqlite.exec('UPDATE care_events SET cloud_create_key=NULL,cloud_revision=NULL WHERE id=2');
  reads.length=0;
 }
-let created=await addCareVideo(db,media,scope,actor,request(movie(30).bytes));assert.equal(created.status,'saved');const id=created.videoId;
+let created=await addCareVideo(db,media,scope,actor,request(movie(40).bytes));assert.equal(created.status,'saved');const id=created.videoId;
 assert.equal((await addCareVideo(db,media,scope,actor,request(movie().bytes))).videoId,id);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM care_videos').get().n,1);
 assert.equal((await addCareVideo(db,media,scope,{id:2,email:'off@example.test'},request(movie().bytes,'2'))).status,'conflict');
 assert.equal((await addCareVideo(db,media,{...scope,dogId:2},actor,request(movie().bytes,'2'))).status,'conflict');
-for(const [bytes,expected] of [[movie(30.001).bytes,'too_long'],[movie(60).bytes,'too_long'],[Buffer.from('not video'),'invalid_video'],[movie(10,'vp09').bytes,'invalid_video']])assert.equal((await addCareVideo(db,media,scope,actor,request(bytes,'2'))).status,expected);
+for(const [bytes,expected] of [[movie(40.001).bytes,'too_long'],[movie(60).bytes,'too_long'],[Buffer.from('not video'),'invalid_video'],[movie(10,'vp09').bytes,'invalid_video']])assert.equal((await addCareVideo(db,media,scope,actor,request(bytes,'2'))).status,expected);
 assert.equal(objects.size,1);assert.equal((await addCareVideo(db,media,scope,actor,request(movie().bytes,'2',videoLimit+1))).status,'invalid_size');
 assert.equal((await addCareVideo(db,media,scope,actor,request(movie().bytes,'2',movie().bytes.length+1))).status,'invalid_size');assert.equal(objects.size,1);
 const jpeg=Uint8Array.from([255,216,255,192,0,17,8,0,4,0,4,3,1,17,0,2,17,0,3,17,0,255,217]);
 assert.equal(await saveVideoPoster(db,media,{...scope,videoId:id},actor,jpeg,revision),'saved');
-const row=(await eventVideos(db,[1]))[0];assert.ok(row.poster_key);assert.equal(row.duration_ms,30000);
+const row=(await eventVideos(db,[1]))[0];assert.ok(row.poster_key);assert.equal(row.duration_ms,40000);
 // Simulate a clip saved before the upload limit changed.
 const legacy=movie(60).bytes;
 sqlite.prepare('UPDATE care_videos SET duration_ms=60000 WHERE id=?').run(id);

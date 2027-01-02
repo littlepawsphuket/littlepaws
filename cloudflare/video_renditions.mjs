@@ -1,4 +1,4 @@
-import {validVideoKey,inspectStoredVideo,videoResponse} from './care_videos.mjs';
+import {validVideoKey,videoSeconds,inspectStoredVideo,videoResponse} from './care_videos.mjs';
 import {mobileKey} from './care_shared.mjs';
 
 // Only the authenticated administrator can select a source. Never accept storage paths from the browser.
@@ -22,7 +22,7 @@ export async function optimizeVideo(request,env,json,boundedBody){
  const local={get:async(_,opts)=>({arrayBuffer:async()=>bytes.slice(opts.range.offset,opts.range.offset+opts.range.length).buffer})};
  let info;
  // Existing one-minute clips must retain their full duration on mobile.
- const maxSeconds=row.duration_ms>30_000?60:30;
+ const maxSeconds=row.duration_ms>videoSeconds*1000?60:videoSeconds;
  try{info=await inspectStoredVideo(local,key,bytes.length,maxSeconds);}catch{return json({error:'invalid'},422);}
  if(info.mime!=='video/mp4'||info.codec!=='avc1'||Math.abs(info.duration_ms-row.duration_ms)>600)return json({error:'invalid'},422);
  if(!await env.DB.prepare('SELECT 1 FROM care_videos WHERE id=? AND object_key=?').bind(id,row.object_key).first())return json({error:'missing'},404);

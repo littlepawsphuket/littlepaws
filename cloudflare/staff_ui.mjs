@@ -2844,7 +2844,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
       }
       form.append(attachments);
       const videoAttachments=node("fieldset");videoAttachments.className="intake-details";
-      videoAttachments.append(node("legend","วิดีโอกิจกรรม · สูงสุด 2 คลิป"),node("p","MP4 / MOV · ไม่เกิน 30 วินาทีต่อคลิป · ปรับขนาดอัตโนมัติก่อนอัปโหลด"));
+      videoAttachments.append(node("legend","วิดีโอกิจกรรม · สูงสุด 2 คลิป"),node("p","MP4 / MOV · ไม่เกิน 40 วินาทีต่อคลิป · ปรับขนาดอัตโนมัติก่อนอัปโหลด"));
       const videoRemovals=new Map();
       for(const video of event?.videos || []){
         const item=node("div"),player=Object.assign(node("video"),{controls:true,preload:"none"});player.setAttribute("playsinline","");
@@ -2981,7 +2981,7 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
             status.textContent = recipients.length?'บันทึกกิจกรรมแล้ว · '+(1+recipients.length)+' ตัว':"บันทึกกิจกรรมแล้ว";
           }
         } catch (error) {
-          const videoErrors={invalid_size:"วิดีโอต้องไม่เกิน 50 MB",too_long:"วิดีโอต้องไม่เกิน 30 วินาที",invalid_video:"รูปแบบวิดีโอไม่รองรับ กรุณาลองใช้ MP4 (H.264)"};
+          const videoErrors={invalid_size:"วิดีโอต้องไม่เกิน 50 MB",too_long:"วิดีโอต้องไม่เกิน 40 วินาที",invalid_video:"รูปแบบวิดีโอไม่รองรับ กรุณาลองใช้ MP4 (H.264)"};
           outcome.textContent = (savedEvent ? "บันทึกกิจกรรมแล้ว แต่ไฟล์บางรายการยังไม่สำเร็จ กรุณาลองส่งไฟล์อีกครั้ง" : error.message)+(videoErrors[error.status] ? " · "+videoErrors[error.status] : "");
           if (savedEvent) {uploadState.update(photoWork,videoWork,true);submit.textContent = "ลองส่งไฟล์อีกครั้ง";}
         } finally { submit.disabled = false;cancel.disabled=false;closeEditor.disabled=false; }
