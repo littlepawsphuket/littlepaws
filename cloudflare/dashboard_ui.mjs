@@ -1,4 +1,4 @@
-export function dashboardScreen({contactNode,stayDates,mountSectionTabs,translateLabel,node,results,baht,dateLabel,monthLabel,today,openStay,openCustomer,openTimeline,
+export function dashboardScreen({contactNode,stayDates,mountSectionTabs,translateLabel,node,results,baht,dateLabel,monthLabel,today,receivePayment,openStay,openCustomer,openTimeline,
   checkInBooking,viewBooking,checkout,discussionView,markDiscussionRead,setMode,activityIcon,onCareChange,onRendered}) {
   const colors = {"ค่าฝากเลี้ยง":"#24796b","อาหารและขนม":"#a54a4b","อุปกรณ์":"#3b6dab",
     "ทำความสะอาด":"#43804a","ค่าน้ำไฟ":"#a86818","การตลาด":"#8255a0","ค่ารักษาพยาบาล":"#a94d7b","เอกสาร":"#546779","อื่นๆ":"#846343"};
@@ -221,6 +221,7 @@ export function dashboardScreen({contactNode,stayDates,mountSectionTabs,translat
     for(const [isCarry,label,total] of [[false,"เช็กอินในช่วงที่เลือก",data.outstanding_cents-carried],[true,"ค้างชำระข้ามเดือน",carried]]){
       const group=node(total?"details":"div");
       group.className="stay-due-group";
+      group.dataset.balance=isCarry?"carried":"current";
       const title=node(total?"summary":"div",label+" · "+amount(total));
       group.append(title);
       for(const row of (data.unpaid||[]).filter(r=>r.carried===isCarry)){
@@ -236,6 +237,19 @@ export function dashboardScreen({contactNode,stayDates,mountSectionTabs,translat
         item.append(node("div","ชำระสุทธิ "+amount(charges-row.outstanding_cents)),
           node("b","ค้างชำระ "+amount(row.outstanding_cents)),
           button("ดูการเข้าพัก",()=>openStay(row.id),true,"current"));
+        const panel=node("div");
+        panel.className="due-payment";
+        panel.hidden=true;
+        const pay=button("รับชำระเงิน",async()=>{
+          panel.hidden=!panel.hidden;
+          pay.setAttribute("aria-expanded",String(!panel.hidden));
+          if(panel.hidden)return;
+          pay.disabled=true;
+          try{await receivePayment(row.id,panel);}
+          finally{pay.disabled=false;}
+        });
+        pay.setAttribute("aria-expanded","false");
+        item.append(pay,panel);
         group.append(item);
       }
       due.append(group);

@@ -1,4 +1,6 @@
 {
+  "ไม่มีรายการค้างชำระแล้ว": "No outstanding balance remains.",
+  "โหลดข้อมูลการเข้าพักไม่ได้ กรุณาลองใหม่": "Could not load this stay. Please try again.",
   "ยอดคงเหลือล่าสุด · แตะยอดเพื่อดูรายละเอียด": "Current balances · Tap a balance for details",
   "เช็กอินในช่วงที่เลือก": "Checked in during this period",
   "ค้างชำระข้ามเดือน": "Outstanding from earlier months",

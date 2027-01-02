@@ -4030,7 +4030,31 @@ function main(intakeGroups,couponScreen,settingsScreen,ledgerScreen,dashboardScr
   const reports = reportScreen({translateLabel,node,results,message,today:() => parts.format(new Date()),
     reload:() => load(true),isActive:() => selected === "reports",canExport,back:() => setMode("settings"),
     openRecord:({type,id}) => ({stay:showStay,booking:showBooking,customer:showCustomer,transaction:ledger.open})[type](id)});
-  const dashboard = dashboardScreen({contactNode,stayDates,mountSectionTabs,translateLabel,node,results,baht,today:() => parts.format(new Date()),
+  async function receiveDashboardPayment(id,panel){
+    panel.replaceChildren(node("p","กำลังโหลด…"));
+    try{
+      const response=await fetch("/api/stays/"+id,{cache:"no-store"});
+      if(!response.ok)throw Error();
+      const stay=await response.json();
+      if(!panel.isConnected)return;
+      if(stay.id!==id)throw Error();
+      if(!canReceiveStayPayment(stay)){
+        toast("ไม่มีรายการค้างชำระแล้ว");
+        await load();
+        return;
+      }
+      const form=stayPaymentForm(stay,async()=>{
+        const group=panel.closest(".stay-due-group").dataset.balance;
+        await load();
+        const remaining=results.querySelector('details[data-balance="'+group+'"]');
+        if(remaining)remaining.open=true;
+      });
+      panel.replaceChildren(node("b",stay.customer),node("p","ยอดคงเหลือ "+baht.format(stay.due_cents/100)),form);
+    }catch{
+      panel.replaceChildren(node("p","โหลดข้อมูลการเข้าพักไม่ได้ กรุณาลองใหม่"));
+    }
+  }
+  const dashboard = dashboardScreen({receivePayment:receiveDashboardPayment,contactNode,stayDates,mountSectionTabs,translateLabel,node,results,baht,today:() => parts.format(new Date()),
     dateLabel:(day,weekday) => displayDate(day,weekday),
     monthLabel:(month) => calendarMonth.format(new Date(month+"-01T00:00:00Z")),
     openStay:showStay,openCustomer:showCustomer,openTimeline:showCareTimeline,discussionView:careDiscussion,markDiscussionRead,viewBooking:showBooking,setMode,activityIcon:careIcon,onCareChange:()=>load(true),onRendered:()=>desk.dashboard(results),
