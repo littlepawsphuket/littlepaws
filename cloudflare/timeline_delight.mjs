@@ -36,7 +36,9 @@ body[data-journal] :is(.journal-heading,.journal-postcard-paper,.journal-memoryb
 .journal-polaroids>a:nth-child(even){transform:rotate(1deg)}
 .journal-polaroids img{aspect-ratio:1;object-fit:cover;border-radius:0!important}
 .journal-polaroids span{display:block;color:var(--customer-charcoal);font-size:12px;padding:10px 2px 4px;overflow-wrap:anywhere}
-body[data-journal] .journal-event{position:relative;margin-inline-start:22px}
+body[data-journal]{--journal-gutter:22px}
+body[data-journal] .journal-event{position:relative;margin-inline-start:var(--journal-gutter)}
+body[data-journal] .journal-event + .lp-offer{box-sizing:border-box;width:calc(100% - var(--journal-gutter));margin-inline:auto;position:relative;inset-inline-start:calc(var(--journal-gutter) / 2)}
 body[data-journal] .journal-event:before{content:'🐾' / '';filter:grayscale(1);position:absolute;left:-28px;top:24px;font-size:15px;opacity:.55}
 body[data-journal] .journal-event:after{content:'';position:absolute;left:-18px;top:50px;bottom:-25px;width:1px;background:var(--customer-line);transform-origin:top;pointer-events:none}
 body[data-journal] .journal-event.journal-reveal:after{background:linear-gradient(var(--customer-rose),var(--customer-line))}

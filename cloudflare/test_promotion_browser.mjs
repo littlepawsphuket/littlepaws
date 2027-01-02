@@ -29,6 +29,11 @@ try{
    await card.waitFor();assert.equal(await card.count(),1);assert.equal(await page.locator('.journal-event').count(),15);
    await card.evaluate(n=>n.scrollIntoView({block:'center'}));await page.waitForTimeout(350);
    await fit(page);
+   assert(await card.evaluate(n=>{
+    const event=n.previousElementSibling.getBoundingClientRect(),offer=n.getBoundingClientRect();
+    return Math.abs(offer.width-Math.min(580,event.width))<1 &&
+     Math.abs(offer.left+offer.right-event.left-event.right)<1;
+   }),'Promotion must stay centered inside the activity column');
    assert(await card.evaluate(n=>[...document.querySelectorAll('.journal-event')][1].nextElementSibling===n));
    assert(await card.evaluate(n=>[...n.querySelectorAll('img')].every(i=>i.naturalWidth>0)));
    if(lang==='th')await shot(page,'feed-'+width);
