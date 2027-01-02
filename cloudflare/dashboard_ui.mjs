@@ -212,9 +212,16 @@ export function dashboardScreen({contactNode,stayDates,mountSectionTabs,translat
     const stats = Object.assign(node("div"),{className:"stats lp-finance-stats"});
     const gross=Object.assign(node("div"),{className:"card stat finance-gross"});
     const amount=cents=>baht.format(cents/100);
-    gross.append(node("small","รับแล้ว + ยอดจองรอรับในช่วงที่เลือก"),
+    const due=node("div");
+    due.className="card stat overview-net";
+    due.append(node("small","ยอดค้างชำระจากการเข้าพัก"),
+      Object.assign(node("strong",amount(data.outstanding_cents)),{className:data.outstanding_cents>0?"red":""}),
+      node("small","ยอดที่ยังไม่ได้รับของเคสที่เช็กอินในช่วงนี้"));
+    gross.append(node("small","รับแล้ว + จองรอรับ + ค้างชำระ"),
       node("strong",amount(data.gross_cents)),
-      node("small","รับแล้ว "+amount(data.received_cents)+" · รอรับ "+amount(data.pending_cents)),
+      node("small","รับแล้ว "+amount(data.received_cents)),
+      node("small","จองรอรับ "+amount(data.pending_cents)),
+      node("small","ค้างชำระ "+amount(data.outstanding_cents)),
       node("small","ก่อนหักเงินคืนและรายจ่าย · นับยอดจองตามวันเช็กอิน หักมัดจำแล้ว"));
     stats.append(gross);
     let net;
@@ -294,7 +301,7 @@ export function dashboardScreen({contactNode,stayDates,mountSectionTabs,translat
     }
     const breakdown = Object.assign(node("div"),{className:"overview-breakdown"});
     breakdown.append(categories,serviceStats);
-    view.append(net,chart,stats,breakdown,recent);
+    view.append(net,due,chart,stats,breakdown,recent);
     return view;
   }
   function render(data) {

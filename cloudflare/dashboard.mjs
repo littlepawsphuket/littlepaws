@@ -1,6 +1,6 @@
 import {bookingExtrasSql,stayExtrasSql} from './booking_extras.mjs';
 import {arrivalDaySql,arrivalTimeSql,pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
-import {stayCashAdjustment} from './stay_payments.mjs';
+import {stayBalance,stayCashAdjustment} from './stay_payments.mjs';
 import {bookingDepositedSql,quotePending,bookingForecast,bookingForecastMonths} from './bookings.mjs';
 import {dashboardFinance} from "./dashboard_finance.mjs";
 import {validDogPhotoKey} from "./timeline.mjs";
@@ -65,11 +65,12 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
     ) ORDER BY checkin, time(checkin_time) ASC NULLS LAST, owner, source, id, dog, dog_id`).bind(),
     ...(showFinance ? [db.prepare(`SELECT category,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents FROM transactions
       WHERE kind='expense' AND occurred_on>=? AND occurred_on<? GROUP BY category ORDER BY cents DESC,category`).bind(start,end),
-    db.prepare(`SELECT COUNT(*) AS stays,COALESCE(SUM(s.charged_nights),0) AS nights,
+    db.prepare(`SELECT COALESCE(SUM(CASE WHEN s.payment_tracking=1 THEN ${stayBalance} ELSE 0 END),0) AS outstanding_cents,
+      COUNT(*) AS stays,COALESCE(SUM(s.charged_nights),0) AS nights,
       COALESCE(SUM((SELECT COUNT(*) FROM stay_dogs sd WHERE sd.stay_id=s.id)),0) AS dogs FROM stays s
       WHERE s.status IN ('checked_in','completed') AND s.cancelled_at IS NULL
-        AND COALESCE(substr(s.actual_checkin_at,1,10),s.checkin)>=?
-        AND COALESCE(substr(s.actual_checkin_at,1,10),s.checkin)<?`).bind(start,end),
+        AND ${arrivalDaySql}>=?
+        AND ${arrivalDaySql}<?`).bind(start,end),
     db.prepare(`SELECT t.id,t.occurred_on,t.kind,t.description,ROUND(t.amount*100) AS amount_cents,c.name AS customer
       FROM transactions t LEFT JOIN customers c ON c.id=t.customer_id
       WHERE COALESCE(t.payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<? ORDER BY occurred_on DESC,t.id DESC LIMIT 10`).bind(start,end)] : []),
@@ -88,6 +89,7 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
   }
   const pending_cents=forecastMonths.reduce((sum,row)=>
     row.month>=from && row.month<=to ? sum+row.balance_cents : sum,0);
-  const gross_cents=finance.received_cents+pending_cents;
-  return {...finance,pending_cents,gross_cents,forecast,forecast_months:forecastMonths,...boarding,categories:categories.results,stats:statistics.results[0],recent:recent.results};
+  const {outstanding_cents,...stats}=statistics.results[0];
+  const gross_cents=finance.received_cents+pending_cents+outstanding_cents;
+  return {...finance,pending_cents,gross_cents,forecast,forecast_months:forecastMonths,...boarding,categories:categories.results,stats,outstanding_cents,recent:recent.results};
 }

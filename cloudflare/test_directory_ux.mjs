@@ -19,10 +19,10 @@ console.log('Directory UX passed: 55 customers across 3 bounded pages, totals, s
 const dec=overview.forecast_months.find(m=>m.month==='2026-12')?.balance_cents??0;
 const jan=overview.forecast_months.find(m=>m.month==='2027-01').balance_cents;
 assert.equal(overview.pending_cents,dec);
-assert.equal(overview.gross_cents,overview.received_cents+dec);
+assert.equal(overview.gross_cents,overview.received_cents+overview.outstanding_cents+dec);
 const both=await dashboardOverview(db,'2026-12','2027-01');
 assert.equal(both.pending_cents,dec+jan);
-assert.equal(both.gross_cents,both.received_cents+dec+jan);
+assert.equal(both.gross_cents,both.received_cents+both.outstanding_cents+dec+jan);
 const staffView=await dashboardOverview(db,null,null,false);
 assert.deepEqual(Object.keys(staffView).sort(),['amounts_hidden','current','upcoming']);
 assert.equal(staffView.upcoming.length,overview.upcoming.length);

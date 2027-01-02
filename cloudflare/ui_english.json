@@ -1,4 +1,8 @@
 {
+  "ยอดค้างชำระจากการเข้าพัก": "Outstanding stay balances",
+  "ยอดที่ยังไม่ได้รับของเคสที่เช็กอินในช่วงนี้": "Still due for stays that checked in during this period",
+  "รับแล้ว + จองรอรับ + ค้างชำระ": "Receipts + pending bookings + outstanding stays",
+  "จองรอรับ ": "Pending bookings ",
   "ข้อความ LINE สำหรับครอบครัว": "Family LINE message",
   "ข้อความสำหรับส่ง LINE": "Message for LINE",
   "คัดลอกข้อความพร้อมลิงก์รวม": "Copy message with family link",
