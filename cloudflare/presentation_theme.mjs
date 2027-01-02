@@ -37,6 +37,10 @@ body.staff-app{--brand-teal:var(--lp-accent,#785a3d);--accent:var(--lp-accent,#7
 .staff-app .lp-finance-stats>.finance-gross small:last-child{margin:0;font-size:13px}
 .staff-app .dashboard-finance{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .staff-app .dashboard-finance>.card,.staff-app .dashboard-finance #finance-toolbar{min-width:0;margin:0}
+.staff-app .stay-due-group{margin-top:10px;border-top:1px solid #dcc5a5;padding-top:8px;font-size:16px;overflow-wrap:anywhere}
+.staff-app .stay-due-group summary{padding:12px 0;cursor:pointer;color:#805130;font-weight:600}
+.staff-app .stay-due-item{display:grid;gap:6px;padding:14px;background:#fff9ef;color:#513528;border-radius:16px;margin:8px 0;font-size:15px}
+.staff-app .stay-due-item button{justify-self:start}
 .staff-app .overview-net strong{display:block;font-size:clamp(28px,4vw,40px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .staff-app .overview-amounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
 .staff-app .overview-amounts dt{font-size:14px}.staff-app .overview-amounts dd{margin:3px 0 0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

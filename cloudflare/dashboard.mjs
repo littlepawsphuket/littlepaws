@@ -1,5 +1,5 @@
 import {bookingExtrasSql,stayExtrasSql} from './booking_extras.mjs';
-import {arrivalDaySql,arrivalTimeSql,pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
+import {effectiveBoardingSql,arrivalDaySql,arrivalTimeSql,pickupDaySql,pickupTimeSql} from './pickup_schedule.mjs';
 import {stayBalance,stayCashAdjustment} from './stay_payments.mjs';
 import {bookingDepositedSql,quotePending,bookingForecast,bookingForecastMonths} from './bookings.mjs';
 import {dashboardFinance} from "./dashboard_finance.mjs";
@@ -19,7 +19,7 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
   const [overview,forecast,forecastMonths,vipCustomers]=await Promise.all([
     overviewRows(db,start,end,contact),showFinance && bookingForecast(db),showFinance && bookingForecastMonths(db),activeVipCustomers(db)
   ]);
-  const [current,upcoming,categories,statistics,recent]=overview;
+  const [current,upcoming,categories,statistics,recent,balances]=overview;
   function overviewRows(db,start,end,contact){
    return db.batch([
     db.prepare(`SELECT s.id AS stay_id,d.id AS dog_id,d.name AS dog,c.id AS customer_id,c.name AS owner,${contact} AS contact,
@@ -65,7 +65,7 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
     ) ORDER BY checkin, time(checkin_time) ASC NULLS LAST, owner, source, id, dog, dog_id`).bind(),
     ...(showFinance ? [db.prepare(`SELECT category,SUM(CAST(ROUND(amount*100) AS INTEGER)) AS cents FROM transactions
       WHERE kind='expense' AND occurred_on>=? AND occurred_on<? GROUP BY category ORDER BY cents DESC,category`).bind(start,end),
-    db.prepare(`SELECT COALESCE(SUM(CASE WHEN s.payment_tracking=1 THEN ${stayBalance} ELSE 0 END),0) AS outstanding_cents,
+    db.prepare(`SELECT
       COUNT(*) AS stays,COALESCE(SUM(s.charged_nights),0) AS nights,
       COALESCE(SUM((SELECT COUNT(*) FROM stay_dogs sd WHERE sd.stay_id=s.id)),0) AS dogs FROM stays s
       WHERE s.status IN ('checked_in','completed') AND s.cancelled_at IS NULL
@@ -73,7 +73,20 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
         AND ${arrivalDaySql}<?`).bind(start,end),
     db.prepare(`SELECT t.id,t.occurred_on,t.kind,t.description,ROUND(t.amount*100) AS amount_cents,c.name AS customer
       FROM transactions t LEFT JOIN customers c ON c.id=t.customer_id
-      WHERE COALESCE(t.payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<? ORDER BY occurred_on DESC,t.id DESC LIMIT 10`).bind(start,end)] : []),
+      WHERE COALESCE(t.payment_method,'')!='advance' AND occurred_on>=? AND occurred_on<? ORDER BY occurred_on DESC,t.id DESC LIMIT 10`).bind(start,end),
+    db.prepare(`WITH unpaid AS MATERIALIZED (
+      SELECT s.id, ${arrivalDaySql} AS arrival, ${effectiveBoardingSql} AS boarding_cents,
+        ${stayBalance} AS outstanding_cents
+      FROM stays s WHERE s.payment_tracking=1 AND s.status IN ('checked_in','completed')
+        AND s.cancelled_at IS NULL AND ${arrivalDaySql} < ?
+        AND (${arrivalDaySql} >= ? OR (date('now','+7 hours') >= ? AND date('now','+7 hours') < ?))
+    )
+    SELECT u.*, (SELECT group_concat(d.name, ', ') FROM stay_dogs sd JOIN dogs d ON d.id=sd.dog_id WHERE sd.stay_id=u.id) AS dogs,
+      (SELECT json_group_array(json_object('name',json_extract(x.value,'$.name'),'cents',json_extract(x.value,'$.amount_cents')))
+       FROM boarding_charges b,json_each(b.extra_charges) x
+       WHERE (b.stay_id=u.id OR b.appointment_id=(SELECT a.id FROM appointments a WHERE a.stay_id=u.id LIMIT 1))
+         AND json_extract(x.value,'$.voided_at') IS NULL) AS extras
+    FROM unpaid u WHERE outstanding_cents>0 ORDER BY arrival,id`).bind(end,start,start,end)] : []),
   ]);
   }
   async function activeVipCustomers(db){
@@ -89,7 +102,10 @@ export async function dashboardOverview(db,from,to,showFinance=true) {
   }
   const pending_cents=forecastMonths.reduce((sum,row)=>
     row.month>=from && row.month<=to ? sum+row.balance_cents : sum,0);
-  const {outstanding_cents,...stats}=statistics.results[0];
+  const stats=statistics.results[0];
+  const unpaid=balances.results.map(row=>({...row,extras:JSON.parse(row.extras||'[]'),carried:row.arrival<start}));
+  const outstanding_cents=unpaid.reduce((sum,row)=>sum+row.outstanding_cents,0);
+  const carried_cents=unpaid.reduce((sum,row)=>sum+(row.carried?row.outstanding_cents:0),0);
   const gross_cents=finance.received_cents+pending_cents+outstanding_cents;
-  return {...finance,pending_cents,gross_cents,forecast,forecast_months:forecastMonths,...boarding,categories:categories.results,stats,outstanding_cents,recent:recent.results};
+  return {...finance,pending_cents,gross_cents,forecast,forecast_months:forecastMonths,...boarding,categories:categories.results,stats,unpaid,carried_cents,outstanding_cents,recent:recent.results};
 }

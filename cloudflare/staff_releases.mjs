@@ -1,5 +1,6 @@
 // Newest first. Keep entries free of customer data and internal references.
 export const releases = [
+  {version:'1.13.0',features:[['แยกยอดค้างชำระข้ามเดือนเมื่อเลือกช่วงที่รวมเดือนปัจจุบัน แตะดูค่าใช้จ่ายและยอดคงเหลือรายเคสได้','See carried balances when the period includes this month. Tap to review charges and balances per stay.']],fixes:[['รวมยอดค้างยกมาในยอดคาดรับครั้งเดียว โดยรายรับจริงยังนับตามวันรับเงิน','Include prior balances once in expected receipts while keeping payments on their receipt dates.']]},
   {version:'1.12.0',features:[['จัดการโปรโมชั่นบนไทม์ไลน์ เลือกกลุ่มผู้ชม ตั้งเวลาเผยแพร่ และดูตัวอย่างบนมือถือได้','Manage timeline promotions, select audiences, schedule publication and preview on mobile.'],['ผู้ปกครองดูรายละเอียด Stay Pass ราคา และวิดีโอได้จากการ์ดแนะนำ','Families can open the Stay Pass card to see prices, details and video.']],fixes:[]},
   {version:'1.11.0',features:[['แสดงยอดค้างชำระจากการเข้าพักและรวมในยอดคาดรับตามเดือนที่เช็กอิน','Show outstanding stay balances in the dashboard and include them in projected receipts by check-in month.']],fixes:[]},
   {version:'1.10.0',features:[['คัดลอกข้อความพร้อมลิงก์ไทม์ไลน์เพื่อส่งทาง LINE ได้ทั้งรายตัวและครอบครัว','Copy a LINE message with an individual or family timeline link.']],fixes:[]},

@@ -216,12 +216,36 @@ export function dashboardScreen({contactNode,stayDates,mountSectionTabs,translat
     due.className="card stat overview-net";
     due.append(node("small","ยอดค้างชำระจากการเข้าพัก"),
       Object.assign(node("strong",amount(data.outstanding_cents)),{className:data.outstanding_cents>0?"red":""}),
-      node("small","ยอดที่ยังไม่ได้รับของเคสที่เช็กอินในช่วงนี้"));
+      node("small",data.outstanding_cents?"ยอดคงเหลือล่าสุด · แตะยอดเพื่อดูรายละเอียด":"ชำระครบแล้ว"));
+    const carried=data.carried_cents||0;
+    for(const [isCarry,label,total] of [[false,"เช็กอินในช่วงที่เลือก",data.outstanding_cents-carried],[true,"ค้างชำระข้ามเดือน",carried]]){
+      const group=node(total?"details":"div");
+      group.className="stay-due-group";
+      const title=node(total?"summary":"div",label+" · "+amount(total));
+      group.append(title);
+      for(const row of (data.unpaid||[]).filter(r=>r.carried===isCarry)){
+        const item=node("div");
+        item.className="stay-due-item";
+        item.append(node("b",row.dogs||"การเข้าพัก"),node("small","เช็กอิน "+dateLabel(row.arrival)),
+          node("div","ค่าฝาก "+amount(row.boarding_cents)));
+        let charges=row.boarding_cents;
+        for(const extra of row.extras){
+          charges+=extra.cents;
+          item.append(node("div",(extra.name||"ค่าใช้จ่ายเพิ่มเติม")+" · "+amount(extra.cents)));
+        }
+        item.append(node("div","ชำระสุทธิ "+amount(charges-row.outstanding_cents)),
+          node("b","ค้างชำระ "+amount(row.outstanding_cents)),
+          button("ดูการเข้าพัก",()=>openStay(row.id),true,"current"));
+        group.append(item);
+      }
+      due.append(group);
+    }
     gross.append(node("small","รับแล้ว + จองรอรับ + ค้างชำระ"),
       node("strong",amount(data.gross_cents)),
       node("small","รับแล้ว "+amount(data.received_cents)),
       node("small","จองรอรับ "+amount(data.pending_cents)),
-      node("small","ค้างชำระ "+amount(data.outstanding_cents)),
+      node("small","ค้างในช่วง "+amount(data.outstanding_cents-carried)),
+      node("small","ค้างข้ามเดือน "+amount(carried)),
       node("small","ก่อนหักเงินคืนและรายจ่าย · นับยอดจองตามวันเช็กอิน หักมัดจำแล้ว"));
     stats.append(gross);
     let net;
