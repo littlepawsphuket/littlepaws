@@ -1,0 +1,23 @@
+name = "little-paws-promos-staging"
+main = "timeline.mjs"
+compatibility_date = "2026-11-17"
+workers_dev = true
+preview_urls = false
+keep_names = false
+
+[vars]
+STAGE_HOST = "little-paws-promos-staging.jaturong.workers.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "little-paws-promos-staging"
+database_id = "b1d00828-e38c-4306-a3a0-2f9769e19f0b"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "little-paws-staging-media"
+
+[assets]
+directory = "./public"
+binding = "PUBLIC_SITE_ASSETS"
+run_worker_first = true
