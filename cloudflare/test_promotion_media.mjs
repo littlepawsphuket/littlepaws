@@ -85,7 +85,8 @@ try{
   const video=page.locator('video');await video.scrollIntoViewIfNeeded();
   assert(await video.evaluate(v=>v.paused&&!v.autoplay&&v.playsInline&&v.preload==='none'));
   assert.equal(requests,before);
-  await video.evaluate(v=>v.play());
+  const start=page.locator('.offer-start');
+  if(width===390)await start.tap();else await start.click();
   await page.waitForFunction(()=>document.querySelector('video').currentTime>.5,null,{timeout:10000});
   assert.deepEqual(await video.evaluate(v=>[v.videoWidth,v.videoHeight,Math.round(v.duration)]),[720,1280,28]);
   await video.evaluate(v=>{v.currentTime=12});

@@ -86,7 +86,8 @@ export function offerHTML(p,en,detail=false,plans=[],base='/offers',preview=fals
  <div class="offer-copy"><div class="offer-label">${label} <b>${t('โปรโมชั่น','Promotion')}</b></div>
  <h2>${field('title')}</h2><p>${field('brief')}</p>
  ${detail?`<p>${field('body')}</p>
- ${p.video?`<video controls playsinline preload="none" aria-label="${field('title')}" ${p.reel?'class="offer-reel"':''} src="${src('video')}"></video>`:''}
+ ${p.video?`<div class="offer-player"><video controls playsinline preload="none" aria-label="${field('title')}" ${p.reel?'class="offer-reel"':''} src="${src('video')}"></video>
+ ${!preview&&p.reel?`<button class="offer-start" type="button" hidden><img src="/offers/dogs" alt=""><span>▶ &nbsp;${t('เล่นวิดีโอ','Play video')} · 0:28</span></button>`:''}</div>`:''}
  ${p.photo?`<a class="offer-photo" ${preview?'':'href="'+src('photo')+'" target="_blank" rel="noopener noreferrer"'}><img src="${src('photo')}" alt="${field('title')}" loading="lazy">${preview?'':t('แตะเพื่อดูภาพเต็ม','Open full image')+' ↗'}</a>`:''}
  ${p.catalog?plans.map(x=>`<section><strong>${x.name} Stay Pass · ${x.days} ${t('วัน','days')}</strong>
  <p>${x.discount?t('ลด ','Save ')+x.discount+'% · ':''}${t('อายุ ','Valid for ')+x.months+t(' เดือน',' months')}</p>
@@ -109,6 +110,10 @@ export const offerCSS=`
 .lp-offer section{background:#f7eddf;padding:14px;border-radius:16px;margin:15px 0}
 .offer-prices{display:grid;grid-template-columns:1fr 1fr;gap:8px}.offer-prices span{background:#fffaf1;padding:6px;border-radius:8px}
 .offer-copy img,.offer-copy video{display:block;width:100%;max-height:78vh;object-fit:contain;border-radius:16px;margin:14px auto}
+.offer-player{position:relative}
+.offer-player .offer-start{position:absolute;inset:0;margin:auto;width:min(100%,40vh);height:100%;cursor:pointer;border:0;border-radius:16px;background:linear-gradient(155deg,#fff6e3,#ebcba8)}
+.offer-start img{width:88%;margin:0 auto 18px}
+.offer-start span{display:inline-block;padding:12px 18px;background:#285745;color:#fff;border-radius:30px;font-weight:600}
 .offer-copy video.offer-reel{aspect-ratio:9/16;max-width:min(100%,40vh);margin-inline:auto;background:#35251c}
 .offer-photo{display:block;text-align:center;color:#67462d;font-size:14px;margin:14px auto}
 .offer-photo img{margin:0 auto 4px}
@@ -161,5 +166,13 @@ export async function offerRoute(request,env,admin=false){
  return new Response(`<!doctype html><html lang="${en?'en':'th'}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Little Paws · ${en?'Promotion':'โปรโมชั่น'}</title>
  <style>${offerCSS}body{margin:16px auto;padding:0 14px;background:#f4ebde;max-width:580px}button{padding:12px;border:none;border-radius:25px;background:white;color:#513528;font:16px system-ui}</style>
  <button>← ${en?'Back to timeline':'กลับไปไทม์ไลน์'}</button>
- <main>${offerHTML(p,en,true,plans)}</main><script nonce="${nonce}">document.querySelector('button').onclick=()=>{if(history.length>1)history.back();else window.close()}</script></html>`,{headers});
+ <main>${offerHTML(p,en,true,plans)}</main><script nonce="${nonce}">document.querySelector('button').onclick=()=>{if(history.length>1)history.back();else window.close()};
+ const start=document.querySelector('.offer-start');
+ if(start){
+  const video=document.querySelector('.offer-reel');
+  start.hidden=false;
+  video.addEventListener('play',()=>start.hidden=true);
+  start.onclick=()=>{start.hidden=true;video.play().catch(()=>{start.hidden=false})};
+ }
+ </script></html>`,{headers});
 }

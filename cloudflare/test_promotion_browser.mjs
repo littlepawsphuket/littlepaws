@@ -38,7 +38,7 @@ try{
    assert.equal(await detail.evaluate(()=>document.referrer),'');
    assert.equal(await detail.locator('.offer-prices').count(),2);
    if(lang==='th'&&process.env.SHOTS)await detail.screenshot({path:process.env.SHOTS+"/detail-"+width+".png",fullPage:true});
-   await Promise.all([detail.waitForEvent('close',{timeout:4000}),detail.locator('button').click()]);
+   await Promise.all([detail.waitForEvent('close',{timeout:4000}),detail.locator('body > button').click()]);
    assert(Math.abs(await page.evaluate(()=>scrollY)-y)<3);
    await page.locator('nav.journal-days a[href*="2026-11-25"]').click();
    assert.equal(await card.count(),1);
