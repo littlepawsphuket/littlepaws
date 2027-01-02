@@ -30,12 +30,19 @@ try{
    await card.evaluate(n=>n.scrollIntoView({block:'center'}));await page.waitForTimeout(350);
    await fit(page);
    assert(await card.evaluate(n=>{
-    const event=n.previousElementSibling.getBoundingClientRect(),offer=n.getBoundingClientRect();
+    const event=n.parentElement.previousElementSibling.getBoundingClientRect(),offer=n.getBoundingClientRect();
     return Math.abs(offer.width-Math.min(580,event.width))<1 &&
      Math.abs(offer.left+offer.right-event.left-event.right)<1;
    }),'Promotion must stay centered inside the activity column');
-   assert(await card.evaluate(n=>[...document.querySelectorAll('.journal-event')][1].nextElementSibling===n));
+   assert(await card.evaluate(n=>[...document.querySelectorAll('.journal-event')][1].nextElementSibling===n.parentElement));
    assert(await card.evaluate(n=>[...n.querySelectorAll('img')].every(i=>i.naturalWidth>0)));
+   assert.equal(await page.locator('.journal-ad').innerText(),'Ad');
+   assert(await card.evaluate(n=>{
+    const row=n.parentElement,prev=row.previousElementSibling;
+    const line=getComputedStyle(row,'::before'),rail=getComputedStyle(prev,'::after');
+    return row.offsetLeft+parseFloat(line.left)===prev.offsetLeft+prev.clientLeft+parseFloat(rail.left)
+     && row.getBoundingClientRect().bottom-parseFloat(line.bottom)>=row.nextElementSibling.getBoundingClientRect().top;
+   }));
    if(lang==='th')await shot(page,'feed-'+width);
    const y=await page.evaluate(()=>scrollY);
    const [detail]=await Promise.all([ctx.waitForEvent('page'),card.locator('a').click()]);
@@ -47,7 +54,7 @@ try{
    assert(Math.abs(await page.evaluate(()=>scrollY)-y)<3);
    await page.locator('nav.journal-days a[href*="2026-11-25"]').click();
    assert.equal(await card.count(),1);
-   assert.equal(await card.evaluate(n=>n.previousElementSibling.dataset.journalEntryDay),'2026-11-25');
+   assert.equal(await card.evaluate(n=>n.parentElement.previousElementSibling.dataset.journalEntryDay),'2026-11-25');
   }
   await page.goto(staff+'/?lang=th#settings');
   await page.getByText('จัดการโปรโมชั่น',{exact:true}).first().click();

@@ -119,7 +119,7 @@ export const offerCSS=`
 .offer-photo img{margin:0 auto 4px}
 @media print{.lp-offer{display:none!important}}`;
 export function offerTemplate(p,en){
- return p?'<style>'+offerCSS+'</style><template id="lp-promotion">'+offerHTML(p,en)+'</template>':'';
+ return p?'<style>'+offerCSS+'</style><template id="lp-promotion"><div class="journal-offer"><span class="journal-ad" aria-label="'+(en?'Advertisement':'โฆษณา')+'">Ad</span>'+offerHTML(p,en)+'</div></template>':'';
 }
 
 export async function offerRoute(request,env,admin=false){
